@@ -3,9 +3,18 @@
 A thin native shell (Capacitor 8) around the Tap In for Business web app, a sibling of the consumer app in [`../mobile/`](../mobile/).
 It installs next to the consumer app: its own app id (`world.tapin.business`), name ("Tap In Business") and App Links.
 
-The shell opens `https://business.tap-in.world/offices/?source=bizapp` full screen, so the app is always the same code as the
+The shell opens `https://business.tap-in.world/enter/?source=bizapp` full screen (the "Tap to enter" opening, then a Staff / Admin choice at `/start/`), so the app is always the same code as the
 website and updates the moment the Worker is deployed. The `source=bizapp` marker makes `js/native.js` add `is-biz` to the page,
 and `js/appnav.js` then shows the Business tabs instead of the event tabs.
+
+**Two sides, one app.** After the opening, people choose a box:
+
+- **Staff** (`/app/`): their office pass, check in when they arrive (a camera scanner for the QR on the screen at the office), notifications, and account. Only office access appears here; tickets and event passes are not part of Tap In for Business.
+- **Admin** (`/offices/`): the office console and the gate scanner, below.
+
+The main Tap In app (`../mobile/`) no longer shows office passes or accepts office invite codes; it points people here instead. The split follows the hostname (`business.tap-in.world` against `www.tap-in.world`), so `/api/me` and `/api/claim` answer for the product that is asking.
+
+**Admin tabs**
 
 | Tab | Page | What is in it |
 |---|---|---|

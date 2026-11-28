@@ -3,8 +3,12 @@ import { clientIp, json, readJson } from '../lib/http.js';
 import { LIVE_GRACE, LIVE_STEP, eventOfflineKey, hashInvite, liveToken, passRollingKey, passToken } from '../lib/codes.js';
 import { isFull, record } from '../lib/limits.js';
 import { publicUser } from '../lib/session.js';
+import { audience } from '../lib/hosts.js';
 
-async function loadPasses(env, userId, onlyId) {
+// The main app shows everything except office passes; the Business app shows only office passes.
+const kindSql = (aud) => (aud === 'main' ? "AND e.kind != 'workplace'" : aud === 'business' ? "AND e.kind = 'workplace'" : '');
+
+async function loadPasses(env, userId, onlyId, aud = null) {
   const filter = onlyId ? 'AND p.id = ?2' : '';
   const bind = onlyId ? [userId, onlyId] : [userId];
   const passes = (
@@ -12,7 +16,7 @@ async function loadPasses(env, userId, onlyId) {
       `SELECT p.id, p.status, p.created_at, p.expires_at, e.kind, e.secure_qr, e.require_photo, e.id AS event_id, e.name AS event_name, e.venue, e.city, e.starts_at,
               t.name AS tier_name, p.tier_id
        FROM passes p JOIN events e ON e.id = p.event_id JOIN tiers t ON t.id = p.tier_id
-       WHERE p.user_id = ?1 ${filter}
+       WHERE p.user_id = ?1 ${filter} ${kindSql(aud)}
        ORDER BY COALESCE(e.starts_at, 9999999999), p.created_at`
     )
       .bind(...bind)
@@ -51,13 +55,14 @@ async function loadPasses(env, userId, onlyId) {
 }
 
 // GET /api/me  -> who I am, my passes, and invites that were issued to my phone or email
-export async function me({ env, user }) {
+export async function me({ request, env, user }) {
   const now = nowSec();
+  const aud = audience(request, env);
   const waiting = (
     await env.DB.prepare(
       `SELECT i.id, e.kind, e.name AS event_name, e.venue, e.city, e.starts_at, t.name AS tier_name
        FROM invites i JOIN events e ON e.id = i.event_id JOIN tiers t ON t.id = i.tier_id
-       WHERE i.bound_identifier IN (?1, ?2) AND i.status = 'unused' AND (i.expires_at IS NULL OR i.expires_at > ?3)
+       WHERE i.bound_identifier IN (?1, ?2) AND i.status = 'unused' AND (i.expires_at IS NULL OR i.expires_at > ?3) ${kindSql(aud)}
        ORDER BY COALESCE(e.starts_at, 9999999999)`
     )
       .bind(user.phone || '', user.email || '', now)
@@ -70,17 +75,25 @@ export async function me({ env, user }) {
 
   const ph = await env.DB.prepare('SELECT 1 AS x FROM user_photos WHERE user_id = ?1').bind(user.id).first();
   // server_time lets the phone correct its clock before making rolling codes offline.
-  return json({ user: { ...publicUser(user), has_photo: !!ph }, passes: await loadPasses(env, user.id), waiting, server_time: now });
+  // The main app tells people who have office access that it now lives in Tap In Business.
+  const officeMoved = aud === 'main'
+    ? (await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM passes p JOIN events e ON e.id = p.event_id WHERE p.user_id = ?1 AND p.status = 'active' AND e.kind = 'workplace')
+            + (SELECT COUNT(*) FROM invites i JOIN events e ON e.id = i.event_id WHERE i.bound_identifier IN (?2, ?3) AND i.status = 'unused' AND (i.expires_at IS NULL OR i.expires_at > ?4) AND e.kind = 'workplace') AS n`
+    ).bind(user.id, user.phone || '', user.email || '', now).first()).n
+    : 0;
+  return json({ user: { ...publicUser(user), has_photo: !!ph }, passes: await loadPasses(env, user.id, undefined, aud), waiting, office_moved: officeMoved, server_time: now });
 }
 
 // GET /api/me/history  -> every time one of my passes was scanned
-export async function history({ env, user }) {
+export async function history({ request, env, user }) {
+  const aud = audience(request, env);
   const rows = (
     await env.DB.prepare(
       `SELECT s.id, s.result, s.reason, s.at, e.name AS event_name, z.name AS zone
        FROM scans s JOIN passes p ON p.id = s.pass_id JOIN events e ON e.id = s.event_id
        LEFT JOIN zones z ON z.id = s.zone_id
-       WHERE p.user_id = ?1 ORDER BY s.at DESC, s.id DESC LIMIT 50`
+       WHERE p.user_id = ?1 ${kindSql(aud)} ORDER BY s.at DESC, s.id DESC LIMIT 50`
     )
       .bind(user.id)
       .all()
@@ -93,6 +106,7 @@ const CLAIM_FAIL_IP = 40; // wrong codes per address per hour
 
 // POST /api/claim  { code }  or  { invite_id }  (for an invite issued to my own phone or email)
 export async function claim({ request, env, user }) {
+  const aud = audience(request, env);
   const body = await readJson(request);
   const ip = clientIp(request);
   const userBucket = 'claim:user:' + user.id;
@@ -132,10 +146,14 @@ export async function claim({ request, env, user }) {
 
   // Some events want a selfie on every pass. Ask for it before the invite is used up.
   const need = await env.DB.prepare(
-    'SELECT e.require_photo, EXISTS (SELECT 1 FROM user_photos ph WHERE ph.user_id = ?2) AS has FROM events e WHERE e.id = ?1'
+    'SELECT e.kind, e.require_photo, EXISTS (SELECT 1 FROM user_photos ph WHERE ph.user_id = ?2) AS has FROM events e WHERE e.id = ?1'
   )
     .bind(invite.event_id, user.id)
     .first();
+  // Business and the main app are separate: office access is added in Tap In Business, tickets and event passes in Tap In.
+  if (need && aud === 'main' && need.kind === 'workplace') throw new HttpError(409, 'use_business_app', 'This is office access. Add it in the Tap In Business app (business.tap-in.world), not here.');
+  if (need && aud === 'business' && need.kind !== 'workplace') throw new HttpError(409, 'use_main_app', 'This is a ticket or event pass. Add it in the Tap In app (www.tap-in.world), not in Tap In Business.');
+
   if (need && need.require_photo && !need.has) {
     throw new HttpError(428, 'photo_required', 'This event needs a photo of you so door staff can match it to your face. Add one to continue.');
   }

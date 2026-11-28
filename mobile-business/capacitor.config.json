@@ -3,7 +3,7 @@
   "appName": "Tap In Business",
   "webDir": "www",
   "server": {
-    "url": "https://business.tap-in.world/offices/?source=bizapp",
+    "url": "https://business.tap-in.world/enter/?source=bizapp",
     "cleartext": false,
     "allowNavigation": [
       "business.tap-in.world",

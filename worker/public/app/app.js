@@ -48,6 +48,7 @@ function useData(r) {
   state.user = r.user;
   state.passes = r.passes;
   state.waiting = r.waiting || [];
+  state.officeMoved = r.office_moved || 0;                  // office access that now lives in Tap In Business (main app only)
   // How far this phone's clock is from the server's, so codes made offline match the gate's time.
   if (r.server_time && r.fetched_at) state.clockOffset = r.server_time - r.fetched_at / 1000;
 }
@@ -76,29 +77,34 @@ const cardInfo = (status = 'Active') => ({ name: (loadCard().name || (state.user
 function shell(content, { tabs = true, title } = {}) {
   const bellSlot = h('span', {});
   const head = h('div', { class: 'head' },
-    h('a', { class: 'wordmark', href: NATIVE ? '/play/' : '/' }, wordmarkText()),
+    h('a', { class: 'wordmark', href: homeHref() }, wordmarkText()),
     h('div', { class: 'row', style: 'gap:8px' }, state.user && bellSlot, window.TapTheme.button()));
   if (state.user) import('/js/notify.js').then((m) => m.mountBell(bellSlot)).catch(() => {});
   const offline = state.offline && h('div', { class: 'notice warn', role: 'status', style: 'margin-bottom:12px' }, 'No connection. Your saved passes still work at the gate; everything else updates when you are back online.');
-  mount(root, head, h('main', { class: 'page' }, offline, NATIVE && subTabs(), content), !NATIVE && tabs && tabBar());
+  const moved = state.officeMoved > 0 && ['passes', 'add', 'around'].includes(state.tab)
+    ? h('div', { class: 'notice', role: 'status', style: 'margin-bottom:12px' }, h('strong', {}, 'Your office access has moved. '), 'Office passes now live in the Tap In Business app, which is separate from this one. ', state.config.business_url ? h('a', { href: state.config.business_url }, 'Open Tap In Business') : null) : null;
+  mount(root, head, h('main', { class: 'page' }, offline, moved, NATIVE && subTabs(), content), !NATIVE && tabs && tabBar());
   if (title) document.title = title + ' · Tap In';
   window.scrollTo(0, 0);
 }
+// Tap In for Business has no "Around me" or wallet: those belong to the events app.
+const bizHides = (k) => isBiz() && (k === 'around' || k === 'wallet');
+const homeTab = () => (isBiz() ? 'passes' : 'around');
 // The phone app's Passes tab: its four views as pills at the top of the page.
 function subTabs() {
   if (!PASSES_GROUP.includes(state.tab)) return null;
   const items = [['passes', 'Passes'], ['around', 'Around me'], ['add', 'Add'], ['history', 'History'], ...(state.config.payments === false ? [] : [['wallet', 'Wallet']])];
   return h('div', { class: 'subtabs', role: 'group', 'aria-label': 'Passes' },
-    items.map(([k, label]) => h('button', { type: 'button', 'aria-current': state.tab === k ? 'page' : null, onclick: () => go(k) }, label)));
+    items.filter(([k]) => !bizHides(k)).map(([k, label]) => h('button', { type: 'button', 'aria-current': state.tab === k ? 'page' : null, onclick: () => go(k) }, label)));
 }
 function tabBar() {
   // The wallet tab only exists while payments are switched on (PAYMENTS_MODE is not "off").
   const items = [['around', 'Around me'], ['passes', 'Passes'], ...(state.config.payments === false ? [] : [['wallet', 'Wallet']]), ['add', 'Add'], ['history', 'History'], ['me', 'Me']];
   return h('nav', { class: 'tabs', 'aria-label': 'Main' }, h('div', {},
-    items.map(([k, label]) => h('button', { type: 'button', 'aria-current': state.tab === k ? 'page' : null, onclick: () => go(k) }, icon(k), label))));
+    items.filter(([k]) => !bizHides(k)).map(([k, label]) => h('button', { type: 'button', 'aria-current': state.tab === k ? 'page' : null, onclick: () => go(k) }, icon(k), label))));
 }
 async function go(tab) {
-  if (tab === 'wallet' && state.config.payments === false) tab = 'passes';
+  if ((tab === 'wallet' && state.config.payments === false) || bizHides(tab)) tab = 'passes';
   state.tab = tab;
   if (tab === 'history') { try { state.history = (await get('/me/history')).scans; } catch { state.history = []; } }
   if (tab === 'wallet') { try { state.wallet = await get('/wallet'); } catch (ex) { if (ex.status === 401) return onboarding('signin'); state.wallet = null; } }
@@ -114,29 +120,37 @@ function render() {
 }
 
 // ---- Onboarding ----------------------------------------------------------------------------------
+// Tap In and Tap In for Business are separate products. On the Business host this is the staff app: offices only, no choice of
+// festivals and clubs. On the main app, offices are not offered.
+const isBiz = () => state.config.audience === 'business';
 const CONTEXTS = ['Festivals', 'Concerts', 'Clubs', 'Offices & doors', 'Conferences', 'Art & culture'];
+const contexts = () => (state.config.audience === 'main' ? CONTEXTS.filter((c) => c !== 'Offices & doors') : CONTEXTS);
 const STEPS = ['ctx', 'signin', 'passes', 'protect', 'practice'];
+const steps = () => (isBiz() ? STEPS.filter((s) => s !== 'ctx') : STEPS);
+const homeHref = () => (isBiz() ? '/start/' : NATIVE ? '/play/' : '/');
 
 function onbShell(step, ...kids) {
-  const n = STEPS.indexOf(step) + 1;
+  const n = steps().indexOf(step) + 1;
   const head = h('div', { class: 'head' },
-    n > 1 ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => onboarding(prevStep(step)) }, 'Back') : h('a', { class: 'wordmark', href: NATIVE ? '/play/' : '/' }, wordmarkText()),
+    n > 1 ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => onboarding(prevStep(step)) }, 'Back') : h('a', { class: 'wordmark', href: homeHref() }, wordmarkText()),
     window.TapTheme.button());
   mount(root, head, h('main', { class: 'page onb' },
-    n > 0 && h('div', { class: 'seg3', 'aria-hidden': 'true' }, STEPS.map((_, i) => h('i', { class: i < n ? 'on' : '' }))),
-    n > 0 && h('p', { class: 'eyebrow' }, `Step ${n} of ${STEPS.length}`),
+    n > 0 && h('div', { class: 'seg3', 'aria-hidden': 'true' }, steps().map((_, i) => h('i', { class: i < n ? 'on' : '' }))),
+    n > 0 && h('p', { class: 'eyebrow' }, `Step ${n} of ${steps().length}`),
     ...kids));
   window.scrollTo(0, 0);
 }
 function prevStep(step) {
-  const i = STEPS.indexOf(step);
-  let p = STEPS[Math.max(0, i - 1)];
-  if (p === 'signin' && state.user) p = 'ctx';
+  const list = steps();
+  const i = list.indexOf(step);
+  let p = list[Math.max(0, i - 1)];
+  if (p === 'signin' && state.user) p = list[0] === 'ctx' ? 'ctx' : 'welcome';
   return p;
 }
 function nextStep(step) {
-  const i = STEPS.indexOf(step);
-  let nx = STEPS[i + 1];
+  const list = steps();
+  const i = list.indexOf(step);
+  let nx = list[i + 1];
   if (nx === 'signin' && state.user) nx = 'passes';
   return nx;
 }
@@ -152,6 +166,7 @@ function onboarding(step) {
 }
 
 function stepWelcome() {
+  if (isBiz()) return stepWelcomeBiz();
   mount(root,
     h('div', { class: 'head' }, h('a', { class: 'wordmark', href: '/' }, wordmarkText()), window.TapTheme.button()),
     h('main', { class: 'page hero' },
@@ -165,9 +180,23 @@ function stepWelcome() {
         h('p', { class: 'hint', style: 'text-align:center' }, 'Running an event? ', h('a', { href: '/organiser/' }, 'Open the organiser console')))));
 }
 
+// Tap In for Business, staff side: the same sign-in and pass, with nothing about tickets or festivals.
+function stepWelcomeBiz() {
+  mount(root,
+    h('div', { class: 'head' }, h('a', { class: 'wordmark', href: '/start/' }, wordmarkText()), window.TapTheme.button()),
+    h('main', { class: 'page hero' },
+      h('p', { class: 'eyebrow' }, 'Tap In for Business'),
+      h('h1', {}, 'Your office pass,', h('br'), 'on your phone.'),
+      h('p', {}, 'Check in when you arrive, show your pass at the door, and see your office notifications here.'),
+      h('div', { class: 'obc' }, cardEl(loadCard(), { name: 'Your name', num: 'TI •••• 0173', status: 'Ready' })),
+      h('div', { class: 'stack' },
+        h('button', { class: 'btn primary block', type: 'button', onclick: () => onboarding(state.user ? 'passes' : 'signin') }, 'Get started'),
+        h('p', { class: 'hint', style: 'text-align:center' }, 'Manage an office? ', h('a', { href: '/start/' }, 'Switch to Admin')))));
+}
+
 function stepCtx() {
   const row = h('div', { class: 'chips' });
-  const paint = () => row.replaceChildren(...CONTEXTS.map((c) => h('button', { type: 'button', class: 'chip' + (state.ctx.includes(c) ? ' on' : ''), 'aria-pressed': state.ctx.includes(c) ? 'true' : 'false', onclick: () => { const i = state.ctx.indexOf(c); i < 0 ? state.ctx.push(c) : state.ctx.splice(i, 1); paint(); } }, c)));
+  const paint = () => row.replaceChildren(...contexts().map((c) => h('button', { type: 'button', class: 'chip' + (state.ctx.includes(c) ? ' on' : ''), 'aria-pressed': state.ctx.includes(c) ? 'true' : 'false', onclick: () => { const i = state.ctx.indexOf(c); i < 0 ? state.ctx.push(c) : state.ctx.splice(i, 1); paint(); } }, c)));
   paint();
   onbShell('ctx',
     h('h1', { class: 'ob' }, 'Where will you tap in?'),
@@ -257,7 +286,7 @@ function stepPractice() {
 async function finishOnboarding() {
   flag(true);
   try { await refresh(); } catch (ex) { if (ex.status === 401) return onboarding('signin'); }
-  state.tab = state.passes.length ? 'around' : 'add';
+  state.tab = state.passes.length || state.waiting.length ? homeTab() : 'add';
   render();
 }
 
@@ -580,8 +609,8 @@ function viewMe() {
     state.config.otp_mode === 'demo' && h('div', { class: 'notice warn' }, 'Demo mode: sign-in codes are shown on screen instead of being texted. This is for trying Tap In out.'),
     h('div', { class: 'row' },
       !NATIVE && h('a', { class: 'btn ghost', href: '/organiser/' }, 'Organiser console'),
-      h('a', { class: 'btn ghost', href: '/business/' }, 'Tap In for Business'),
-      h('button', { class: 'btn ghost', type: 'button', onclick: () => { flag(false); onboarding('ctx'); } }, 'Replay intro'),
+      isBiz() ? h('a', { class: 'btn ghost', href: '/start/' }, 'Switch Staff / Admin') : h('a', { class: 'btn ghost', href: state.config.business_url || '/business/' }, 'Tap In for Business'),
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => { flag(false); onboarding(isBiz() ? 'welcome' : 'ctx'); } }, 'Replay intro'),
       h('a', { class: 'btn ghost', href: '/privacy/' }, 'Privacy'),
       h('a', { class: 'btn ghost', href: '/terms/' }, 'Terms'),
       h('button', { class: 'btn ghost', type: 'button', onclick: async () => { await post('/auth/logout').catch(() => {}); forgetCache(); state.user = null; state.passes = []; state.waiting = []; flag(false); onboarding('welcome'); } }, 'Sign out')),
@@ -715,7 +744,7 @@ function viewCustom() {
   try {
     await refresh();
     const want = NATIVE ? tabFromHash() : null;
-    if (flag() || state.passes.length) { state.tab = want || (state.passes.length ? (NATIVE ? 'passes' : 'around') : 'add'); render(); } else onboarding('passes');
+    if (flag() || state.passes.length) { state.tab = want || (state.passes.length || state.waiting.length ? (NATIVE ? 'passes' : homeTab()) : 'add'); render(); } else onboarding('passes');
   } catch {
     flag() ? onboarding('signin') : onboarding('welcome');
   }

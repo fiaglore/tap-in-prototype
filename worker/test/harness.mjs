@@ -28,7 +28,7 @@ export function makeEnv(extra = {}) {
 }
 
 // A browser-like client: keeps its own cookie jar and source address.
-export function client(env, ip = '10.0.0.1') {
+export function client(env, ip = '10.0.0.1', host = 'tapin.test') {
   const jar = new Map(); // cookie name -> value; the app and the console each have their own
   async function call(method, path, { body, headers = {}, raw } = {}) {
     const h = { 'CF-Connecting-IP': ip, ...headers };
@@ -38,7 +38,7 @@ export function client(env, ip = '10.0.0.1') {
       if (!h['Content-Type']) h['Content-Type'] = 'application/json';
       payload = raw ? body : JSON.stringify(body);
     }
-    const res = await worker.fetch(new Request('https://tapin.test' + path, { method, headers: h, body: payload }), env, {
+    const res = await worker.fetch(new Request('https://' + host + path, { method, headers: h, body: payload }), env, {
       waitUntil() {}
     });
     const set = res.headers.get('set-cookie');
@@ -68,8 +68,8 @@ export function client(env, ip = '10.0.0.1') {
 }
 
 // Sign a person in through the real OTP flow (demo mode returns the code).
-export async function signIn(env, identifier, ip, name) {
-  const c = client(env, ip);
+export async function signIn(env, identifier, ip, name, host) {
+  const c = client(env, ip, host);
   const r = await c.post('/api/auth/otp/request', { identifier });
   if (r.status !== 200) throw new Error('otp request failed: ' + JSON.stringify(r.body));
   const v = await c.post('/api/auth/otp/verify', { identifier, code: r.body.dev_code });

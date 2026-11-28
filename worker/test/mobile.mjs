@@ -188,11 +188,11 @@ await test('icons and splash screens were generated for both platforms', () => {
 });
 
 console.log('\nThe Tap In Business app (/mobile-business)');
-await test('the Business app has its own id and opens the office console on the business host', () => {
+await test('the Business app has its own id and opens on the Tap to enter screen of the business host', () => {
   const c = JSON.parse(read('mobile-business/capacitor.config.json'));
   assert.equal(c.appId, 'world.tapin.business');
   assert.notEqual(c.appId, JSON.parse(read('mobile/capacitor.config.json')).appId, 'both apps on one phone need different ids');
-  assert.match(c.server.url, /^https:\/\/business\.tap-in\.world\/offices\/\?source=bizapp$/);
+  assert.match(c.server.url, /^https:\/\/business\.tap-in\.world\/enter\/\?source=bizapp$/);
   assert.equal(c.server.cleartext, false);
   const gradle = read('mobile-business/android/app/build.gradle');
   assert.match(gradle, /applicationId "world\.tapin\.business"/);
@@ -208,11 +208,14 @@ await test('the Business app may use the camera for scanning, opens business lin
   assert.match(m, /pathPrefix="\/gate\/"/);
   assert.match(read('mobile-business/android/app/src/main/res/values/strings.xml'), /<string name="app_name">Tap In Business<\/string>/);
 });
-await test('the office console loads the app shell, and the Business tabs are Office and Scan only', () => {
+await test('the office console loads the app shell; Business has Admin tabs (Office, Scan) and Staff tabs (Pass, Check in, Account), each with Switch', () => {
   const html = read('worker/public/offices/index.html');
   assert.match(html, /\/js\/native\.js/); assert.match(html, /\/js\/appnav\.js/); assert.match(html, /\/css\/appshell\.css/);
   const nav = read('worker/public/js/appnav.js');
   assert.match(nav, /is-biz/); assert.match(nav, /href: '\/offices\/'/); assert.match(nav, /label: 'Scan'/);
+  assert.match(nav, /label: 'Check in'/); assert.match(nav, /label: 'Switch', href: '\/start\/'/);
+  const m = read('mobile-business/android/app/src/main/AndroidManifest.xml');
+  for (const p of ['/offices/', '/start/', '/app/', '/checkin/']) assert.ok(m.includes(`android:pathPrefix="${p}"`), 'App Links cover ' + p);
   const nat = read('worker/public/js/native.js');
   assert.match(nat, /source=bizapp/); assert.match(nat, /is-biz/);
 });

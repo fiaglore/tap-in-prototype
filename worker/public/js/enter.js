@@ -3,9 +3,16 @@
 // skip it here: the screen is the app's front door, and Android's "remove animations" setting would otherwise hide it.
 (function () {
   'use strict';
-  var m = /[?&]next=(\/(?:play|app|organiser|gate)\/)(?:&|$)/.exec(location.search);
-  var next = m ? m[1] : '/play/';
-  window.__tapinNext = next;                                   // intro.js carries on here when the opening ends
+  var m = /[?&]next=(\/(?:play|app|organiser|gate|start)\/)(?:&|$)/.exec(location.search);
+  // The Tap In Business app opens with ?source=bizapp: its front door leads to the Staff / Admin choice, not to events.
+  var biz = /[?&]source=bizapp\b/.test(location.search);
+  try { if (!biz && localStorage.getItem('tapin.bizapp') === '1') biz = true; } catch (e) {}
+  var next = m ? m[1] : (biz ? '/start/' : '/play/');
+  window.__tapinNext = next;
+  if (biz) {
+    document.documentElement.classList.add('is-bizenter');       // shows Staff / Admin in place of the single tap button
+    document.addEventListener('DOMContentLoaded', function () { var t = document.querySelector('.intro-tag'); if (t) t.textContent = 'Tap In for Business'; });
+  }                                   // intro.js carries on here when the opening ends
   if (!document.documentElement.classList.contains('intro-lock')) { location.replace(next); return; }
   setTimeout(function () { if (!window.__tapinIntro) location.replace(next); }, 5200);   // never trap anyone if the opening cannot run
 
