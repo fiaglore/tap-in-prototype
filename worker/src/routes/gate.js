@@ -9,6 +9,7 @@ import { isFull, record } from '../lib/limits.js';
 import { endOfDay } from './guests.js';
 import { withinSchedule } from '../lib/schedule.js';
 import { NEW_PHOTO_SECS, photoDataUrl } from '../lib/photo.js';
+import { tell, officeStaffIds } from '../lib/inbox.js';
 
 const MESSAGES = {
   invalid_token: 'Not a valid Tap In pass.',
@@ -301,7 +302,7 @@ export async function gateSync({ request, env }) {
 // POST /api/gate/walkin { name, contact?, host?, purpose?, tier_id, zone_id } (offices)
 // Someone arrives without a pass: the person at the door records them, they are let in, and the visit is on
 // record. Their pass lasts until the end of the day, so if they leave and come back the same link works.
-export async function gateWalkin({ request, env, url }) {
+export async function gateWalkin({ request, env, url, ctx }) {
   const ev = await gateEvent(request, env);
   if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Walk-in check-in is for Tap In for Business offices.');
   const b = await readJson(request);
@@ -328,6 +329,7 @@ export async function gateWalkin({ request, env, url }) {
       `INSERT INTO scans (id, event_id, guest_id, zone_id, result, reason, once, at, steward_id) VALUES (?1, ?2, ?3, ?4, 'granted', NULL, ?5, ?6, ?7)`
     ).bind(newId(14), ev.id, id, zone.id, ev.allow_reentry ? 0 : 1, now, ev.steward_id)
   ]);
+  await tell(env, ctx, await officeStaffIds(env, ev.id), { area: 'console', topic: 'business', kind: 'visitor.arrived', event_id: ev.id, title: 'Visitor arrived', body: `${name} checked in at ${zone.name}${host ? ' to see ' + host : ''}.`, url: `/offices/#/e/${ev.id}/visitors` });
   return json({
     result: 'granted', message: 'Checked in. Welcome.', holder: displayName(name), tier: tier.name, zone: zone.name, at: now,
     guest: 'visitor', host, walk_in: true,

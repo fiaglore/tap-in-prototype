@@ -42,6 +42,7 @@ await test('a ticket moves to an existing user; the old pass is revoked and a ne
   const got = (await myPasses(b)).filter((p) => p.status === 'active');
   assert.equal(got.length, 1);
   assert.notEqual(got[0].id, old.id);
+  assert.ok((await b.get('/api/me/notifications')).body.notifications.some((n) => n.title === 'You were sent a ticket'), 'the receiver is told');
 });
 await test('transferring to someone without an account holds an invite for them until they sign in', async () => {
   const e = await mk();

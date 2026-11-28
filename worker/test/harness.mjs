@@ -59,6 +59,8 @@ export function client(env, ip = '10.0.0.1') {
     get: (p, o) => call('GET', p, o),
     post: (p, body, o) => call('POST', p, { body, ...o }),
     patch: (p, body, o) => call('PATCH', p, { body, ...o }),
+    put: (p, body, o) => call('PUT', p, { body, ...o }),
+    del: (p, o) => call('DELETE', p, o),
     call,
     ip,
     cookies: () => Object.fromEntries(jar)

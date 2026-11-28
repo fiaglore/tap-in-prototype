@@ -11,6 +11,7 @@ import {
   parseWhen
 } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
+import { tell, userIdByIdentifier } from '../lib/inbox.js';
 import { parseSchedule, scheduleOut } from '../lib/schedule.js';
 import { DEFAULT_MAX_PER_BUYER, assertWindowOrder, parseMaxPerBuyer, parseTierWindow } from '../lib/tier-sales.js';
 import { eventPrefix, hashGateKey, hashInvite, inviteHint, makeGateKey, makeInviteCode, tierCode } from '../lib/codes.js';
@@ -746,12 +747,14 @@ export async function listAttendees({ env, user, params }) {
 }
 
 // POST /api/events/:id/passes/:passId/revoke
-export async function revokePass({ env, user, params }) {
+export async function revokePass({ env, user, params, ctx }) {
   const ev = await ownedEvent(env, user, params.id);
+  const holder = (await env.DB.prepare('SELECT user_id FROM passes WHERE id = ?1 AND event_id = ?2').bind(params.passId.slice(0, 40), ev.id).first())?.user_id;
   const r = await env.DB.prepare("UPDATE passes SET status = 'revoked' WHERE id = ?1 AND event_id = ?2 AND status = 'active'")
     .bind(params.passId.slice(0, 40), ev.id)
     .run();
   if (r.meta.changes !== 1) throw new HttpError(409, 'not_revocable', 'That pass is already cancelled.');
+  await tell(env, ctx, [holder], { area: 'app', topic: 'access', kind: 'access.revoked', event_id: ev.id, title: 'Your pass was cancelled', body: `Your access to ${ev.name} was cancelled by the organiser.`, url: '/app/#passes' });
   return json({ ok: true });
 }
 
@@ -762,7 +765,7 @@ const MAX_PEOPLE = 200;
 // their own contact, so it simply shows up in their Tap In app after they sign in; nothing is handed out.
 // `access_until` (a date) makes the resulting passes stop working then. Invalid and duplicate contacts
 // are reported back rather than failing the whole batch.
-export async function addPeople({ request, env, user, params }) {
+export async function addPeople({ request, env, user, params, ctx }) {
   const ev = await ownedEvent(env, user, params.id);
   const b = await readJson(request);
   const { tiers } = await structure(env, ev.id);
@@ -813,6 +816,8 @@ export async function addPeople({ request, env, user, params }) {
     const made = await mintInvites(env, ev, tier, 1, { label, bound: id.value, accessUntil });
     if (dept || ref) await env.DB.prepare('UPDATE invites SET department_id = ?2, employee_ref = ?3 WHERE id = ?1').bind(made.ids[0], dept, ref).run();
     added.push({ contact: id.value, name: label });
+    // If they already have a Tap In account, tell them now; otherwise the pass is waiting when they sign up.
+    await tell(env, ctx, [await userIdByIdentifier(env, id.value)], { area: 'app', topic: 'access', kind: 'access.granted', event_id: ev.id, title: `You were given access to ${ev.name}`, body: `Open Tap In to add your ${tier.name} pass.`, url: '/app/#add' });
   }
   return json({ tier: tier.name, added, skipped }, 201);
 }

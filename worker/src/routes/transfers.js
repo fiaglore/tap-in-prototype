@@ -3,10 +3,11 @@
 import { HttpError, newId, nowSec, parseIdentifier } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { hashInvite, inviteHint, makeInviteCode, tierCode } from '../lib/codes.js';
+import { tell } from '../lib/inbox.js';
 import * as limits from '../lib/limits.js';
 
 // POST /api/me/passes/:id/transfer  { to: "phone or email" }
-export async function transferPass({ request, env, user, params }) {
+export async function transferPass({ request, env, user, params, ctx }) {
   const b = await readJson(request);
   const to = parseIdentifier(b.to);
   if (!to) throw new HttpError(400, 'invalid_recipient', 'Enter the phone number or email of the person receiving the ticket.');
@@ -14,7 +15,7 @@ export async function transferPass({ request, env, user, params }) {
   if (await limits.isFull(env.DB, 'transfer:' + user.id, 10, 86400)) throw new HttpError(429, 'rate_limited', 'Too many transfers today. Try again tomorrow.');
 
   const p = await env.DB.prepare(
-    `SELECT p.id, p.event_id, p.tier_id, p.expires_at, p.order_id, e.kind, e.allow_transfers, e.prefix, e.starts_at, t.name AS tier_name
+    `SELECT p.id, p.event_id, p.tier_id, p.expires_at, p.order_id, e.name AS event_name, e.kind, e.allow_transfers, e.prefix, e.starts_at, t.name AS tier_name
      FROM passes p JOIN events e ON e.id = p.event_id JOIN tiers t ON t.id = p.tier_id
      WHERE p.id = ?1 AND p.user_id = ?2 AND p.status = 'active'`
   ).bind(String(params.id).slice(0, 40), user.id).first();
@@ -62,6 +63,7 @@ export async function transferPass({ request, env, user, params }) {
     throw e;
   }
   await limits.record(env.DB, 'transfer:' + user.id);
+  if (recipient) await tell(env, ctx, [recipient.id], { area: 'app', topic: 'events', kind: 'ticket.received', event_id: p.event_id, title: 'You were sent a ticket', body: `${user.name || 'Someone'} sent you a ${p.tier_name} ticket for ${p.event_name}.`, url: '/app/#passes' });
   return json({ transfer: { id: transferId, status: recipient ? 'completed' : 'waiting', to: to.value } }, 201);
 }
 

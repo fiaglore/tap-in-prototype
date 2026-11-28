@@ -7,6 +7,7 @@ import { quote } from './discounts.js';
 import { mintInvites, ownedEvent } from './events.js';
 import { salesState } from './public.js';
 import * as limits from '../lib/limits.js';
+import { tell } from '../lib/inbox.js';
 import { organiserMfaMandatory } from '../lib/mfa.js';
 import { emit, flush as flushWebhooks } from '../lib/outbound.js';
 import { requireSecondStep } from './mfa.js';
@@ -283,6 +284,7 @@ export async function refundOrder({ request, env, user, params, ctx }) {
     ...ledgerStmts(env, o, rows, 'refund', now)
   ]);
   await notify(env, ctx, o, 'order.refunded', { refund_kobo: amount });
+  await tell(env, ctx, [o.user_id], { area: 'app', topic: 'events', kind: 'order.refunded', event_id: ev.id, title: 'Refund processed', body: `Your refund of \u20a6${(amount / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })} for ${ev.name} was processed.`, url: '/app/#passes' });
   const fresh = await env.DB.prepare('SELECT * FROM orders WHERE id = ?1').bind(o.id).first();
   return json({ order: publicOrder(fresh), refunded_kobo: amount, refunded_tickets: k });
 }

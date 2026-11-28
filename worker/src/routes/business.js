@@ -2,6 +2,7 @@
 // the incident log, and team access (who besides the owner can see or act on an office).
 import { HttpError, cleanText, newId, nowSec, parseIdentifier } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
+import { tell, officeStaffIds } from '../lib/inbox.js';
 import { accessibleEvent, ownedEvent } from './events.js';
 
 const office = (ev) => { if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'This is for Tap In for Business offices.'); return ev; };
@@ -94,8 +95,10 @@ export async function checkoutVisitor({ env, user, params }) {
 // GET /api/events/:id/on-site  (owner or security)
 // Visitors who came in and have not been checked out, plus staff scanned in today. There are no exit scans, so staff are
 // "scanned in today", not proof they are still in the building. The page says so.
-export async function onSite({ env, user, params }) {
+export async function onSite({ env, user, params, ctx }) {
   const ev = office(await accessibleEvent(env, user, params.id, ['security']));
+  // The list shows who is in the building. When a team member opens it, the owner is told (an audit trail, once every 10 minutes).
+  if (ev.role !== 'owner') await tell(env, ctx, await officeStaffIds(env, ev.id, { roles: [] }), { area: 'console', topic: 'business', kind: 'onsite.opened', event_id: ev.id, tag: 'onsite:' + user.id, dedupe_secs: 600, title: 'On-site list opened', body: `${who(user)} opened the list of who is on site at ${ev.name}.`, url: `/offices/#/e/${ev.id}/onsite` });
   const { tz_offset_min: tz } = await env.DB.prepare('SELECT tz_offset_min FROM events WHERE id = ?1').bind(ev.id).first();
   const now = nowSec();
   const startOfToday = Math.floor((now + tz * 60) / 86400) * 86400 - tz * 60;
@@ -128,7 +131,7 @@ export async function listIncidents({ env, user, params }) {
   return json({ incidents: rows });
 }
 // POST /api/events/:id/incidents { kind, summary, details? }  (owner or security)
-export async function createIncident({ request, env, user, params }) {
+export async function createIncident({ request, env, user, params, ctx }) {
   const ev = office(await accessibleEvent(env, user, params.id, ['security']));
   const b = await readJson(request);
   if (!KINDS.includes(b.kind)) throw new HttpError(400, 'invalid_kind', 'Choose one of: ' + KINDS.join(', ') + '.');
@@ -137,6 +140,7 @@ export async function createIncident({ request, env, user, params }) {
   const id = newId(12);
   await env.DB.prepare('INSERT INTO incidents (id, event_id, kind, summary, details, reported_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
     .bind(id, ev.id, b.kind, summary, details, who(user), nowSec()).run();
+  await tell(env, ctx, await officeStaffIds(env, ev.id, { exclude: [user.id] }), { area: 'console', topic: 'business', kind: 'incident.logged', event_id: ev.id, title: `Incident logged: ${summary}`, body: `${who(user)} logged a ${b.kind} incident at ${ev.name}.`, url: `/offices/#/e/${ev.id}/incidents` });
   return json({ incident: await env.DB.prepare('SELECT * FROM incidents WHERE id = ?1').bind(id).first() }, 201);
 }
 // POST /api/events/:id/incidents/:incidentId/resolve { resolution? }  (owner or security)

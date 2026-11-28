@@ -27,8 +27,10 @@ import * as apikeys from './routes/apikeys.js';
 import * as v1 from './routes/v1.js';
 import * as biz from './routes/business.js';
 import * as checkin from './routes/checkin.js';
+import * as notifications from './routes/notifications.js';
 import { authenticateKey } from './routes/apikeys.js';
 import { flush as flushWebhooks } from './lib/outbound.js';
+import { remindEvents, remindExpiring } from './lib/reminders.js';
 import { checkoutMode } from './lib/payments/provider.js';
 import { routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
@@ -117,6 +119,14 @@ const ROUTES = [
   ['GET', '/api/events/:id/checkins', 'user', checkin.listCheckins],
   ['GET', '/api/events/:id/checkins/:checkinId/selfie', 'user', checkin.checkinSelfie],
   ['POST', '/api/checkin', 'user', checkin.checkIn],
+  ['GET', '/api/me/notifications', 'user', notifications.list],
+  ['POST', '/api/me/notifications/read', 'user', notifications.markRead],
+  ['GET', '/api/me/notifications/prefs', 'user', notifications.getPrefs],
+  ['PUT', '/api/me/notifications/prefs', 'user', notifications.setPrefs],
+  ['GET', '/api/me/notifications/pending-push', 'user', notifications.pendingPush],
+  ['GET', '/api/push/key', 'none', notifications.pushKey],
+  ['POST', '/api/me/push/subscribe', 'user', notifications.subscribe],
+  ['POST', '/api/me/push/unsubscribe', 'user', notifications.unsubscribe],
 
   ['GET', '/api/wallet', 'user', wallet.wallet],
   ['POST', '/api/wallet/topup', 'user', wallet.topup],
@@ -268,7 +278,8 @@ export async function purge(env) {
          SELECT p.user_id FROM passes p JOIN events e ON e.id = p.event_id
          WHERE p.status = 'active' AND (e.kind = 'workplace' OR e.starts_at IS NULL OR e.starts_at > ?2))`
     ).bind(now - 30 * 86400, now - 7 * 86400),
-    checkin.clearOldSelfies(env, now)
+    checkin.clearOldSelfies(env, now),
+    env.DB.prepare('DELETE FROM notifications WHERE created_at < ?1').bind(now - 60 * 86400)
   ]);
 }
 
@@ -296,6 +307,7 @@ export default {
 
   async scheduled(event, env, ctx) {
     ctx.waitUntil(flushWebhooks(env, { limit: 100 })); // every run: send webhooks that are due
-    if (event.cron !== '*/15 * * * *') ctx.waitUntil(purge(env)); // the daily run also clears expired rows
+    ctx.waitUntil(remindEvents(env, ctx)); // every run: event reminders that are due (each is sent once)
+    if (event.cron !== '*/15 * * * *') { ctx.waitUntil(purge(env)); ctx.waitUntil(remindExpiring(env, ctx)); } // the daily run also clears expired rows
   }
 };

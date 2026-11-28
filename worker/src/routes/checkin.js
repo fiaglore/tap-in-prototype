@@ -10,6 +10,7 @@ import { take } from '../lib/limits.js';
 import { checkPhoto, photoDataUrl } from '../lib/photo.js';
 import { withinSchedule } from '../lib/schedule.js';
 import { checkChallenge, distanceM, makeChallenge, photoHash, parseRoomToken, rollSelfie, roomToken, roomTokenValid, selfieChance, ROOM_STEP } from '../lib/checkin.js';
+import { tell, officeStaffIds } from '../lib/inbox.js';
 import { accessibleEvent, ownedEvent } from './events.js';
 
 const LATE_GRACE_MIN = 15;
@@ -113,7 +114,7 @@ const receipt = (ev, pass, row, selfie) => ({
 
 // POST /api/checkin { token, lat, lng, accuracy, selfie? }   (signed in to the app)
 // Answers one of: recorded (the receipt), needs_selfie (take a selfie and send the same request again), or an error.
-export async function checkIn({ request, env, user }) {
+export async function checkIn({ request, env, user, ctx }) {
   if (!(await take(env.DB, 'checkin:u:' + user.id, 30, 600))) throw new HttpError(429, 'rate_limited', 'Too many tries. Wait a few minutes.');
   const b = await readJson(request, 200_000);
   const tok = parseRoomToken(b.token);
@@ -146,6 +147,13 @@ export async function checkIn({ request, env, user }) {
     await env.DB.prepare(
       `INSERT INTO checkins (id, event_id, pass_id, user_id, day, at, status, reason, lat, lng, accuracy_m, distance_m, flags) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'rejected', ?7, ?8, ?9, ?10, ?11, '')`
     ).bind(newId(14), ev.id, pass.id, user.id, today, now, reason, hasFix ? lat : null, hasFix ? lng : null, Number.isFinite(acc) ? Math.round(acc) : null, extra.distance ?? null).run();
+    if (reason === 'outside_location') {
+      // Tell the people who run the office, once every half hour per person.
+      await tell(env, ctx, await officeStaffIds(env, ev.id, { exclude: [user.id] }), {
+        area: 'console', topic: 'checkin', kind: 'checkin.outside', event_id: ev.id, tag: 'outside:' + pass.id, dedupe_secs: 1800,
+        title: 'Check-in from outside the office', body: `${pass.holder || 'Someone'} tried to check in about ${extra.distance} m from ${ev.name}.`, url: `/offices/#/e/${ev.id}/checkin`
+      });
+    }
     throw new HttpError(status, reason, message);
   };
   if (!hasFix) return reject('no_location', 'Allow location so Tap In can confirm you are at the office.', 422);
@@ -190,6 +198,7 @@ export async function checkIn({ request, env, user }) {
     const again = await env.DB.prepare("SELECT * FROM checkins WHERE pass_id = ?1 AND day = ?2 AND status = 'ok'").bind(pass.id, today).first();
     return json({ ...receipt(ev, pass, again, again.selfie_b64), already: true });
   }
+  await tell(env, ctx, [user.id], { area: 'app', topic: 'checkin', kind: 'checkin.recorded', event_id: ev.id, title: 'You are checked in', body: `Your attendance at ${ev.name} was recorded.`, url: '/app/#passes' });
   return json(receipt(ev, pass, row, selfie), 201);
 }
 

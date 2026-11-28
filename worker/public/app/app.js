@@ -74,9 +74,11 @@ const cardInfo = (status = 'Active') => ({ name: (loadCard().name || (state.user
 
 // ---- Shell with bottom tabs ----------------------------------------------------------------------
 function shell(content, { tabs = true, title } = {}) {
+  const bellSlot = h('span', {});
   const head = h('div', { class: 'head' },
     h('a', { class: 'wordmark', href: NATIVE ? '/play/' : '/' }, wordmarkText()),
-    window.TapTheme.button());
+    h('div', { class: 'row', style: 'gap:8px' }, state.user && bellSlot, window.TapTheme.button()));
+  if (state.user) import('/js/notify.js').then((m) => m.mountBell(bellSlot)).catch(() => {});
   const offline = state.offline && h('div', { class: 'notice warn', role: 'status', style: 'margin-bottom:12px' }, 'No connection. Your saved passes still work at the gate; everything else updates when you are back online.');
   mount(root, head, h('main', { class: 'page' }, offline, NATIVE && subTabs(), content), !NATIVE && tabs && tabBar());
   if (title) document.title = title + ' · Tap In';

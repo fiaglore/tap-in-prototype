@@ -14,13 +14,16 @@ let timer = null;
 const reasons = { already_used: 'Already used', no_zone_access: 'Wrong area', revoked: 'Cancelled pass', expired: 'Pass expired', outside_hours: 'Outside hours', stale_code: 'Old code / screenshot', static_pass: 'Screenshot or printout', invalid_token: 'Unreadable / fake', wrong_event: 'Other event' };
 
 function header() {
+  const bellSlot = h('span', {});
   mount(top,
     h('a', { class: 'wordmark', href: '#/' }, wordmarkText(), ' ', h('span', { class: 'muted', style: 'font-weight:600;font-size:14px' }, CONSOLE)),
     h('div', { class: 'row' },
       h('a', { class: 'btn ghost small hide-sm', href: '/gate/' }, 'Open scanner'),
       !user && h('span', { class: 'hint hide-sm' }, 'Sign in below'),
+      user && bellSlot,
       user && h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { await post('/auth/logout').catch(() => {}); user = null; boot(); } }, 'Sign out'),
       window.TapTheme.button()));
+  if (user) import('/js/notify.js').then((m) => m.mountBell(bellSlot)).catch(() => {});
 }
 
 function stopTimer() { if (timer) clearInterval(timer); timer = null; }
