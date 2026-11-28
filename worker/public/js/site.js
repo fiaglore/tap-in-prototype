@@ -1,4 +1,12 @@
-document.getElementById('theme-slot').replaceWith(window.TapTheme.button());
+const themeBtn = window.TapTheme.button();
+document.getElementById('theme-slot').replaceWith(themeBtn);
+
+// Signed-in people get the notification bell on the pages they browse (the bell removes itself when nobody is signed in).
+if (/^\/(play|e)\/?$/.test(location.pathname)) {
+  const slot = document.createElement('span');
+  themeBtn.before(slot);
+  import('/js/notify.js').then((m) => m.mountBell(slot)).catch(() => {});
+}
 
 // On phones the header links collapse into a Menu button so offices, vendors and organisers stay reachable.
 (() => {
