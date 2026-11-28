@@ -40,6 +40,9 @@
     "ORGANISER_IDENTIFIERS": "",
     // Tap In for Business lives on its own hostname (see src/lib/hosts.js). The business host must be attached to this
     // Worker as a custom domain before these are deployed, or the /business/ and /offices/ links on the main site break.
+    // Browser push (notifications). The public half of the VAPID key pair; the private half is the secret VAPID_PRIVATE_KEY.
+    "VAPID_PUBLIC_KEY": "BAQuPMIIg-BUnRmTqXhw_KQuBC1mj0tm1T2s4ktVW3muIvldcgrEurm4L0tK-FzN0WkO2Hv9AZYalRJmQ379AGo",
+    "VAPID_SUBJECT": "mailto:hello@tap-in.world",
     "BUSINESS_HOST": "business.tap-in.world",
     "MAIN_HOST": "www.tap-in.world"
   },
