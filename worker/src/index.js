@@ -28,9 +28,10 @@ import * as v1 from './routes/v1.js';
 import * as biz from './routes/business.js';
 import * as checkin from './routes/checkin.js';
 import * as notifications from './routes/notifications.js';
+import * as perfRoutes from './routes/performance.js';
 import { authenticateKey } from './routes/apikeys.js';
 import { flush as flushWebhooks } from './lib/outbound.js';
-import { remindEvents, remindExpiring } from './lib/reminders.js';
+import { remindAbsences, remindEvents, remindExpiring } from './lib/reminders.js';
 import { checkoutMode } from './lib/payments/provider.js';
 import { routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
@@ -119,6 +120,8 @@ const ROUTES = [
   ['GET', '/api/events/:id/checkins', 'user', checkin.listCheckins],
   ['GET', '/api/events/:id/checkins/:checkinId/selfie', 'user', checkin.checkinSelfie],
   ['POST', '/api/checkin', 'user', checkin.checkIn],
+  ['GET', '/api/events/:id/performance', 'user', perfRoutes.performance],
+  ['GET', '/api/events/:id/performance.csv', 'user', perfRoutes.performanceCsv],
   ['GET', '/api/me/notifications', 'user', notifications.list],
   ['POST', '/api/me/notifications/read', 'user', notifications.markRead],
   ['GET', '/api/me/notifications/prefs', 'user', notifications.getPrefs],
@@ -308,6 +311,7 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(flushWebhooks(env, { limit: 100 })); // every run: send webhooks that are due
     ctx.waitUntil(remindEvents(env, ctx)); // every run: event reminders that are due (each is sent once)
+    ctx.waitUntil(remindAbsences(env, ctx)); // every run: offices that asked to hear who has not arrived
     if (event.cron !== '*/15 * * * *') { ctx.waitUntil(purge(env)); ctx.waitUntil(remindExpiring(env, ctx)); } // the daily run also clears expired rows
   }
 };

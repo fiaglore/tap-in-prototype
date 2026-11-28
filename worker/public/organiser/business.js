@@ -203,6 +203,8 @@ export async function tabCheckin(body, data) {
   const mode = h('select', { class: 'input', id: 'ci-m' }, [['random', 'At random (recommended)'], ['always', 'Every check-in'], ['off', 'Never']].map(([v, l]) => h('option', { value: v, selected: s.selfie_mode === v }, l)));
   const lo = h('input', { class: 'input', id: 'ci-lo', type: 'number', min: '0', max: '100', value: s.selfie_min_pct });
   const hi = h('input', { class: 'input', id: 'ci-hi', type: 'number', min: '0', max: '100', value: s.selfie_max_pct });
+  const absOn = h('input', { type: 'checkbox', checked: s.absence_alerts, id: 'ci-abs' });
+  const absMin = h('input', { class: 'input', id: 'ci-absm', type: 'number', min: '0', max: '240', value: s.absence_delay_min, style: 'max-width:120px' });
   const here = h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
     if (!navigator.geolocation) return toast('This browser cannot share its location.');
     navigator.geolocation.getCurrentPosition((p) => { lat.value = p.coords.latitude.toFixed(6); lng.value = p.coords.longitude.toFixed(6); toast('Using where you are now. Stand at the office when you do this.'); }, () => toast('Location was not shared.'), { enableHighAccuracy: true, timeout: 15000 });
@@ -210,7 +212,7 @@ export async function tabCheckin(body, data) {
   const settings = h('form', { class: 'card', onsubmit: async (e) => {
     e.preventDefault();
     try {
-      await patch(`/events/${id}/checkin/settings`, { lat: lat.value === '' ? null : Number(lat.value), lng: lng.value === '' ? null : Number(lng.value), radius_m: Number(radius.value), max_accuracy_m: Number(acc.value), selfie_mode: mode.value, selfie_min_pct: Number(lo.value), selfie_max_pct: Number(hi.value), enabled: on.checked });
+      await patch(`/events/${id}/checkin/settings`, { lat: lat.value === '' ? null : Number(lat.value), lng: lng.value === '' ? null : Number(lng.value), radius_m: Number(radius.value), max_accuracy_m: Number(acc.value), selfie_mode: mode.value, selfie_min_pct: Number(lo.value), selfie_max_pct: Number(hi.value), absence_alerts: absOn.checked, absence_delay_min: Number(absMin.value), enabled: on.checked });
       toast('Saved'); location.reload();
     } catch (ex) { toast(ex.message); }
   } },
@@ -229,6 +231,10 @@ export async function tabCheckin(body, data) {
       h('div', { class: 'field' }, h('label', { for: 'ci-lo' }, 'Chance for reliable people (%)'), lo, h('p', { class: 'hint' }, 'People who are punctual and rarely miss a day get this chance.')),
       h('div', { class: 'field' }, h('label', { for: 'ci-hi' }, 'Chance for everyone else (%)'), hi, h('p', { class: 'hint' }, 'New people, people who are often late or absent. Anyone refused for being outside the office is asked every time for two weeks.'))),
     h('p', { class: 'hint' }, `The chance is worked out from the last 30 working days: days in against days expected, and days arrived late. It is rolled once per person per day, so trying again does not change it. Selfies are kept ${s.selfie_keep_days} days.`),
+    h('h4', { style: 'margin-top:14px' }, 'Absence alerts'),
+    h('label', { class: 'row', for: 'ci-abs', style: 'gap:8px' }, absOn, h('span', {}, 'Tell me when people have not arrived')),
+    h('div', { class: 'field', style: 'margin-top:8px' }, h('label', { for: 'ci-absm' }, 'Wait this many minutes after the start time and grace period'), absMin,
+      h('p', { class: 'hint' }, 'One summary per access group per day, sent to you and your security staff, listing who has not been seen. It works with door scans and self check-in. Allowed leave is not tracked yet, so planned absences are listed too.')),
     h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn primary', type: 'submit' }, 'Save')));
 
   // 2. The screen at the office

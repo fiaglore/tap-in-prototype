@@ -22,12 +22,13 @@ const dateOfDay = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
 const localDay = (at, tz) => Math.floor((at + tz * 60) / 86400);
 const office = (ev) => { if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Self check-in is for Tap In for Business offices.'); return ev; };
 
-const COLS = 'checkin_enabled, checkin_lat, checkin_lng, checkin_radius_m, checkin_max_accuracy_m, checkin_selfie_mode, checkin_selfie_max_pct, checkin_selfie_min_pct, tz_offset_min';
+const COLS = 'absence_alerts, absence_delay_min, checkin_enabled, checkin_lat, checkin_lng, checkin_radius_m, checkin_max_accuracy_m, checkin_selfie_mode, checkin_selfie_max_pct, checkin_selfie_min_pct, tz_offset_min';
 const settingsOut = (e) => ({
   enabled: !!e.checkin_enabled,
   lat: e.checkin_lat, lng: e.checkin_lng, radius_m: e.checkin_radius_m, max_accuracy_m: e.checkin_max_accuracy_m,
   selfie_mode: e.checkin_selfie_mode, selfie_max_pct: e.checkin_selfie_max_pct, selfie_min_pct: e.checkin_selfie_min_pct,
-  selfie_keep_days: SELFIE_KEEP_DAYS
+  selfie_keep_days: SELFIE_KEEP_DAYS,
+  absence_alerts: !!e.absence_alerts, absence_delay_min: e.absence_delay_min
 });
 const loadSettings = (env, id) => env.DB.prepare(`SELECT ${COLS} FROM events WHERE id = ?1`).bind(id).first();
 
@@ -60,12 +61,14 @@ export async function patchSettings({ request, env, user, params }) {
   if ('selfie_max_pct' in b) next.selfie_max_pct = Math.round(num(b.selfie_max_pct, 'selfie_max_pct', 0, 100));
   if ('selfie_min_pct' in b) next.selfie_min_pct = Math.round(num(b.selfie_min_pct, 'selfie_min_pct', 0, 100));
   if (next.selfie_min_pct > next.selfie_max_pct) throw new HttpError(400, 'invalid_selfie_range', 'The lowest chance cannot be higher than the highest chance.');
+  if ('absence_alerts' in b) { if (typeof b.absence_alerts !== 'boolean') throw new HttpError(400, 'invalid_absence_alerts', 'absence_alerts must be true or false.'); next.absence_alerts = b.absence_alerts; }
+  if ('absence_delay_min' in b) next.absence_delay_min = Math.round(num(b.absence_delay_min, 'absence_delay_min', 0, 240));
   if ('enabled' in b) { if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid_enabled', 'enabled must be true or false.'); next.enabled = b.enabled; }
   if (next.enabled && (next.lat === null || next.lng === null)) throw new HttpError(400, 'location_required', 'Set where the office is before turning self check-in on, so the phone can be checked against it.');
   await env.DB.prepare(
     `UPDATE events SET checkin_enabled = ?1, checkin_lat = ?2, checkin_lng = ?3, checkin_radius_m = ?4, checkin_max_accuracy_m = ?5,
-       checkin_selfie_mode = ?6, checkin_selfie_max_pct = ?7, checkin_selfie_min_pct = ?8 WHERE id = ?9`
-  ).bind(next.enabled ? 1 : 0, next.lat, next.lng, next.radius_m, next.max_accuracy_m, next.selfie_mode, next.selfie_max_pct, next.selfie_min_pct, ev.id).run();
+       checkin_selfie_mode = ?6, checkin_selfie_max_pct = ?7, checkin_selfie_min_pct = ?8, absence_alerts = ?10, absence_delay_min = ?11 WHERE id = ?9`
+  ).bind(next.enabled ? 1 : 0, next.lat, next.lng, next.radius_m, next.max_accuracy_m, next.selfie_mode, next.selfie_max_pct, next.selfie_min_pct, ev.id, next.absence_alerts ? 1 : 0, next.absence_delay_min).run();
   return json({ settings: next });
 }
 

@@ -1,0 +1,85 @@
+/* Staff performance page: charts and figures. Colours follow the validated two-series palette (blue, orange); dark is the
+   default and light is selected with the same data-mode switch as the rest of the site. */
+.viz-root{
+  --viz-1:#338ced; --viz-2:#e76624; --viz-track:rgba(51,140,237,.18);
+  --viz-grid:rgba(255,255,255,.10); --viz-axis:rgba(255,255,255,.26); --viz-ring:#3a263d;
+  --viz-ink:#ffffff; --viz-ink2:#c9b8d4;
+  --viz-good:#0aac23; --viz-warn:#fbb315; --viz-bad:#dc3c3d; --viz-up:#53c556; --viz-down:#ff9aa8;
+}
+:root[data-mode="light"] .viz-root{
+  --viz-1:#257de0; --viz-2:#f47230; --viz-track:rgba(37,125,224,.14);
+  --viz-grid:rgba(0,0,0,.08); --viz-axis:rgba(0,0,0,.28); --viz-ring:#fbf9fb;
+  --viz-ink:#2b1b2d; --viz-ink2:#6e5a74;
+  --viz-up:#006c10; --viz-down:#b3243b;
+}
+.viz-root .filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}
+.viz-root .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.viz-root .seg button{background:none;border:0;padding:8px 12px;font-weight:600;font-size:13px;color:var(--viz-ink2)}
+.viz-root .seg button[aria-pressed="true"]{background:var(--card-on);color:var(--viz-ink)}
+.viz-root .refresh{transition:opacity .15s}
+.viz-root .refresh.loading{opacity:.5}
+.viz-root .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.viz-root .tiles.kpis{grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.viz-root .tiles.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.viz-root .tile{border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--card)}
+.viz-root .tile .lbl{font-size:13px;color:var(--viz-ink2)}
+.viz-root .tile .val{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin-top:4px;color:var(--viz-ink)}
+.viz-root .tile.hero{grid-column:auto}
+@media (max-width:900px){.viz-root .tile.hero{grid-column:span 2}}
+.viz-root .tile.hero .val{font-size:48px}
+.viz-root .tile .dlt{font-size:12px;margin-top:4px;color:var(--viz-ink2)}
+.viz-root .dlt .up{color:var(--viz-up);font-weight:700}
+.viz-root .dlt .down{color:var(--viz-down);font-weight:700}
+@media (max-width:560px){.viz-root .tile.hero .val{font-size:36px}}
+.viz-root .card h3{color:var(--viz-ink)}
+.viz-root .sub{font-size:13px;color:var(--viz-ink2);margin-top:2px}
+.viz-root .legend{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 4px;font-size:13px;color:var(--viz-ink2)}
+.viz-root .legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px;border-radius:2px}
+.viz-root .chartbox{position:relative}
+.viz-root svg.plot{display:block;width:100%;overflow:visible}
+.viz-root svg.plot text{fill:var(--viz-ink2);font-size:11px;font-family:var(--mono)}
+.viz-root svg.plot .grid{stroke:var(--viz-grid);stroke-width:1}
+.viz-root svg.plot .axis{stroke:var(--viz-axis);stroke-width:1}
+.viz-root svg.plot .hair{stroke:var(--viz-axis);stroke-width:1}
+.viz-root svg.plot:focus-visible{outline:2px solid var(--signal);outline-offset:4px;border-radius:8px}
+.viz-tip{position:absolute;z-index:5;pointer-events:none;min-width:150px;max-width:260px;padding:9px 11px;border:1px solid var(--line);border-radius:12px;background:var(--deep);box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:12px;color:var(--viz-ink2)}
+.viz-tip .t{font-weight:700;color:var(--viz-ink);margin-bottom:4px}
+.viz-tip .r{display:flex;align-items:center;gap:8px;margin-top:2px}
+.viz-tip .r i{display:inline-block;width:12px;border-top:2px solid;border-radius:2px}
+.viz-tip .r b{color:var(--viz-ink);margin-left:auto;padding-left:10px}
+.viz-root .cols{display:flex;gap:8px;align-items:flex-end;height:190px;border-bottom:1px solid var(--viz-axis);position:relative}
+.viz-root .col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;position:relative;cursor:default}
+.viz-root .col .bar{width:min(24px,60%);background:var(--viz-1);border-radius:4px 4px 0 0;min-height:2px;transition:filter .1s}
+.viz-root .col:hover .bar,.viz-root .col:focus-visible .bar{filter:brightness(1.18)}
+.viz-root .col:focus-visible{outline:2px solid var(--signal);outline-offset:2px;border-radius:6px}
+.viz-root .col .num{font-size:12px;font-weight:700;color:var(--viz-ink);margin-bottom:3px;white-space:nowrap}
+.viz-root .colnames{display:flex;gap:8px;margin-top:6px}
+.viz-root .colnames span{flex:1 1 0;min-width:0;font-size:11px;color:var(--viz-ink2);text-align:center;line-height:1.25}
+.viz-root .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.viz-root .two>*{min-width:0}
+@media (max-width:820px){.viz-root .two{grid-template-columns:minmax(0,1fr)}}
+.viz-root .meter{display:flex;align-items:center;gap:8px;min-width:130px}
+.viz-root .meter .track{flex:1;height:8px;border-radius:99px;background:var(--viz-track);overflow:hidden}
+.viz-root .meter .fill{height:100%;border-radius:99px;background:var(--viz-1)}
+.viz-root .meter b{min-width:44px;text-align:right;color:var(--viz-ink)}
+.viz-root table{width:100%;border-collapse:collapse;font-size:14px}
+.viz-root th{font-size:12px;font-weight:600;color:var(--viz-ink2);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.viz-root th button{background:none;border:0;padding:0;font:inherit;color:inherit;font-weight:inherit;cursor:pointer}
+.viz-root th[aria-sort="ascending"] button::after{content:" \25B2";font-size:9px}
+.viz-root th[aria-sort="descending"] button::after{content:" \25BC";font-size:9px}
+.viz-root td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle;color:var(--viz-ink)}
+.viz-root td .sm{display:block;font-size:12px;color:var(--viz-ink2)}
+.viz-root td.num,.viz-root th.num{text-align:right;font-variant-numeric:tabular-nums}
+.viz-root .rate{display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
+.viz-root .rate .ic{font-size:11px;line-height:1}
+.viz-root .rate.excellent .ic{color:var(--viz-good)}
+.viz-root .rate.attention .ic{color:var(--viz-warn)}
+.viz-root .rate.at_risk .ic{color:var(--viz-bad)}
+.viz-root .rate.good .ic{color:var(--viz-ink2)}
+.viz-root ul.finds{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.viz-root ul.finds li{display:flex;gap:10px;align-items:flex-start;color:var(--viz-ink)}
+.viz-root ul.finds .tag{flex:none;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--viz-ink2);white-space:nowrap}
+.viz-root ul.finds .tag.good{color:var(--viz-up)}
+.viz-root ul.finds .tag.attention{color:var(--viz-down)}
+.viz-root .note{font-size:12px;color:var(--viz-ink2);margin-top:12px}
+.viz-root .search{max-width:220px}
