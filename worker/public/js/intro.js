@@ -48,12 +48,16 @@
     setTimeout(finish, 520);
   }
   if (enter) enter.addEventListener('click', open);
+  // Tap In for Business: Staff and Admin are the way in. The chosen box says where the opening ends.
+  var roles = [].slice.call(document.querySelectorAll('[data-role-next]'));
+  roles.forEach(function (b) { b.addEventListener('click', function () { window.__tapinNext = b.getAttribute('data-role-next'); open(); }); });
+  if (roles.length && root.classList.contains('is-bizenter') && roles[0].focus) roles[0].focus({ preventScroll: true });
   if (skip) skip.addEventListener('click', quick);
   document.addEventListener('keydown', function (e) { if (!done && e.key === 'Escape') quick(); });
   // keep keyboard focus inside the intro while it is up
   intro.addEventListener('keydown', function (e) {
     if (e.key !== 'Tab') return;
-    var f = [enter, skip].filter(Boolean), i = f.indexOf(document.activeElement);
+    var f = [enter].concat(roles, [skip]).filter(function (x) { return x && x.offsetParent !== null; }), i = f.indexOf(document.activeElement);
     e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus();
   });
   window.addEventListener('pagehide', function () { if (prevFocus && prevFocus.focus) try { prevFocus.focus(); } catch (e) {} });

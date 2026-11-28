@@ -39,3 +39,17 @@ export function routeByHost(request, env, url) {
   }
   return null;
 }
+
+// Which product this request belongs to, from the hostname it came in on: "business" (Tap In for Business), "main" (Tap In for
+// events, venues, campuses) or null where the two hostnames are not set up (workers.dev, localhost, tests). Business and the main
+// app are separate: the main app does not show office passes, and the Business app does not show tickets.
+export function audience(request, env) {
+  const biz = lower(env.BUSINESS_HOST);
+  const main = lower(env.MAIN_HOST);
+  if (!biz || !main) return null;
+  let host = '';
+  try { host = new URL(request.url).host.toLowerCase(); } catch { return null; }
+  if (host === biz) return 'business';
+  if (host === main || host === main.replace(/^www\./, '')) return 'main';
+  return null;
+}

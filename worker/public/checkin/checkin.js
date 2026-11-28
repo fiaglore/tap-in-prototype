@@ -5,7 +5,7 @@ import { post } from '/js/api.js';
 import { selfieModal } from '/js/selfie.js';
 
 const root = document.getElementById('root');
-const token = decodeURIComponent(location.hash.slice(1));
+let token = decodeURIComponent(location.hash.slice(1));
 
 const head = (title, sub) => [h('div', { class: 'inv-head' }, h('p', { class: 'eyebrow' }, 'Tap In for Business'), h('h1', {}, title), sub && h('p', { class: 'muted' }, sub))];
 const fail = (title, msg, retry) => mount(root, ...head(title), h('div', { class: 'card' }, h('p', {}, msg), retry && h('button', { class: 'btn primary block', style: 'margin-top:14px', type: 'button', onclick: retry }, 'Try again')));
@@ -56,5 +56,40 @@ async function run() {
   }
 }
 
-if (!token) fail('Scan the code at the office', 'Open your phone camera and scan the QR code on the screen at your office.');
+// Opened without a code (from the app's Check in tab): scan the QR on the screen at the office with the phone's camera.
+const CODE = /^[0-9A-Z]{6,24}\.\d+\.[0-9A-Z]{12}$/i;
+const codeFrom = (raw) => {
+  const text = String(raw || '').trim();
+  try { const u = new URL(text); if (u.origin === location.origin && u.pathname.startsWith('/checkin/') && CODE.test(decodeURIComponent(u.hash.slice(1)))) return decodeURIComponent(u.hash.slice(1)); } catch { /* not a link */ }
+  return CODE.test(text) ? text : null;
+};
+async function scan() {
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return fail('Scan the code at the office', 'Open your phone camera and scan the QR code on the screen at your office.');
+  }
+  let stream = null, stopped = false;
+  const video = h('video', { playsinline: true, muted: true, autoplay: true, 'aria-label': 'Camera view', style: 'width:100%;border-radius:18px;background:#000;aspect-ratio:1;object-fit:cover' });
+  const msg = h('p', { class: 'hint', role: 'status', style: 'margin-top:10px;text-align:center' }, 'Point the camera at the QR code on the screen at your office.');
+  mount(root, ...head('Check in', 'Scan the code at the office'), h('div', { class: 'card' }, video, msg));
+  const stop = () => { stopped = true; if (stream) stream.getTracks().forEach((t) => t.stop()); };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    video.srcObject = stream; await video.play().catch(() => {});
+  } catch { stop(); return fail('Camera needed', 'Allow camera access for Tap In to scan the code, or scan it with your phone camera app.', scan); }
+  const det = new BarcodeDetector({ formats: ['qr_code'] });
+  const tick = async () => {
+    if (stopped) return;
+    try {
+      const found = video.readyState >= 2 ? await det.detect(video) : [];
+      const hit = found.map((f) => codeFrom(f.rawValue)).find(Boolean);
+      if (hit) { stop(); token = hit; try { history.replaceState(null, '', '#' + hit); } catch { /* fine */ } return run(); }
+      if (found.length) msg.textContent = 'That is not a Tap In check-in code. Try the one on the office screen.';
+    } catch { /* keep trying */ }
+    setTimeout(tick, 250);
+  };
+  tick();
+  addEventListener('pagehide', stop, { once: true });
+}
+
+if (!token) scan();
 else run();

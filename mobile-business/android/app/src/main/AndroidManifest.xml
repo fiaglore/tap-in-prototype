@@ -26,6 +26,9 @@
                 <data android:scheme="https" />
                 <data android:host="business.tap-in.world" />
                 <data android:pathPrefix="/offices/" />
+                <data android:pathPrefix="/start/" />
+                <data android:pathPrefix="/app/" />
+                <data android:pathPrefix="/checkin/" />
                 <data android:pathPrefix="/gate/" />
                 <data android:pathPrefix="/signin/" />
             </intent-filter>

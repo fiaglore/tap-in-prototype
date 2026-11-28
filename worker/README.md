@@ -70,6 +70,8 @@ Migration `0003_workplaces.sql` adds the columns. Apply it with `npm run db:migr
 ### Business subdomain
 
 One Worker answers on both hostnames; `src/lib/hosts.js` decides what each one shows, driven by `BUSINESS_HOST` and `MAIN_HOST` in `wrangler.jsonc`.
+
+**Business and the main app are separate products.** The hostname decides which one is asking (`audience()` in `src/lib/hosts.js`, reported by `/api/config`). On the main host `/api/me` and `/api/me/history` leave out office access, `/api/claim` refuses office invite codes (`use_business_app`) and the app tells people with office access that it moved. On the business host only office access appears, and ticket codes are refused (`use_main_app`). The Business app opens on a "Tap to enter" screen with two boxes, **Staff** (`/app/`: office pass, check in, notifications) and **Admin** (`/offices/`); `/start/` is the same choice as a page, used by the Switch tab. With the two hostnames unset (workers.dev, localhost, tests) nothing is separated. Tests: `node test/audience.mjs`.
 - **business.tap-in.world**: `/` is the Business landing page (served in place), `/offices/` is the console. `/business/` redirects to `/`, and event pages (`/organiser/`, `/play/`, `/e/`) redirect to www.
 - **www.tap-in.world** (and the bare domain): `/business/` and `/offices/` redirect (301) to the business host. The rest is unchanged.
 - Shared on both hosts: the API, `/app/`, `/gate/`, `/i/`, `/signin/`, `/privacy/`, `/terms/`. Existing visitor links, scanner links and passes keep working.
