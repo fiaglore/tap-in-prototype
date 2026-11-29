@@ -9,9 +9,12 @@
 // OTP_MODE=firebase  Email only. Firebase Authentication emails a sign-in link (see lib/firebase.js).
 //                     No domain needed. Phone numbers are refused until an SMS provider exists.
 //
-// To go live with a provider of your own, implement sendSms and sendEmail with your provider's API (for Nigerian numbers,
-// Termii or Africa's Talking are common SMS choices; Resend or Postmark for email), store the API key
-// with `wrangler secret put`, and set OTP_MODE to "live" in wrangler.jsonc.
+// Email through Resend (https://resend.com): set the secret RESEND_API_KEY (`wrangler secret put RESEND_API_KEY`) and EMAIL_FROM
+// (an address on a domain verified in Resend, in wrangler.jsonc). Then:
+//   - OTP_MODE=live      sign-in is a 6-digit code emailed by Resend (phone numbers are refused until an SMS provider exists);
+//   - OTP_MODE=firebase  Firebase still emails the link, and when Firebase's daily cap on sign-in emails is used up the code is
+//                        emailed by Resend instead (routes/auth.js), so sign-in keeps working.
+// For text messages (Nigerian numbers), Termii or Africa's Talking are common choices; implement sendSms below the same way.
 
 import { HttpError } from './util.js';
 
@@ -19,8 +22,28 @@ async function sendSms(/* env, to, text */) {
   throw new HttpError(503, 'otp_provider_not_configured', 'Text message sending is not set up yet.');
 }
 
-async function sendEmail(/* env, to, subject, text */) {
-  throw new HttpError(503, 'otp_provider_not_configured', 'Email sending is not set up yet.');
+// True when Resend is set up: an API key and a From address.
+export const emailConfigured = (env) => !!(env.RESEND_API_KEY && env.EMAIL_FROM);
+
+async function sendEmail(env, to, subject, text) {
+  if (!emailConfigured(env)) throw new HttpError(503, 'otp_provider_not_configured', 'Email sending is not set up yet.');
+  let res;
+  try {
+    res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject, text }),
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch {
+    throw new HttpError(502, 'email_unreachable', 'Could not reach the email service. Try again.');
+  }
+  if (!res.ok) {
+    let detail = '';
+    try { detail = String((await res.json()).message || '').slice(0, 200); } catch { /* no body */ }
+    console.error('Resend failed:', res.status, detail); // never the key, never the code
+    throw new HttpError(502, 'email_failed', 'The email could not be sent. Try again in a moment.');
+  }
 }
 
 // "demo" | "firebase" | "live". Anything unrecognised falls back to demo only if unset; a typo is treated as demo too,
@@ -34,8 +57,8 @@ export const isFirebase = (env) => otpMode(env) === 'firebase';
 
 export async function deliverOtp(env, { kind, to, code }) {
   if (isDemo(env)) return { demo: true };
-  const text = `Your Tap In code is ${code}. It expires in 10 minutes. Do not share it.`;
+  const text = `Your Tap In code is ${code}. It works for 10 minutes. Do not share it with anyone. If you did not ask for it, you can ignore this email.`;
   if (kind === 'phone') await sendSms(env, to, text);
-  else await sendEmail(env, to, 'Your Tap In code', text);
+  else await sendEmail(env, to, 'Your Tap In sign-in code', text);
   return { demo: false };
 }

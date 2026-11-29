@@ -1,7 +1,7 @@
 import { HttpError, cleanText, hmacHex, newId, nowSec, parseIdentifier, safeEqual, sha256Base64url } from '../lib/util.js';
 import { clientIp, json, readJson } from '../lib/http.js';
 import { hashOtp, makeOtp } from '../lib/codes.js';
-import { deliverOtp, isDemo, isFirebase } from '../lib/otp-delivery.js';
+import { deliverOtp, emailConfigured, isDemo, isFirebase } from '../lib/otp-delivery.js';
 import { completeSignIn, sendSignInLink } from '../lib/firebase.js';
 import { audience } from '../lib/hosts.js';
 import { isFull, record, release, take } from '../lib/limits.js';
@@ -46,12 +46,15 @@ export async function otpRequest({ request, env }) {
     const ac = appChallenge(body.app_challenge);
     try {
       await sendSignInLink(env, id.value, new URL(request.url).origin + '/signin/' + (ac ? '?ac=' + ac : ''));
+      return json({ ok: true, channel: 'email-link', expires_in: 3600 });
     } catch (err) {
-      // The email was never sent, so this request does not count against the person or their network.
-      await release(env.DB, 'otp:id:' + id.value); await release(env.DB, 'otp:ip:' + ip);
-      throw err;
+      // Firebase's daily cap on sign-in emails is used up. If our own email provider is set up, send a 6-digit code with it instead,
+      // so sign-in keeps working. Anything else, or no provider: the email was never sent, so this request does not count.
+      if (!(err && err.code === 'email_quota' && emailConfigured(env))) {
+        await release(env.DB, 'otp:id:' + id.value); await release(env.DB, 'otp:ip:' + ip);
+        throw err;
+      }
     }
-    return json({ ok: true, channel: 'email-link', expires_in: 3600 });
   }
 
   const now = nowSec();
