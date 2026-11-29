@@ -9,6 +9,8 @@ import { currentUser, endSession, publicUser, startSession } from '../lib/sessio
 
 const OTP_TTL = 600; // 10 minutes
 const OTP_MAX_ATTEMPTS = 5;
+const OTP_REQUESTS_PER_PERSON = 5; // sign-in codes or links one address can ask for in 15 minutes
+const OTP_REQUESTS_PER_NETWORK = 40; // and one network address (a carrier shares one between many phones)
 const APP_LOGIN_TTL = 600; // the note the browser leaves for the phone app lasts 10 minutes
 const APP_TOKEN = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
 
@@ -29,9 +31,12 @@ export async function otpRequest({ request, env }) {
 
   appChallenge(body.app_challenge);
   const ip = clientIp(request);
-  const ok =
-    (await take(env.DB, 'otp:id:' + id.value, 3, 900)) && (await take(env.DB, 'otp:ip:' + ip, 12, 900));
-  if (!ok) throw new HttpError(429, 'rate_limited', 'Too many codes requested. Wait a few minutes and try again.');
+  // Per address: a sign-in link can be slow to arrive, so people ask again. Per network: many phones on a mobile carrier share one
+  // address, so this is a flood guard, not a per-person limit.
+  const idOk = await take(env.DB, 'otp:id:' + id.value, OTP_REQUESTS_PER_PERSON, 900);
+  const ipOk = idOk && (await take(env.DB, 'otp:ip:' + ip, OTP_REQUESTS_PER_NETWORK, 900));
+  if (!idOk) throw new HttpError(429, 'rate_limited', `That address has asked for ${OTP_REQUESTS_PER_PERSON} sign-in ${isFirebase(env) ? 'links' : 'codes'} in the last 15 minutes. Use the latest one in your inbox (check spam), or try again in about 15 minutes.`);
+  if (!ipOk) throw new HttpError(429, 'rate_limited', 'Too many sign-in requests from this network just now. Try again in a few minutes.');
 
   if (isFirebase(env)) {
     if (id.kind !== 'email') {

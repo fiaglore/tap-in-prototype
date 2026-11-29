@@ -93,11 +93,11 @@ await test('requesting a new code cancels the old one', async () => {
   }
   assert.equal((await c.post('/api/auth/otp/verify', { identifier: id, code: second.body.dev_code })).status, 200);
 });
-await test('code requests are rate limited per identifier (3 per 15 minutes)', async () => {
+await test('code requests are rate limited per identifier (5 per 15 minutes)', async () => {
   const id = 'spam@example.com';
   const codes = [];
-  for (let i = 0; i < 3; i++) codes.push((await client(env, '10.4.0.' + i).post('/api/auth/otp/request', { identifier: id })).status);
-  assert.deepEqual(codes, [200, 200, 200]);
+  for (let i = 0; i < 5; i++) codes.push((await client(env, '10.4.0.' + i).post('/api/auth/otp/request', { identifier: id })).status);
+  assert.deepEqual(codes, [200, 200, 200, 200, 200]);
   const r = await client(env, '10.4.0.9').post('/api/auth/otp/request', { identifier: id });
   assert.equal(r.status, 429);
 });

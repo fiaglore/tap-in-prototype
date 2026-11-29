@@ -70,7 +70,7 @@ await test('the tab icon, home-screen icon and web manifest carry each product\'
       assert.ok(html.includes(`href="/${b}/site.webmanifest"`), f + ' manifest');
       assert.doesNotMatch(html, /href="\/(favicon-32\.png|apple-touch-icon\.png|site\.webmanifest)"/, f + ' no Tap In icon left');
     }
-    for (const f of ['favicon-32.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) assert.ok(existsSync(join(root, `worker/public/${b}/icons/${f}`)), b + ' ' + f);
+    for (const f of ['favicon-32.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png']) assert.ok(existsSync(join(root, `worker/public/${b}/icons/${f}`)), b + ' ' + f);
     const m = JSON.parse(read(`worker/public/${b}/site.webmanifest`));
     for (const i of m.icons) assert.ok(existsSync(join(root, 'worker/public' + i.src)), i.src);
     assert.notDeepEqual(readFileSync(join(root, `worker/public/${b}/icons/icon-512.png`)), readFileSync(join(root, 'worker/public/icon-512.png')), b + ' icon is not Tap In\'s');
@@ -78,6 +78,34 @@ await test('the tab icon, home-screen icon and web manifest carry each product\'
   assert.match(read('logo/tap-in-residence-app-icon.svg'), /fill="#B8480A"/, 'Residence is burnt orange');
   assert.doesNotMatch(read('logo/tap-in-residence-app-icon.svg') + read('worker/public/residence/residence.css'), /#2E6B57|#8FD3B4|#BFE6D3/, 'no emerald left');
   assert.match(read('worker/public/js/brand.js'), /icons\/apple-touch-icon\.png/, 'shared pages swap the icons in a Business or Residence context');
+});
+
+await test('Residence can be installed from the web: a standalone manifest with maskable icons, a service worker with a fetch handler, and an install button', () => {
+  const m = JSON.parse(read('worker/public/residence/site.webmanifest'));
+  assert.equal(m.display, 'standalone'); assert.equal(m.name, 'Tap In Residence'); assert.equal(m.id, '/residence/'); assert.equal(m.scope, '/');
+  assert.match(m.start_url, /^\/residence\/start\/\?source=pwa$/);
+  for (const size of ['192x192', '512x512']) for (const purpose of ['any', 'maskable']) assert.ok(m.icons.some((i) => i.sizes === size && i.purpose === purpose), size + ' ' + purpose);
+  assert.ok(m.icons.every((i) => i.purpose !== 'any maskable'), 'any and maskable are separate files, so the maskable one can have its own padding');
+  assert.match(read('worker/public/notify-sw.js'), /addEventListener\('fetch', \(\) => \{\}\)/, 'a fetch handler that never answers: nothing is intercepted');
+  const inst = read('worker/public/js/install.js');
+  for (const w of ['beforeinstallprompt', 'appinstalled', '/notify-sw.js', 'display-mode: standalone', 'is-native']) assert.ok(inst.includes(w), w);
+  for (const f of ['residence', 'residence/start', 'resident', 'security', 'manager']) assert.ok(read(`worker/public/${f}/index.html`).includes('/js/install.js'), f);
+  assert.match(read('worker/public/residence/index.html'), /data-install/);
+  assert.match(read('worker/public/business/site.webmanifest'), /"display": "browser"/, 'Business is unchanged for now');
+});
+await test('the home-screen icons leave room around the artwork, and the landing page offers the Android app', () => {
+  const script = read('worker/scripts/make-app-icons.cjs');
+  assert.match(script, /shrink\(squarePlate, 0\.72\)/); assert.match(script, /shrink\(squarePlate, 0\.8\)/);
+  assert.match(read('worker/public/residence/index.html'), /releases\/download\/residence-latest\/tap-in-residence\.apk/);
+  assert.match(read('.github/workflows/mobile-residence.yml'), /gh release (create|upload) residence-latest/);
+});
+await test('residents are offered notifications and install on their home screen; the Account tab of every side offers install', () => {
+  const p = read('worker/public/residence/prompts.js');
+  for (const w of ['Get told when visitors arrive', 'turnOnPush', 'pushSupported', 'Notifications are blocked', 'Share, then Add to Home Screen', 'is-native']) assert.ok(p.includes(w), w);
+  assert.match(read('worker/public/resident/resident.js'), /notifyCard\(\)/);
+  assert.match(read('worker/public/residence/side.js'), /installCard\(\)/);
+  const n = read('worker/public/js/notify.js');
+  for (const w of ['export const pushSupported', 'export async function currentSub', 'export async function turnOnPush']) assert.ok(n.includes(w), w);
 });
 
 console.log('\nThe front door and the three sides');

@@ -6,6 +6,7 @@
 import { h, mount } from '/js/dom.js';
 import { api, get, post } from '/js/api.js';
 import { signInFlow } from '/js/auth-ui.js';
+import { installCard } from '/residence/prompts.js';
 
 const root = document.getElementById('root');
 export const SIDES = {
@@ -120,6 +121,7 @@ function accountView(ctx) {
     h('div', { class: 'card pad who-card' }, h('div', {}, h('h2', {}, me.user.name || 'You'), h('p', { class: 'muted' }, who(me.user)))),
     others.length > 0 && h('div', { class: 'card pad' }, h('h3', {}, 'Other sides'), h('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap;margin-top:10px' }, others.map((s) => h('a', { class: 'btn ghost', href: SIDES[s].href }, SIDES[s].label)),
       h('a', { class: 'btn ghost', href: '/residence/start/' }, 'Choose a side'))),
+    installCard(),
     h('div', { class: 'card pad' }, h('button', { class: 'btn ghost', type: 'button', onclick: signOut }, 'Sign out')),
     h('details', { class: 'card pad' }, h('summary', {}, 'Delete my account'),
       h('p', { class: 'muted', style: 'margin-top:8px' }, 'This removes your name and contact details from Tap In, ends your place in any estate and signs you out everywhere. It cannot be undone. If you set up an estate, ask us to hand it over first.'),

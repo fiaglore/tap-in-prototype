@@ -9,7 +9,7 @@ on:
     paths: ['mobile-residence/**', '.github/workflows/mobile-residence.yml']
 
 permissions:
-  contents: read
+  contents: write   # to publish the APK as a release when main changes; pull requests only build
 
 jobs:
   android:
@@ -44,3 +44,18 @@ jobs:
           path: mobile-residence/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+      # On main, publish the debug APK at a stable address so the website can link it:
+      # https://github.com/fiaglore/tap-in-prototype/releases/download/residence-latest/tap-in-residence.apk
+      - name: Publish the APK as the latest download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk tap-in-residence.apk
+          NOTES="Debug build of Tap In Residence for Android, built from $GITHUB_SHA. Allow installs from this source when Android asks. It is signed with a debug key, so Play Protect may warn; the app opens the live site, so it is always up to date."
+          if gh release view residence-latest >/dev/null 2>&1; then
+            gh release upload residence-latest tap-in-residence.apk --clobber
+            gh release edit residence-latest --notes "$NOTES"
+          else
+            gh release create residence-latest tap-in-residence.apk --title "Tap In Residence for Android (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi
