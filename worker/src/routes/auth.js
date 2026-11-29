@@ -3,6 +3,7 @@ import { clientIp, json, readJson } from '../lib/http.js';
 import { hashOtp, makeOtp } from '../lib/codes.js';
 import { deliverOtp, isDemo, isFirebase } from '../lib/otp-delivery.js';
 import { completeSignIn, sendSignInLink } from '../lib/firebase.js';
+import { audience } from '../lib/hosts.js';
 import { isFull, record, take } from '../lib/limits.js';
 import { currentUser, endSession, publicUser, startSession } from '../lib/session.js';
 
@@ -189,6 +190,16 @@ export async function linkConsole({ request, env }) {
   const user = await currentUser(env, request, 'app');
   if (!user) throw new HttpError(401, 'unauthorised', 'Sign in to the Tap In app first.');
   const setCookie = await startSession(env, request, user.id, 'console');
+  return json({ user: publicUser(user) }, 200, { 'Set-Cookie': setCookie });
+}
+
+// POST /api/auth/app/link  -> the Business app's Staff side reuses the account the person is signed in to on the Admin side.
+// Only on the Business hostname: the main Tap In app stays a separate product. Same device, same person, no email link needed.
+export async function linkApp({ request, env }) {
+  if (audience(request, env) !== 'business') throw new HttpError(403, 'not_business', 'This is only for Tap In for Business.');
+  const user = await currentUser(env, request, 'console');
+  if (!user) throw new HttpError(401, 'unauthorised', 'Sign in to Tap In for Business first.');
+  const setCookie = await startSession(env, request, user.id, 'app');
   return json({ user: publicUser(user) }, 200, { 'Set-Cookie': setCookie });
 }
 

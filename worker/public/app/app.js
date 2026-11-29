@@ -613,7 +613,7 @@ function viewMe() {
       h('button', { class: 'btn ghost', type: 'button', onclick: () => { flag(false); onboarding(isBiz() ? 'welcome' : 'ctx'); } }, 'Replay intro'),
       h('a', { class: 'btn ghost', href: '/privacy/' }, 'Privacy'),
       h('a', { class: 'btn ghost', href: '/terms/' }, 'Terms'),
-      h('button', { class: 'btn ghost', type: 'button', onclick: async () => { await post('/auth/logout').catch(() => {}); forgetCache(); state.user = null; state.passes = []; state.waiting = []; flag(false); onboarding('welcome'); } }, 'Sign out')),
+      h('button', { class: 'btn ghost', type: 'button', onclick: async () => { await post('/auth/logout').catch(() => {}); try { sessionStorage.setItem('tapin-no-autolink', '1'); } catch { /* fine */ } forgetCache(); state.user = null; state.passes = []; state.waiting = []; flag(false); onboarding('welcome'); } }, 'Sign out')),
     NATIVE && accountExtras()), { title: 'Me' });
 }
 
@@ -741,11 +741,38 @@ function viewCustom() {
     mount(root, h('main', { class: 'page hero' }, h('h1', {}, 'Almost there'), h('p', { class: 'muted', style: 'margin-top:12px' }, 'The server is running but its SECRET_PEPPER secret is not set yet. See the README, "Set the secret".')));
     return;
   }
-  try {
+  const enter = async () => {
     await refresh();
     const want = NATIVE ? tabFromHash() : null;
     if (flag() || state.passes.length) { state.tab = want || (state.passes.length || state.waiting.length ? (NATIVE ? 'passes' : homeTab()) : 'add'); render(); } else onboarding('passes');
+  };
+  try {
+    await enter();
   } catch {
+    // Tap In for Business: someone already signed in on the Admin side is the same person. Reuse that account, no email link.
+    const linked = isBiz() ? await linkFromAdmin() : null;
+    if (linked) {
+      try {
+        flag(true);
+        await enter();
+        import('/js/linkbar.js').then((m) => m.showLinkBar({ who: linked, side: 'Staff', other: 'Admin', onChange: async () => {
+          await post('/auth/logout').catch(() => {});
+          try { sessionStorage.setItem('tapin-no-autolink', '1'); } catch { /* fine */ }
+          forgetCache(); state.user = null; state.passes = []; state.waiting = []; flag(false); onboarding('signin');
+        } })).catch(() => {});
+        return;
+      } catch { /* fall through to sign in */ }
+    }
     flag() ? onboarding('signin') : onboarding('welcome');
   }
 })();
+
+// Returns who was linked (their email or phone), or null.
+async function linkFromAdmin() {
+  try { if (sessionStorage.getItem('tapin-no-autolink') === '1') return null; } catch { /* fine */ }
+  try {
+    await get('/me', { 'X-Tap-In-Area': 'console' });          // is someone signed in on the Admin side of this device?
+    const r = await post('/auth/app/link');
+    return r.user.identifier || r.user.email || r.user.phone;
+  } catch { return null; }
+}

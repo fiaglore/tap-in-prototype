@@ -219,6 +219,24 @@ await test('the office console loads the app shell; Business has Admin tabs (Off
   const nat = read('worker/public/js/native.js');
   assert.match(nat, /source=bizapp/); assert.match(nat, /is-biz/);
 });
+await test('the Business app asks for location (self check-in), and the phone Back button never lands on the Staff / Admin choice', () => {
+  const m = read('mobile-business/android/app/src/main/AndroidManifest.xml');
+  assert.match(m, /android\.permission\.ACCESS_FINE_LOCATION/); assert.match(m, /android\.permission\.ACCESS_COARSE_LOCATION/);
+  assert.match(m, /android\.hardware\.location\.gps" android:required="false"/, 'phones without GPS are not excluded');
+  const nat = read('worker/public/js/native.js');
+  assert.match(nat, /addListener\('backButton'/);
+  assert.match(nat, /\/\^\\\/checkin\\\//); assert.match(nat, /location\.replace\('\/app\/#passes'\)/);
+  const chk = read('worker/public/checkin/checkin.js');
+  assert.match(chk, /const BACK = '\/app\/#passes'/); assert.match(chk, /Settings, then Apps, Tap In Business, Permissions, Location/);
+  assert.doesNotMatch(chk.split('const BACK')[1].slice(0, 2500), /\/start\//, 'Back on the check-in page does not go through /start/');
+});
+await test('Staff and Admin reuse each other\'s sign-in, with a way to use a different email', () => {
+  const app = read('worker/public/app/app.js'), con = read('worker/public/organiser/organiser.js'), bar = read('worker/public/js/linkbar.js');
+  assert.match(app, /\/auth\/app\/link/); assert.match(app, /Use a different email|showLinkBar/);
+  assert.match(con, /\/auth\/console\/link/); assert.match(con, /linkFromStaff/);
+  assert.match(bar, /Use a different email/); assert.match(bar, /Keep it/);
+  assert.match(app + con, /tapin-no-autolink/, 'signing out on purpose is respected');
+});
 await test('the Business app has its own build workflow and a deep-link template', () => {
   assert.match(read('.github/workflows/mobile-business.yml'), /mobile-business/);
   assert.equal(JSON.parse(read('mobile-business/deeplinks/assetlinks.json.template'))[0].target.package_name, 'world.tapin.business');

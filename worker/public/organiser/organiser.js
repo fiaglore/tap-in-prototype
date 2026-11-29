@@ -22,7 +22,7 @@ function header() {
       h('a', { class: 'btn ghost small hide-sm', href: '/gate/' }, 'Open scanner'),
       !user && h('span', { class: 'hint hide-sm' }, 'Sign in below'),
       user && bellSlot,
-      user && h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { await post('/auth/logout').catch(() => {}); user = null; boot(); } }, 'Sign out'),
+      user && h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { await post('/auth/logout').catch(() => {}); try { sessionStorage.setItem('tapin-no-autolink', '1'); } catch { /* fine */ } user = null; boot(); } }, 'Sign out'),
       window.TapTheme.button()));
   if (user) import('/js/notify.js').then((m) => m.mountBell(bellSlot)).catch(() => {});
 }
@@ -41,8 +41,19 @@ async function boot() {
   // The console has its own sign-in. If this browser is signed in to the Tap In app, ask before reusing that account.
   let appUser = null;
   try { appUser = (await get('/me', { 'X-Tap-In-Area': 'app' })).user; } catch { appUser = null; }
-  if (appUser) return viewLinkApp(appUser);
+  if (appUser) return OFFICE && (await businessHost()) && !optedOut() ? linkFromStaff(appUser) : viewLinkApp(appUser);
   viewSignIn();
+}
+
+// Tap In for Business: a person who is both Staff and Admin does not sign in twice. The account already signed in on the Staff side is
+// reused here, and a strip says so with a way to use a different email. Signing out on purpose turns this off until the app is reopened.
+const optedOut = () => { try { return sessionStorage.getItem('tapin-no-autolink') === '1'; } catch { return false; } };
+async function businessHost() { try { return (await get('/config')).audience === 'business'; } catch { return false; } }
+async function linkFromStaff(appUser) {
+  try { user = (await post('/auth/console/link')).user; } catch { return viewLinkApp(appUser); }
+  header(); route();
+  const who = appUser.identifier || appUser.email || appUser.phone;
+  import('/js/linkbar.js').then((m) => m.showLinkBar({ who, side: 'Admin', other: 'Staff', onChange: async () => { await post('/auth/logout').catch(() => {}); try { sessionStorage.setItem('tapin-no-autolink', '1'); } catch { /* fine */ } user = null; header(); viewSignIn(appUser); } })).catch(() => {});
 }
 
 // "You are signed in to the app as X. Use X here too?" Either answer is fine; nothing is shared unless they say yes.

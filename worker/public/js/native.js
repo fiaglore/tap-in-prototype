@@ -48,6 +48,20 @@
   // links to our own site that open the app (App Links on Android, Universal Links on iPhone) stay in the app
   var HOSTS = /^(www\.|business\.)?tap-in\.world$/;
   var app = P.App;
+  // Tap In for Business on Android: the phone's Back button goes one step up inside the app, never back through the opening or the
+  // Staff / Admin choice. Check in goes back to the pass; a side tab goes to the pass; the scanner goes to the office console; and
+  // at the top of either side, Back puts the app away like any other app.
+  var inBiz = !!(root.classList && root.classList.contains && root.classList.contains('is-biz'));
+  if (app && app.addListener && inBiz) {
+    app.addListener('backButton', function (ev) {
+      var p = location.pathname, hash = location.hash;
+      if (/^\/checkin\//.test(p)) { location.replace('/app/#passes'); return; }
+      if (/^\/app\//.test(p) && hash && hash !== '#passes') { location.hash = '#passes'; return; }
+      if (/^\/gate\//.test(p)) { location.replace('/offices/'); return; }
+      if (/^\/offices\//.test(p) && hash && hash !== '#/' && ev && ev.canGoBack) { history.back(); return; }
+      if (app.minimizeApp) app.minimizeApp(); else if (app.exitApp) app.exitApp();
+    });
+  }
   if (app && app.addListener) {
     app.addListener('appUrlOpen', function (ev) {
       try {
