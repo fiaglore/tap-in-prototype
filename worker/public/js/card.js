@@ -4,14 +4,25 @@ import { h } from './dom.js';
 const NS = 'http://www.w3.org/2000/svg';
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
-export const PRESETS = {
+// Each Tap In product has its own card colours: plum for Tap In, white and navy for Tap In for Business. Same card design.
+const BIZ = document.documentElement.getAttribute('data-brand') === 'business';
+const MAIN_PRESETS = {
   Plum: { c1: '#6C4A6C', c2: '#2B1B2D', pat: 'arcs', fin: 'matte', type: 'bold' },
   Lilac: { c1: '#B5A0CC', c2: '#6C4A6C', pat: 'dots', fin: 'grain', type: 'bold' },
   Midnight: { c1: '#2B1B2D', c2: '#463049', pat: 'lines', fin: 'matte', type: 'light' },
   Mist: { c1: '#EFE7F4', c2: '#B5A0CC', pat: 'split', fin: 'gloss', type: 'light' },
   Signal: { c1: '#80619A', c2: '#2B1B2D', pat: 'split', fin: 'gloss', type: 'bold' }
 };
-export const SWATCHES = ['#6C4A6C', '#B5A0CC', '#2B1B2D', '#80619A', '#EFE7F4', '#463049', '#3A263D', '#C9B8D4'];
+const BIZ_PRESETS = {
+  Navy: { c1: '#0A2A5E', c2: '#071E47', pat: 'arcs', fin: 'matte', type: 'bold' },
+  Sky: { c1: '#C3D1F0', c2: '#0A2A5E', pat: 'dots', fin: 'grain', type: 'bold' },
+  Midnight: { c1: '#071E47', c2: '#123572', pat: 'lines', fin: 'matte', type: 'light' },
+  Frost: { c1: '#F4F7FC', c2: '#C3D1F0', pat: 'split', fin: 'gloss', type: 'light' },
+  Royal: { c1: '#2F5195', c2: '#071E47', pat: 'split', fin: 'gloss', type: 'bold' }
+};
+export const PRESETS = BIZ ? BIZ_PRESETS : MAIN_PRESETS;
+export const SWATCHES = BIZ ? ['#0A2A5E', '#071E47', '#123572', '#2F5195', '#C3D1F0', '#F4F7FC', '#FFFFFF', '#B9C7E4']
+  : ['#6C4A6C', '#B5A0CC', '#2B1B2D', '#80619A', '#EFE7F4', '#463049', '#3A263D', '#C9B8D4'];
 export const FINISHES = ['matte', 'gloss', 'grain'];
 export const PATTERNS = ['none', 'split', 'arcs', 'lines', 'dots'];
 export const TYPES = ['bold', 'light'];
@@ -19,7 +30,7 @@ export const TYPES = ['bold', 'light'];
 const KEY = 'tapin-card';
 
 export function sanitise(c) {
-  const base = PRESETS.Plum;
+  const base = Object.values(PRESETS)[0];
   const o = { ...base };
   if (c && typeof c === 'object') {
     if (HEX.test(c.c1)) o.c1 = c.c1;

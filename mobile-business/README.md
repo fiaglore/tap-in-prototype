@@ -12,6 +12,8 @@ and `js/appnav.js` then shows the Business tabs instead of the event tabs.
 - **Staff** (`/app/`): their office pass, check in when they arrive (a camera scanner for the QR on the screen at the office), notifications, and account. Only office access appears here; tickets and event passes are not part of Tap In for Business.
 - **Admin** (`/offices/`): the office console and the gate scanner, below.
 
+**Colours.** Tap In for Business is white and navy (`#0A2A5E`) in the website, the app and the icons, so each Tap In product reads as its own brand. The Android icons and splash are generated from `assets/*.png` with `npm run assets`; regenerate them from `../logo/tap-in-business-app-icon.svg` if the logo changes.
+
 **Switching sides.** Staff and Admin are the same person, so moving between them reuses the account already signed in on the other side: no sign-in link. A strip at the top says "Signed in as ..." and offers **Use a different email** for people who keep separate emails for each side. Signing out on purpose turns the automatic reuse off until the app is reopened. (`POST /api/auth/app/link` makes the Staff session from an Admin one, Business hostname only; `/api/auth/console/link` does the reverse.)
 
 **Back button.** The phone's Back button goes one step up inside the app: Check in returns to the pass, a side tab returns to the pass, the scanner returns to the office console, and at the top of either side the app is put away. The Check in page also has an on-screen Back and a Done button. None of them go through the Staff / Admin choice.

@@ -251,6 +251,24 @@ await test('Tap In for Business has its own logo: the wordmark with FOR BUSINESS
   for (const f of ['tap-in-business-app-icon.svg', 'tap-in-business-wordmark.svg']) assert.ok(existsSync(join(root, 'worker/public/logo/' + f)) && existsSync(join(root, 'logo/' + f)), f + ' is in the logo folder and is served');
   assert.match(read('worker/public/css/tapin.css'), /svg\.wm\.wm-biz\{height:38px/);
 });
+await test('each brand has its own colours: Tap In for Business is white and navy, Tap In stays plum, and the font and layout are shared', () => {
+  const css = read('worker/public/css/tapin.css');
+  assert.match(css, /:root\[data-brand="business"\]\{[^}]*--primary:#FFFFFF;[^}]*--primary-ink:#0A2A5E/s, 'dark: white buttons with navy text on navy');
+  assert.match(css, /:root\[data-brand="business"\]\[data-mode="light"\]\{[^}]*--fg:#0A2A5E;[^}]*--primary:#0A2A5E/s, 'light: navy on white');
+  assert.match(css, /:root\{\s*--ink:#2B1B2D;/, 'the default palette is still plum');
+  assert.doesNotMatch(css.split('*{box-sizing')[0].split('data-brand="business"')[1] || '', /font-family/, 'a palette changes colours only');
+  const theme = read('worker/public/js/theme.js');
+  assert.match(theme, /\^business\\\./); assert.match(theme, /source=bizapp/); assert.match(theme, /setAttribute\('data-brand'/);
+  assert.match(theme, /#071E47/, 'the browser bar follows the brand');
+  assert.match(read('worker/public/js/liquid.js'), /data-brand'\) === 'business'/); assert.match(read('worker/public/js/rave.js'), /\[214, 218, 222, 226, 210\]/);
+  assert.match(read('worker/public/js/card.js'), /Navy:/);
+  for (const f of ['logo/tap-in-business-app-icon.svg', 'logo/tap-in-business-wordmark.svg', 'worker/public/logo/tap-in-business-app-icon.svg']) {
+    const svg = read(f); assert.match(svg, /#0A2A5E/i); assert.doesNotMatch(svg, /#6C4A6C|#B5A0CC/i, f + ' has no plum');
+  }
+  const cfg = read('mobile-business/capacitor.config.json');
+  assert.match(cfg, /#0A2A5E/); assert.doesNotMatch(cfg, /#2B1B2D/, 'the phone app starts navy, not plum');
+  assert.match(read('worker/public/js/native.js'), /'#0A2A5E' : '#2B1B2D'/, 'the Android status bar follows the brand');
+});
 await test('the Business app has its own build workflow and a deep-link template', () => {
   assert.match(read('.github/workflows/mobile-business.yml'), /mobile-business/);
   assert.equal(JSON.parse(read('mobile-business/deeplinks/assetlinks.json.template'))[0].target.package_name, 'world.tapin.business');
