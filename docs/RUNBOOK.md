@@ -36,7 +36,7 @@ Rollback of code only: `npx wrangler rollback` (Cloudflare keeps recent versions
 
 - **D1 Time Travel** keeps a point-in-time history of the database. Retention depends on the Cloudflare plan (**VERIFY**: 7 days on Free, 30 days on Paid). Check it: `npx wrangler d1 time-travel info tap-in-db`.
 - **Manual export before every production deploy and weekly:** `npx wrangler d1 export tap-in-db --remote --output=tap-in-$(date +%F).sql`. Store the file in encrypted storage that is **not** on the same Cloudflare account. The export contains personal data and hashed secrets: treat it as confidential, and delete old copies according to the retention policy.
-- Secrets are not in the database. Keep an offline record of which secrets exist (names, not values) and who can reset them: `SECRET_PEPPER`, `STAFF_IDENTIFIERS`, `ORGANISER_IDENTIFIERS`, `PAYMENT_WEBHOOK_SECRET`, the provider secret key, `APPLE_*`, `GOOGLE_*`.
+- Secrets are not in the database. Keep an offline record of which secrets exist (names, not values) and who can reset them: `SECRET_PEPPER`, `STAFF_IDENTIFIERS`, `ORGANISER_IDENTIFIERS`, `RESEND_API_KEY`, `PAYMENT_WEBHOOK_SECRET`, the provider secret key, `APPLE_*`, `GOOGLE_*`.
 - **`SECRET_PEPPER` is critical.** Every invite, one-time code, session, gate key and pass check is keyed by it, and two-step secrets are encrypted under it. If it is lost or changed, all existing passes stop verifying and all sessions and two-step enrolments are invalid. Store a copy in the company password manager.
 
 ## 4. Recovery
