@@ -7,9 +7,11 @@
   if (!root.classList.contains('is-native')) return;
   var path = location.pathname;
   var biz = root.classList.contains('is-biz');                  // the Tap In Business app: office console and scanner only
+  var res = root.classList.contains('is-res');                  // the Tap In for Residence app: Resident, Security and Manager sides
+  var resSide = res ? (/^\/security\//.test(path) ? 'security' : /^\/manager\//.test(path) ? 'manager' : /^\/resident\//.test(path) ? 'resident' : null) : null;
   // Business has two sides. Admin: the office console and the scanner. Staff: their office pass, check in, and account.
   var staff = biz && /^\/(app|checkin)\//.test(path);
-  var area = biz ? (/^\/offices\/(index\.html)?$/.test(path) ? 'office' : /^\/gate\/(index\.html)?$/.test(path) ? 'gate' : /^\/checkin\//.test(path) ? 'checkin' : /^\/app\/(index\.html)?$/.test(path) ? (/^#(me|custom|delete)$/.test(location.hash) ? 'account' : 'passes') : null)
+  var area = res ? (resSide ? (location.hash.slice(1) || (resSide === 'security' ? 'gate' : resSide === 'manager' ? 'estate' : 'home')) : null) : biz ? (/^\/offices\/(index\.html)?$/.test(path) ? 'office' : /^\/gate\/(index\.html)?$/.test(path) ? 'gate' : /^\/checkin\//.test(path) ? 'checkin' : /^\/app\/(index\.html)?$/.test(path) ? (/^#(me|custom|delete)$/.test(location.hash) ? 'account' : 'passes') : null)
     : /^\/(play|e)\/(index\.html)?$/.test(path) ? 'events'
     : /^\/organiser\/(index\.html)?$/.test(path) ? 'organiser'
     : /^\/gate\/(index\.html)?$/.test(path) ? 'gate'
@@ -18,7 +20,7 @@
   // Tap In's logo takes you to the events home, not the marketing site. Every page, including ones drawn later.
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a') : null;
-    if (a && a.getAttribute('href') === '/' && !e.defaultPrevented) { e.preventDefault(); location.replace(biz ? '/start/' : '/play/'); }
+    if (a && a.getAttribute('href') === '/' && !e.defaultPrevented) { e.preventDefault(); location.replace(res ? '/residence/start/' : biz ? '/start/' : '/play/'); }
   }, true);
   if (!area) return;                                            // the opening screen, scanner, sign-in and invites have no tabs
 
@@ -31,7 +33,21 @@
     { id: 'account', label: 'Account', href: '/app/#me', d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20a7 7 0 0 1 14 0' }
   ];
   var SWITCH = { id: 'switch', label: 'Switch', href: '/start/', d: 'M7 7h11l-3-3M17 17H6l3 3' };
-  if (biz) TABS = staff ? [
+  var RES_SWITCH = { id: 'switch', label: 'Switch', href: '/residence/start/', d: SWITCH.d };
+  var ACCOUNT = { id: 'me', label: 'Account', href: '/' + (resSide || 'resident') + '/#me', d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20a7 7 0 0 1 14 0' };
+  // Tap In for Residence: each side has its own few tabs. They are views of one page, so they switch without reloading.
+  if (res) TABS = resSide === 'security' ? [
+    { id: 'gate', label: 'Gate', href: '/security/#gate', d: 'M5 20V9a7 7 0 0 1 14 0v11M9 20v-8a3 3 0 0 1 6 0v8M3 20h18' },
+    ACCOUNT, RES_SWITCH
+  ] : resSide === 'manager' ? [
+    { id: 'estate', label: 'Estate', href: '/manager/#estate', d: 'M4 20V8l8-4 8 4v12M9 20v-5h6v5M8 11h.01M12 11h.01M16 11h.01' },
+    { id: 'people', label: 'People', href: '/manager/#people', d: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 19a5 5 0 0 0-3-4.6' },
+    ACCOUNT, RES_SWITCH
+  ] : [
+    { id: 'home', label: 'Home', href: '/resident/#home', d: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6' },
+    ACCOUNT, RES_SWITCH
+  ];
+  else if (biz) TABS = staff ? [
     { id: 'passes', label: 'Pass', href: '/app/#passes', d: 'M4 7h16v10H4zM4 11h16' },
     { id: 'checkin', label: 'Check in', href: '/checkin/', d: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16' },
     { id: 'account', label: 'Account', href: '/app/#me', d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20a7 7 0 0 1 14 0' },
@@ -42,7 +58,7 @@
     SWITCH
   ];
   var nav = document.createElement('nav'), row = document.createElement('div'), links = {};
-  nav.className = 'apptabs'; if (biz) row.style.gridTemplateColumns = 'repeat(' + TABS.length + ',minmax(0,1fr))';
+  nav.className = 'apptabs'; if (biz || res) row.style.gridTemplateColumns = 'repeat(' + TABS.length + ',minmax(0,1fr))';
   nav.setAttribute('data-count', TABS.length); nav.setAttribute('aria-label', 'Main'); nav.appendChild(row);
   TABS.forEach(function (t) {
     var a = document.createElement('a'), svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');

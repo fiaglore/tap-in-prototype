@@ -1,0 +1,179 @@
+// Manager side: set up an estate (houses, residents, security) and see how many people have signed in.
+import { h, mount, toast } from '/js/dom.js';
+import { get, patch, post, del } from '/js/api.js';
+import { startSide } from '/residence/side.js';
+
+const KEY = 'res-estate';
+const remembered = () => { try { return sessionStorage.getItem(KEY); } catch { return null; } };
+const remember = (id) => { try { sessionStorage.setItem(KEY, id); } catch { /* fine */ } };
+const field = (label, input, hint) => h('div', { class: 'field' }, h('label', {}, label, input), hint && h('p', { class: 'hint' }, hint));
+const fail = (box, ex) => { box.textContent = ex.message || 'Something went wrong.'; box.hidden = false; };
+
+// Everything on this side needs an estate. Pick the remembered one, or ask to set one up.
+async function currentEstate(ctx) {
+  const { estates } = await get('/residence/estates');
+  ctx.estates = estates;
+  if (!estates.length) return null;
+  return estates.find((e) => e.id === remembered()) || estates[0];
+}
+
+function createEstateCard(ctx, first) {
+  const err = h('div', { class: 'error', role: 'alert', hidden: true });
+  const name = h('input', { class: 'input', maxlength: '80', required: true, placeholder: 'Palm Court Estate' });
+  const city = h('input', { class: 'input', maxlength: '60', placeholder: 'Lagos' });
+  const address = h('input', { class: 'input', maxlength: '160', placeholder: 'Street or area (optional)' });
+  return h('form', { class: 'card pad', onsubmit: async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    try { const r = await post('/residence/estates', { name: name.value, city: city.value, address: address.value }); remember(r.estate.id); ctx.go('estate'); ctx.rerender(); }
+    catch (ex) { fail(err, ex); btn.disabled = false; }
+  } },
+  h('h2', {}, first ? 'Set up your estate' : 'Set up another estate'),
+  h('p', { class: 'muted', style: 'margin:6px 0 12px' }, 'Start with the name. You add houses, residents and security next.'),
+  field('Estate or block name', name), field('City', city), field('Address', address), err,
+  h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'submit' }, 'Create estate')));
+}
+
+async function estateView(ctx) {
+  const est = await currentEstate(ctx);
+  if (!est) return createEstateCard(ctx, true);
+  const [{ estate }, { units }, { staff }] = await Promise.all([get('/residence/estates/' + est.id), get('/residence/estates/' + est.id + '/units'), get('/residence/estates/' + est.id + '/staff')]);
+  const c = estate.counts;
+  const reload = () => ctx.rerender();
+
+  const picker = ctx.estates.length > 1 && h('select', { class: 'input', 'aria-label': 'Estate', onchange: (e) => { remember(e.target.value); reload(); } },
+    ctx.estates.map((x) => h('option', { value: x.id, selected: x.id === estate.id }, x.name)));
+  const steps = [[c.units > 0, 'Add the houses or flats'], [c.residents > 0, 'Add residents (People tab)'], [c.security > 0, 'Add your security team'], [c.claimed > 0, 'Residents sign in with the phone or email you listed']];
+
+  // ----- houses -----
+  const unitText = h('textarea', { class: 'input', rows: '4', placeholder: '1\n2\n12 Palm Close\nFlat 3B', 'aria-label': 'Houses, one per line' });
+  const unitErr = h('div', { class: 'error', role: 'alert', hidden: true });
+  const filter = h('input', { class: 'input', type: 'search', placeholder: 'Find a house', 'aria-label': 'Find a house' });
+  const list = h('div', { class: 'list' });
+  const drawUnits = () => {
+    const q = filter.value.trim().toLowerCase();
+    const shown = units.filter((u) => !q || u.label.toLowerCase().includes(q));
+    mount(list, shown.length ? shown.slice(0, 150).map((u) => h('div', { class: 'item' },
+      h('div', { class: 'grow' }, h('b', {}, u.label), h('span', {}, u.residents ? `${u.residents} ${u.residents === 1 ? 'person' : 'people'}, ${u.claimed} signed in` : 'Empty')),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+        const label = prompt('New name for this house', u.label);
+        if (label === null || !label.trim() || label.trim() === u.label) return;
+        try { await patch(`/residence/estates/${estate.id}/units/${u.id}`, { label }); reload(); } catch (ex) { alert(ex.message); }
+      } }, 'Rename'),
+      !u.residents && h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+        if (!confirm('Delete ' + u.label + '?')) return;
+        try { await del(`/residence/estates/${estate.id}/units/${u.id}`); reload(); } catch (ex) { alert(ex.message); }
+      } }, 'Delete'))).concat(shown.length > 150 ? [h('p', { class: 'hint' }, `Showing 150 of ${shown.length}. Search to narrow it down.`)] : [])
+      : h('p', { class: 'muted' }, units.length ? 'No house matches.' : 'No houses yet.'));
+  };
+  filter.addEventListener('input', drawUnits); drawUnits();
+
+  // ----- team -----
+  const sContact = h('input', { class: 'input', required: true, placeholder: 'Phone or email', 'aria-label': 'Phone or email' });
+  const sName = h('input', { class: 'input', maxlength: '80', placeholder: 'Name (optional)', 'aria-label': 'Name' });
+  const sRole = h('select', { class: 'input', 'aria-label': 'Role' }, h('option', { value: 'security' }, 'Security (gate)'), h('option', { value: 'manager' }, 'Manager'));
+  const sErr = h('div', { class: 'error', role: 'alert', hidden: true });
+
+  return h('div', { class: 'stack' },
+    h('div', { class: 'card pad' },
+      picker || h('p', { class: 'eyebrow' }, 'Your estate'),
+      h('h2', {}, estate.name), (estate.city || estate.address) && h('p', { class: 'muted' }, [estate.address, estate.city].filter(Boolean).join(', ')),
+      h('div', { class: 'stat-row' },
+        [['Houses', c.units], ['People', c.residents], ['Signed in', c.claimed], ['Security', c.security], ['Managers', c.managers]].map(([k, v]) => h('div', { class: 'stat' }, h('b', {}, v), h('span', {}, k)))),
+      steps.some(([d]) => !d) && h('ul', { class: 'steps-todo', 'aria-label': 'Setup' }, steps.map(([d, t]) => h('li', { class: d ? 'done' : '' }, h('span', { class: 'tick', 'aria-hidden': 'true' }, d ? '✓' : ''), h('span', {}, t))))),
+    h('div', { class: 'card pad' }, h('h3', {}, 'Houses and flats'),
+      h('p', { class: 'muted', style: 'margin:4px 0 10px' }, 'One per line. Houses are also created when you import residents, so you can skip this and go to People.'),
+      unitText, unitErr,
+      h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn primary', type: 'button', onclick: async (e) => {
+        unitErr.hidden = true; e.target.disabled = true;
+        try {
+          const r = await post(`/residence/estates/${estate.id}/units`, { text: unitText.value });
+          toast(`${r.added} added` + (r.skipped.length ? `, ${r.skipped.length} already there` : '')); reload();
+        } catch (ex) { fail(unitErr, ex); e.target.disabled = false; }
+      } }, 'Add houses')),
+      h('div', { class: 'searchbar' }, filter), list),
+    h('div', { class: 'card pad' }, h('h3', {}, 'Gate staff and managers'),
+      h('p', { class: 'muted', style: 'margin:4px 0 10px' }, 'They sign in with the phone or email you enter. Security see the gate screen; managers can do everything on this page.'),
+      h('div', { class: 'list' }, staff.map((s) => h('div', { class: 'item' },
+        h('div', { class: 'grow' }, h('b', {}, s.name || s.contact), h('span', {}, (s.name ? s.contact + ' · ' : '') + s.role)),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+          if (!confirm('Remove ' + (s.name || s.contact) + ' as ' + s.role + '?')) return;
+          try { await post(`/residence/estates/${estate.id}/staff/${s.id}/remove`, {}); reload(); } catch (ex) { alert(ex.message); }
+        } }, 'Remove')))),
+      h('form', { style: 'margin-top:12px;display:grid;gap:8px', onsubmit: async (e) => {
+        e.preventDefault(); sErr.hidden = true;
+        try { await post(`/residence/estates/${estate.id}/staff`, { contact: sContact.value, name: sName.value, role: sRole.value }); reload(); } catch (ex) { fail(sErr, ex); }
+      } }, sContact, sName, sRole, sErr, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Add')))),
+    h('details', { class: 'card pad' }, h('summary', {}, 'Set up another estate'), h('div', { style: 'margin-top:10px' }, createEstateCard(ctx, false))));
+}
+
+async function peopleView(ctx) {
+  const est = await currentEstate(ctx);
+  if (!est) return createEstateCard(ctx, true);
+  const base = '/residence/estates/' + est.id;
+  const { units } = await get(base + '/units');
+
+  // ----- import -----
+  const text = h('textarea', { class: 'input', placeholder: 'contact, house, name, role (optional)\nada@example.com, 12 Palm Close, Ada Obi, owner\n0803 412 7790, 12 Palm Close, Chidi Obi, member', 'aria-label': 'Residents to import' });
+  const report = h('div', { class: 'report', role: 'status', 'aria-live': 'polite' });
+  const err = h('div', { class: 'error', role: 'alert', hidden: true });
+  const show = (r) => {
+    mount(report,
+      h('p', {}, h('b', {}, r.dry_run ? 'Preview: ' : 'Done: '), `${r.added} ${r.dry_run ? 'to add' : 'added'}`, r.returned ? `, ${r.returned} brought back` : '', r.houses_created ? `, ${r.houses_created} new ${r.houses_created === 1 ? 'house' : 'houses'}` : '', r.skipped.length ? `, ${r.skipped.length} skipped` : '', r.errors.length ? `, ${r.errors.length} with problems` : ''),
+      r.errors.length > 0 && h('ul', {}, r.errors.slice(0, 20).map((x) => h('li', {}, `Line ${x.line}: ${x.reason}`))),
+      r.skipped.length > 0 && h('ul', {}, r.skipped.slice(0, 10).map((x) => h('li', {}, `Line ${x.line}: ${x.reason}`))));
+  };
+  const run = (dry) => async (e) => {
+    err.hidden = true; e.target.disabled = true;
+    try { const r = await post(base + '/residents/import', { text: text.value, dry_run: dry }); show(r); if (!dry && (r.added || r.returned)) { toast('Residents imported'); await drawPeople(); } }
+    catch (ex) { fail(err, ex); mount(report); }
+    e.target.disabled = false;
+  };
+
+  // ----- add one -----
+  const aContact = h('input', { class: 'input', required: true, placeholder: 'Phone or email', 'aria-label': 'Phone or email' });
+  const aHouse = h('input', { class: 'input', required: true, list: 'house-list', placeholder: 'House', 'aria-label': 'House' });
+  const aName = h('input', { class: 'input', maxlength: '80', placeholder: 'Name', 'aria-label': 'Name' });
+  const aRole = h('select', { class: 'input', 'aria-label': 'Role' }, ['owner', 'tenant', 'member'].map((r) => h('option', { value: r }, r[0].toUpperCase() + r.slice(1))));
+  const aErr = h('div', { class: 'error', role: 'alert', hidden: true });
+
+  // ----- list -----
+  const q = h('input', { class: 'input', type: 'search', placeholder: 'Search by name, phone, email or house', 'aria-label': 'Search residents' });
+  const people = h('div', { class: 'list' });
+  let timer = 0;
+  async function drawPeople() {
+    try {
+      const { residents } = await get(base + '/residents?limit=200&q=' + encodeURIComponent(q.value.trim()));
+      mount(people, residents.length ? residents.map((r) => h('div', { class: 'item' },
+        h('div', { class: 'grow' }, h('b', {}, r.name || r.contact), h('span', {}, (r.name ? r.contact + ' · ' : '') + r.unit.label)),
+        h('span', { class: 'chip tag-role' }, r.role), h('span', { class: 'chip ' + (r.claimed ? 'ok' : 'warn') }, r.claimed ? 'Signed in' : 'Not yet'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+          if (!confirm('Remove ' + (r.name || r.contact) + ' from ' + r.unit.label + '? They lose access at once.')) return;
+          try { await post(`${base}/residents/${r.id}/remove`, {}); drawPeople(); } catch (ex) { alert(ex.message); }
+        } }, 'Remove'))).concat(residents.length >= 200 ? [h('p', { class: 'hint' }, 'Showing the first 200. Search to narrow it down.')] : [])
+        : h('p', { class: 'muted' }, q.value ? 'Nobody matches.' : 'No residents yet. Paste a list above.'));
+    } catch (ex) { mount(people, h('p', { class: 'error' }, ex.message)); }
+  }
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(drawPeople, 250); });
+  drawPeople();
+
+  return h('div', { class: 'stack' },
+    h('p', { class: 'eyebrow' }, est.name),
+    h('div', { class: 'card pad' }, h('h3', {}, 'Import residents'),
+      h('p', { class: 'muted', style: 'margin:4px 0 10px' }, 'Paste a list or a CSV. One person per line: phone or email, house, name, and optionally owner, tenant or member. A first line of column names is fine. Houses that do not exist yet are created. Residents sign in with the phone or email you list and see only their own house.'),
+      text, err, report,
+      h('div', { class: 'row', style: 'margin-top:10px;gap:10px' }, h('button', { class: 'btn ghost', type: 'button', onclick: run(true) }, 'Preview'), h('button', { class: 'btn primary', type: 'button', onclick: run(false) }, 'Import'))),
+    h('details', { class: 'card pad' }, h('summary', {}, 'Add one person'),
+      h('datalist', { id: 'house-list' }, units.slice(0, 500).map((u) => h('option', { value: u.label }))),
+      h('form', { style: 'margin-top:10px;display:grid;gap:8px', onsubmit: async (e) => {
+        e.preventDefault(); aErr.hidden = true;
+        try { await post(base + '/residents', { contact: aContact.value, house: aHouse.value, name: aName.value, role: aRole.value }); toast('Added'); aContact.value = ''; aName.value = ''; drawPeople(); } catch (ex) { fail(aErr, ex); }
+      } }, aContact, aHouse, aName, aRole, aErr, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Add')))),
+    h('div', { class: 'card pad' }, h('h3', {}, 'Residents'), h('div', { class: 'searchbar' }, q), people));
+}
+
+startSide({
+  side: 'manager', title: 'Run your estate', defaultTab: 'estate',
+  tabs: [{ id: 'estate', label: 'Estate' }, { id: 'people', label: 'People' }],
+  build: (ctx, id) => (id === 'people' ? peopleView(ctx) : estateView(ctx))
+});

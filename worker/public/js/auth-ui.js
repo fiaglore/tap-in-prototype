@@ -4,7 +4,7 @@ import { h, mount } from './dom.js';
 import { get, patch, post } from './api.js';
 import { begin as beginAppLogin, clear as clearAppLogin, inApp, pending as pendingAppLogin } from './applogin.js';
 
-export function signInFlow(root, { title, lede, onDone }) {
+export function signInFlow(root, { title, lede, onDone, nameHint }) {
   let identifier = '';
   let config = { otp_mode: 'demo', configured: true };
   const emailOnly = () => config.otp_mode === 'firebase';
@@ -137,7 +137,7 @@ export function signInFlow(root, { title, lede, onDone }) {
       }
     },
       h('div', { class: 'field' }, h('label', { for: 'nm' }, 'Your name'), input,
-        h('p', { class: 'hint' }, 'Gate staff see your first name and last initial, so they can match you to your pass.')),
+        h('p', { class: 'hint' }, nameHint || 'Gate staff see your first name and last initial, so they can match you to your pass.')),
       err && h('div', { class: 'error', role: 'alert' }, err),
       h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn primary block', type: 'submit' }, 'Finish')));
     mount(root, h('h2', {}, 'Welcome. What should we call you?'), form);
