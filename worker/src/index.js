@@ -31,6 +31,7 @@ import * as notifications from './routes/notifications.js';
 import * as perfRoutes from './routes/performance.js';
 import { authenticateKey } from './routes/apikeys.js';
 import { flush as flushWebhooks } from './lib/outbound.js';
+import { withBrandMeta } from './lib/brand-meta.js';
 import { remindAbsences, remindEvents, remindExpiring } from './lib/reminders.js';
 import { checkoutMode } from './lib/payments/provider.js';
 import { audience, routeByHost } from './lib/hosts.js';
@@ -331,11 +332,11 @@ export default {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/') && url.pathname !== '/api') {
       const hop = routeByHost(request, env, url);
-      if (hop) return hop;
+      if (hop) return withBrandMeta(request, env, await hop);
       // With payments off the vendor and till pages answer like any missing page.
       if (paymentsOff(env) && PAYMENT_PAGES.test(url.pathname)) return env.ASSETS.fetch(new Request(new URL('/__payments_off__', url), request));
       if (url.pathname === '/e/' || url.pathname === '/e/index.html') return publicSale.salePageHtml(request, env);
-      return env.ASSETS.fetch(request);
+      return withBrandMeta(request, env, await env.ASSETS.fetch(request));
     }
     try {
       return await handleApi(request, env, ctx);
