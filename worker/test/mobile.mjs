@@ -247,7 +247,7 @@ await test('Tap In for Business has its own logo: the wordmark with FOR BUSINESS
     assert.match(html, /\/js\/brand\.js/); assert.match(html, /tap-in-business-app-icon\.svg/);
   }
   assert.match(read('worker/public/gate/index.html'), /\/js\/brand\.js/, 'the shared scanner page brands itself in a Business context');
-  for (const f of ['play', 'index', 'e']) assert.doesNotMatch(read(`worker/public/${f}/index.html`).replace(/^/, ''), /brand\.js|data-brand/, f + ' stays Tap In');
+  for (const f of ['index.html', 'play/index.html', 'e/index.html']) assert.doesNotMatch(read(`worker/public/${f}`), /brand\.js|data-brand/, f + ' stays Tap In');
   for (const f of ['tap-in-business-app-icon.svg', 'tap-in-business-wordmark.svg']) assert.ok(existsSync(join(root, 'worker/public/logo/' + f)) && existsSync(join(root, 'logo/' + f)), f + ' is in the logo folder and is served');
   assert.match(read('worker/public/css/tapin.css'), /svg\.wm\.wm-biz\{height:38px/);
 });
