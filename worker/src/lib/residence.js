@@ -16,6 +16,19 @@ export const ENTRY_LOG_KEEP_DAYS = 180;            // who came through the gate 
 export const VISIT_KEEP_DAYS = 90;                 // finished visits and their words (phase 2)
 export const CHAT_KEEP_DAYS = 30;                  // gate / resident chat, kept for disputes (later)
 
+// ---- Visits and the gate (phase 2) ----
+export const VISIT_TYPES = ['guest', 'delivery', 'contractor'];
+export const ENTRY_MODES = ['single', 'reentry', 'standing'];
+export const MAX_ACTIVE_VISITS_PER_RESIDENT = 100;
+export const MAX_VISIT_DAYS = 30;                  // longest window for a single or re-entry visit
+export const MAX_VISIT_ADVANCE_DAYS = 90;          // how far ahead a visit can start
+export const WRONG_TRIES_BEFORE_LOCK = 3;          // wrong words at one house ...
+export const WRONG_TRY_WINDOW_SEC = 600;           // ... within ten minutes lock that house's word checks for the rest of the window
+export const ESTATE_FAILS_BEFORE_ALERT = 6;        // wrong words anywhere in the estate within WRONG_TRY_ESTATE_WINDOW_SEC tell the managers
+export const WRONG_TRY_ESTATE_WINDOW_SEC = 900;
+export const ALERT_REPEAT_SEC = 1800;              // the same alert is not sent again for this long
+export const DEFAULT_DELIVERY_HOURS = 12;
+
 export const RESIDENT_ROLES = ['owner', 'tenant', 'member'];
 export const STAFF_ROLES = ['manager', 'security'];
 

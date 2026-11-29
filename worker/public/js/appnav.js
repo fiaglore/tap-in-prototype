@@ -38,13 +38,16 @@
   // Tap In Residence: each side has its own few tabs. They are views of one page, so they switch without reloading.
   if (res) TABS = resSide === 'security' ? [
     { id: 'gate', label: 'Gate', href: '/security/#gate', d: 'M5 20V9a7 7 0 0 1 14 0v11M9 20v-8a3 3 0 0 1 6 0v8M3 20h18' },
+    { id: 'log', label: 'Log', href: '/security/#log', d: 'M6 4h12v16H6zM9 9h6M9 13h6M9 17h3' },
     ACCOUNT, RES_SWITCH
   ] : resSide === 'manager' ? [
     { id: 'estate', label: 'Estate', href: '/manager/#estate', d: 'M4 20V8l8-4 8 4v12M9 20v-5h6v5M8 11h.01M12 11h.01M16 11h.01' },
     { id: 'people', label: 'People', href: '/manager/#people', d: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 19a5 5 0 0 0-3-4.6' },
+    { id: 'log', label: 'Log', href: '/manager/#log', d: 'M6 4h12v16H6zM9 9h6M9 13h6M9 17h3' },
     ACCOUNT, RES_SWITCH
   ] : [
     { id: 'home', label: 'Home', href: '/resident/#home', d: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6' },
+    { id: 'new', label: 'New visit', href: '/resident/#new', d: 'M12 5v14M5 12h14' },
     ACCOUNT, RES_SWITCH
   ];
   else if (biz) TABS = staff ? [

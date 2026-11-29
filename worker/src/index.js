@@ -35,9 +35,11 @@ import { remindAbsences, remindEvents, remindExpiring } from './lib/reminders.js
 import { checkoutMode } from './lib/payments/provider.js';
 import { audience, routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
-import { REMOVED_RESIDENT_KEEP_DAYS } from './lib/residence.js';
+import { ENTRY_LOG_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
+import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
 import * as residence from './routes/residence.js';
+import * as visits from './routes/residence-visits.js';
 
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
 const ROUTES = [
@@ -69,6 +71,18 @@ const ROUTES = [
   ['GET', '/api/residence/estates/:id/staff', 'user', residence.listStaff],
   ['POST', '/api/residence/estates/:id/staff', 'user', residence.addStaff],
   ['POST', '/api/residence/estates/:id/staff/:sid/remove', 'user', residence.removeStaff],
+  // Phase 2: visits and the gate
+  ['GET', '/api/residence/words/suggest', 'user', visits.suggestWords],
+  ['GET', '/api/residence/visits', 'user', visits.myVisits],
+  ['POST', '/api/residence/visits', 'user', visits.createVisit],
+  ['POST', '/api/residence/visits/:id/cancel', 'user', visits.cancelVisit],
+  ['GET', '/api/residence/estates/:id/gate/houses', 'user', visits.gateHouses],
+  ['POST', '/api/residence/estates/:id/gate/check', 'user', visits.gateCheck],
+  ['POST', '/api/residence/estates/:id/gate/admit', 'user', visits.gateAdmit],
+  ['POST', '/api/residence/estates/:id/gate/refuse', 'user', visits.gateRefuse],
+  ['GET', '/api/residence/estates/:id/gate/log', 'user', visits.gateLog],
+  ['GET', '/api/residence/estates/:id/log', 'user', visits.managerLog],
+  ['GET', '/api/residence/estates/:id/log.csv', 'user', visits.managerLogCsv],
   ['PATCH', '/api/me', 'user', auth.patchMe],
   ['DELETE', '/api/me', 'user', auth.deleteMe],
   ['GET', '/api/me/history', 'user', me.history],
@@ -304,6 +318,9 @@ export async function purge(env) {
     ).bind(now - 30 * 86400, now - 7 * 86400),
     checkin.clearOldSelfies(env, now),
     env.DB.prepare('DELETE FROM notifications WHERE created_at < ?1').bind(now - 60 * 86400),
+    // Tap In Residence: finished visits and the gate's record are erased after their retention periods; an ended visit never keeps its word.
+    env.DB.prepare("DELETE FROM visits WHERE status != 'active' AND COALESCE(ended_at, used_at, created_at) < ?1").bind(now - VISIT_KEEP_DAYS * 86400),
+    env.DB.prepare('DELETE FROM gate_events WHERE at < ?1').bind(now - ENTRY_LOG_KEEP_DAYS * 86400),
     // Tap In Residence: a removed resident is erased after a month.
     env.DB.prepare("DELETE FROM estate_residents WHERE status = 'removed' AND removed_at < ?1").bind(now - REMOVED_RESIDENT_KEEP_DAYS * 86400)
   ]);
@@ -335,6 +352,7 @@ export default {
     ctx.waitUntil(flushWebhooks(env, { limit: 100 })); // every run: send webhooks that are due
     ctx.waitUntil(remindEvents(env, ctx)); // every run: event reminders that are due (each is sent once)
     ctx.waitUntil(remindAbsences(env, ctx)); // every run: offices that asked to hear who has not arrived
+    ctx.waitUntil(endExpiredVisits(env)); // every run: visits whose window has passed give their words back and lose the sealed copy
     if (event.cron !== '*/15 * * * *') { ctx.waitUntil(purge(env)); ctx.waitUntil(remindExpiring(env, ctx)); } // the daily run also clears expired rows
   }
 };

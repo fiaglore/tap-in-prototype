@@ -263,6 +263,7 @@ export async function deleteAccountData(env, user) {
     // A place made for this phone or email in an estate must not be claimable by whoever signs up with it next.
     env.DB.prepare("UPDATE estate_residents SET status = 'removed', removed_at = ?3, user_id = NULL WHERE user_id = ?1 OR identifier IN (?2, ?4)").bind(user.id, email, nowSec(), phone),
     env.DB.prepare("UPDATE estate_staff SET status = 'removed' WHERE identifier IN (?1, ?2)").bind(email, phone),
+    env.DB.prepare("UPDATE visits SET status = 'cancelled', word_enc = NULL, ended_at = ?2 WHERE created_by = ?1 AND status = 'active'").bind(user.id, nowSec()),
     // Check-in selfies and locations go with the account; the attendance entry itself stays on the office's record.
     env.DB.prepare('UPDATE checkins SET selfie_b64 = NULL, lat = NULL, lng = NULL WHERE user_id = ?1').bind(user.id),
     env.DB.prepare('DELETE FROM wallets WHERE user_id = ?1').bind(user.id),

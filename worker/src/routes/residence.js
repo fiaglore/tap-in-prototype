@@ -306,8 +306,14 @@ export async function patchResident({ request, env, user, params }) {
 export async function removeResident({ request, env, user, params }) {
   residenceOnly(request, env);
   const e = await managedEstate(env, user, params.id);
-  const r = await env.DB.prepare("UPDATE estate_residents SET status = 'removed', removed_at = ?3 WHERE id = ?1 AND estate_id = ?2 AND status = 'active'").bind(String(params.rid).slice(0, 40), e.id, nowSec()).run();
-  if (r.meta.changes !== 1) throw new HttpError(404, 'not_found', 'Resident not found.');
+  const row = await env.DB.prepare("SELECT unit_id, user_id FROM estate_residents WHERE id = ?1 AND estate_id = ?2 AND status = 'active'").bind(String(params.rid).slice(0, 40), e.id).first();
+  if (!row) throw new HttpError(404, 'not_found', 'Resident not found.');
+  const now = nowSec();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE estate_residents SET status = 'removed', removed_at = ?2 WHERE id = ?1").bind(String(params.rid).slice(0, 40), now),
+    // Their visitors stop working with them: a person who no longer lives there cannot keep letting people in.
+    env.DB.prepare("UPDATE visits SET status = 'cancelled', word_enc = NULL, ended_at = ?3 WHERE unit_id = ?1 AND created_by = ?2 AND status = 'active'").bind(row.unit_id, row.user_id || '', now)
+  ]);
   return json({ ok: true });
 }
 

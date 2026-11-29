@@ -1,14 +1,142 @@
-// Security side. Phase 1: which estates you guard. (The gate screen arrives in the next phase.)
-import { h } from '/js/dom.js';
+// Security side: the gate. The guard picks the house, types what the visitor says, and is told valid or not valid. The guard is never
+// shown the word. Checking a word needs a connection (the word cannot be on the phone), but letting people in is saved on the phone and
+// sent again until the server has it, so a dropped signal does not lose or double an entry.
+import { h, mount, toast } from '/js/dom.js';
+import { get, post } from '/js/api.js';
 import { noAccess, startSide } from '/residence/side.js';
 
-startSide({
-  side: 'security', title: 'The gate', tabs: [{ id: 'gate', label: 'Gate' }], defaultTab: 'gate',
-  build: async (ctx) => {
-    const { security } = ctx.me;
-    if (!security.length) return noAccess(ctx, 'An estate manager adds security staff by phone number or email. Ask yours to add the one you signed in with.');
-    return h('div', { class: 'stack' },
-      security.map((e) => h('div', { class: 'card pad' }, h('p', { class: 'eyebrow' }, 'On duty at'), h('h2', {}, e.name), e.city && h('p', { class: 'muted' }, e.city))),
-      h('div', { class: 'card pad coming' }, h('h3', {}, 'Gate screen'), h('p', { class: 'muted', style: 'margin-top:6px' }, 'Checking visitors in (the house and the word they say) is the next release. Guards will never see the word, only whether it is valid and who it is for.')));
+const QUEUE = 'res-gate-queue';
+const queue = () => { try { return JSON.parse(localStorage.getItem(QUEUE) || '[]'); } catch { return []; } };
+const saveQueue = (q) => { try { localStorage.setItem(QUEUE, JSON.stringify(q)); } catch { /* the phone refused storage: entries are then sent at once or not at all */ } };
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+const hhmm = (sec) => new Date(sec * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const KEY = 'res-guard-estate';
+
+// Entries waiting to be sent. Sent in order; one that fails for a reason other than "no signal" is dropped and reported, so it cannot block the rest.
+let flushing = false;
+async function flush(estateId, say) {
+  if (flushing) return;
+  flushing = true;
+  try {
+    for (const item of queue().filter((q) => q.estate === estateId)) {
+      try {
+        await post(`/residence/estates/${item.estate}/gate/admit`, { ticket: item.ticket, headcount: item.headcount, confirmed: item.confirmed, client_id: item.id });
+        saveQueue(queue().filter((q) => q.id !== item.id));
+      } catch (ex) {
+        if (ex.status === 0) break;           // still no signal: keep it and stop
+        if (ex.status === 401) break;         // signed out: keep it for when they sign in
+        saveQueue(queue().filter((q) => q.id !== item.id));
+        say && say(`An entry could not be recorded: ${ex.message}`);
+      }
+    }
+  } finally { flushing = false; }
+}
+
+async function gateView(ctx) {
+  const { security } = ctx.me;
+  if (!security.length) return noAccess(ctx, 'An estate manager adds security staff by phone number or email. Ask yours to add the one you signed in with.');
+  let estate = security.find((e) => e.id === (() => { try { return sessionStorage.getItem(KEY); } catch { return null; } })()) || security[0];
+  const base = () => '/residence/estates/' + estate.id;
+  const picker = security.length > 1 && h('select', { class: 'input', 'aria-label': 'Estate', onchange: (e) => { estate = security.find((x) => x.id === e.target.value); try { sessionStorage.setItem(KEY, estate.id); } catch { /* fine */ } reset(); } }, security.map((x) => h('option', { value: x.id, selected: x.id === estate.id }, x.name)));
+
+  let unit = null;                              // { id, label } once a house is picked
+  const house = h('input', { class: 'input big', id: 'g-house', placeholder: 'House number or name', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'House' });
+  const word = h('input', { class: 'input big', id: 'g-word', placeholder: 'What the visitor says', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'What the visitor says', type: 'text' });
+  const houseList = h('div', { class: 'house-list', role: 'listbox', 'aria-label': 'Matching houses' });
+  const err = h('div', { class: 'error', role: 'alert', hidden: true });
+  const result = h('div', { 'aria-live': 'assertive' });
+  const notice = h('div', { role: 'status', 'aria-live': 'polite' });
+  const go = h('button', { class: 'btn primary block', type: 'submit' }, 'Check');
+  let timer = 0;
+
+  const paintQueue = () => {
+    const n = queue().filter((q) => q.estate === estate.id).length;
+    mount(notice, n > 0 && h('div', { class: 'queue-note' }, `${n} ${n === 1 ? 'entry is' : 'entries are'} saved on this phone and will be sent when the signal is back.`));
+  };
+  const say = (m) => toast(m);
+  const reset = () => { unit = null; house.value = ''; word.value = ''; mount(result); mount(houseList); err.hidden = true; house.focus(); paintQueue(); };
+
+  async function findHouses() {
+    unit = null;
+    const q = house.value.trim();
+    if (!q) return mount(houseList);
+    try {
+      const { houses } = await get(`${base()}/gate/houses?q=${encodeURIComponent(q)}`);
+      if (houses.length === 1 || houses.find((x) => x.label.toLowerCase() === q.toLowerCase())) unit = houses.find((x) => x.label.toLowerCase() === q.toLowerCase()) || houses[0];
+      mount(houseList, houses.map((x) => h('button', { type: 'button', class: 'chip pick', role: 'option', 'aria-pressed': String(unit && unit.id === x.id), onclick: () => { unit = x; house.value = x.label; mount(houseList); word.focus(); } }, x.label)));
+    } catch { /* offline: the typed name is sent as it is */ }
   }
+  house.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(findHouses, 200); });
+
+  function showValid(r) {
+    const v = r.visit, expected = v.expected_headcount;
+    let arrived = expected;
+    const out = h('output', {}, String(arrived));
+    const confirm = h('input', { type: 'checkbox', id: 'g-confirm' });
+    const confirmRow = h('label', { class: 'chip pick', hidden: true }, confirm, ' The resident confirmed this number by phone');
+    const letIn = h('button', { class: 'btn primary block', type: 'button' }, 'Let in');
+    const sync = () => { out.textContent = String(arrived); const differs = arrived !== expected; confirmRow.hidden = !differs; if (!differs) confirm.checked = false; letIn.disabled = differs && !confirm.checked; warn.hidden = !differs; };
+    const warn = h('p', { class: 'hint', hidden: true, style: 'color:var(--warn);font-weight:700' }, `The resident said ${expected}. If the number is different, ask them first.`);
+    confirm.addEventListener('change', sync);
+    const step = (d) => () => { arrived = Math.min(50, Math.max(1, arrived + d)); sync(); };
+    letIn.addEventListener('click', async () => {
+      letIn.disabled = true;
+      const item = { id: newId(), estate: estate.id, ticket: r.ticket, headcount: arrived, confirmed: confirm.checked ? 'called' : undefined };
+      saveQueue(queue().concat(item)); paintQueue();
+      await flush(estate.id, say);
+      const stillWaiting = queue().some((q) => q.id === item.id);
+      if (stillWaiting) { mount(result, h('div', { class: 'answer time' }, h('h2', {}, 'Saved'), h('p', {}, 'No signal. This entry is saved on this phone and will be sent as soon as it is back. You can let the visitor in.'))); setTimeout(reset, 4000); }
+      else { mount(result, h('div', { class: 'answer valid' }, h('h2', {}, 'Let in'), h('p', {}, `${arrived} ${arrived === 1 ? 'person' : 'people'} · ${r.house}`))); setTimeout(reset, 2200); }
+      paintQueue();
+    });
+    mount(result, h('div', { class: 'answer valid' },
+      h('h2', {}, 'Valid'), h('p', {}, h('b', {}, r.house), v.name ? ' · ' + v.name : ''),
+      h('p', { class: 'muted' }, `${v.type_label} · expects ${expected} ${expected === 1 ? 'person' : 'people'}`),
+      v.company && h('p', {}, `${v.company}${v.plate ? ' · ' + v.plate : ''}`),
+      h('div', { class: 'field' }, h('label', {}, 'How many arrived?'), h('div', { class: 'counter' }, h('button', { type: 'button', 'aria-label': 'One fewer', onclick: step(-1) }, '−'), out, h('button', { type: 'button', 'aria-label': 'One more', onclick: step(1) }, '+'))),
+      warn, confirmRow, letIn,
+      h('button', { class: 'btn ghost block', type: 'button', onclick: async () => { try { await post(`${base()}/gate/refuse`, { ticket: r.ticket }); } catch { /* still turn them away */ } toast('Turned away and logged'); reset(); } }, 'Turn away')));
+    sync();
+  }
+
+  const form = h('form', { class: 'gate-form', onsubmit: async (e) => {
+    e.preventDefault(); err.hidden = true; mount(result);
+    if (!house.value.trim() || !word.value.trim()) { err.textContent = 'Enter the house and what the visitor says.'; err.hidden = false; return; }
+    go.disabled = true;
+    try {
+      const r = await post(`${base()}/gate/check`, unit ? { unit_id: unit.id, word: word.value } : { house: house.value, word: word.value });
+      if (r.result === 'valid') showValid(r);
+      else if (r.result === 'locked') mount(result, h('div', { class: 'answer locked' }, h('h2', {}, 'Locked'), h('p', {}, r.message), h('p', { class: 'hint' }, 'The resident has been told. Wait a few minutes before checking another word at this house.')));
+      else if (r.why === 'time') mount(result, h('div', { class: 'answer time' }, h('h2', {}, 'Not valid now'), h('p', {}, r.message)));
+      else mount(result, h('div', { class: 'answer invalid' }, h('h2', {}, 'Not valid'), h('p', {}, r.tries_left > 0 ? `${r.tries_left} ${r.tries_left === 1 ? 'try' : 'tries'} left for ${r.house}.` : `${r.house} is now locked for a few minutes. The resident has been told.`)));
+      word.value = r.result === 'valid' ? word.value : '';
+    } catch (ex) {
+      err.textContent = ex.status === 0 ? 'No signal. A word can only be checked with a connection. Try again when you are back online.' : ex.message; err.hidden = false;
+    }
+    go.disabled = false;
+  } }, house, houseList, word, err, go, result);
+
+  // Entries saved while offline are sent when the phone is back online, and whenever this screen is open.
+  window.addEventListener('online', () => flush(estate.id, say).then(paintQueue));
+  const retry = setInterval(() => { if (!form.isConnected) { clearInterval(retry); return; } flush(estate.id, say).then(paintQueue); }, 10000);
+  flush(estate.id, say).then(paintQueue);
+  paintQueue();
+  return h('div', { class: 'stack' }, picker || h('p', { class: 'eyebrow' }, 'On duty at ' + estate.name), notice, h('div', { class: 'card pad' }, form));
+}
+
+async function logView(ctx) {
+  const { security } = ctx.me;
+  if (!security.length) return noAccess(ctx, 'An estate manager adds security staff by phone number or email.');
+  let estate = security[0];
+  try { estate = security.find((e) => e.id === sessionStorage.getItem(KEY)) || estate; } catch { /* fine */ }
+  const { log } = await get(`/residence/estates/${estate.id}/gate/log`);
+  return h('div', { class: 'stack' }, h('p', { class: 'eyebrow' }, estate.name + ' · last 24 hours'),
+    log.length ? h('div', { class: 'list' }, log.map((r) => h('div', { class: 'logrow' }, h('span', { class: 't' }, hhmm(r.at)),
+      h('div', { class: 'grow' }, h('b', {}, `${r.text}${r.house ? ' · ' + r.house : ''}`), h('span', { class: 's' }, [r.name || (r.type ? r.type : ''), r.arrived ? `${r.arrived} in` + (r.expected && r.expected !== r.arrived ? ` (expected ${r.expected})` : '') : '', r.confirmed_by ? 'phoned resident' : ''].filter(Boolean).join(' · ')))))) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing at the gate yet today.')));
+}
+
+startSide({
+  side: 'security', title: 'The gate', defaultTab: 'gate',
+  tabs: [{ id: 'gate', label: 'Gate' }, { id: 'log', label: 'Log' }],
+  build: (ctx, id) => (id === 'log' ? logView(ctx) : gateView(ctx))
 });

@@ -11,9 +11,9 @@ and `js/appnav.js` then shows the Residence tabs.
 
 | Side | Page | Tabs | What it is for |
 |---|---|---|---|
-| **Resident** | `/resident/` | Home, Account, Switch | Your home. (Visitors, regulars and approvals come in the next phases.) |
-| **Security** | `/security/` | Gate, Account, Switch | The guard's gate screen. (Arrives in phase 2.) |
-| **Manager** | `/manager/` | Estate, People, Account, Switch | Set up the estate: houses, residents, security team. |
+| **Resident** | `/resident/` | Home, New visit, Account, Switch | Your home, your visitors and the word for each. (Approvals, regulars and parties come next.) |
+| **Security** | `/security/` | Gate, Log, Account, Switch | The gate screen: house, word, headcount, entry log. |
+| **Manager** | `/manager/` | Estate, People, Gate log, Account, Switch | Set up the estate and read the entry log. |
 
 **Switching sides.** One person can hold several roles, and moving between them reuses the account already signed in on the other side: no sign-in link. Resident is the "app" sign-in; Security and Manager share the "console" sign-in
 (`worker/src/lib/session.js`). A strip at the top says "Signed in as ..." and offers **Use a different email**. Signing out on purpose turns the automatic reuse off until the app is reopened.

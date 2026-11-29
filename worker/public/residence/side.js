@@ -62,6 +62,9 @@ export async function startSide({ side, title, tabs, defaultTab, build }) {
 
   function show(me) {
     const ctx = { me, side, cfg, root, refreshMe: async () => { ctx.me = (await meOnThisSide()) || ctx.me; return ctx.me; }, go: (id) => { location.hash = '#' + id; } };
+    // The bell shows arrivals (residents) and alerts (managers).
+    const slot = document.getElementById('bell-slot');
+    if (slot) import('/js/notify.js').then((m) => m.mountBell(slot)).catch(() => {});
     const ids = tabs.map((t) => t.id).concat('me');
     const nav = h('nav', { class: 'res-tabs', 'aria-label': 'Sections' });
     const body = h('div', { class: 'stack' });

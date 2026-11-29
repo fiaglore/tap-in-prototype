@@ -1,5 +1,5 @@
 // Manager side: set up an estate (houses, residents, security) and see how many people have signed in.
-import { h, mount, toast } from '/js/dom.js';
+import { h, mount, toast, download } from '/js/dom.js';
 import { get, patch, post, del } from '/js/api.js';
 import { startSide } from '/residence/side.js';
 
@@ -172,8 +172,37 @@ async function peopleView(ctx) {
     h('div', { class: 'card pad' }, h('h3', {}, 'Residents'), h('div', { class: 'searchbar' }, q), people));
 }
 
+// The record of the gate: who was let in, wrong words, locked houses, and anything the guard turned away. Never shows a word.
+async function logView(ctx) {
+  const est = await currentEstate(ctx);
+  if (!est) return createEstateCard(ctx, true);
+  const days = Number(sessionStorage.getItem('res-log-days')) || 7;
+  const { log } = await get(`/residence/estates/${est.id}/log?days=${days}`);
+  const hh = (t) => new Date(t * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const sel = h('select', { class: 'input', 'aria-label': 'Period', style: 'width:auto', onchange: (e) => { try { sessionStorage.setItem('res-log-days', e.target.value); } catch { /* fine */ } ctx.rerender(); } },
+    [[1, 'Last 24 hours'], [7, 'Last 7 days'], [30, 'Last 30 days']].map(([v, l]) => h('option', { value: v, selected: v === days }, l)));
+  const csv = h('button', { class: 'btn ghost small', type: 'button', onclick: async (e) => {
+    e.target.disabled = true;
+    try {
+      const r = await fetch(`/api/residence/estates/${est.id}/log.csv?days=${days}`, { credentials: 'same-origin', headers: { 'X-Tap-In-Area': 'console' } });
+      if (!r.ok) throw new Error('Could not download the log.');
+      download('tap-in-residence-gate-log.csv', await r.text());
+    } catch (ex) { toast(ex.message); }
+    e.target.disabled = false;
+  } }, 'Download CSV');
+  const flag = (r) => r.kind === 'locked' ? 'bad' : r.kind === 'not_valid' || r.kind === 'refused' ? 'warn' : 'ok';
+  return h('div', { class: 'stack' }, h('p', { class: 'eyebrow' }, est.name),
+    h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;justify-content:space-between' }, sel, csv),
+    log.length ? h('div', { class: 'list' }, log.map((r) => h('div', { class: 'logrow' },
+      h('span', { class: 't', style: 'min-width:92px' }, hh(r.at)),
+      h('div', { class: 'grow' }, h('b', {}, `${r.house || ''}${r.house ? ' · ' : ''}${r.name || (r.type ? r.type : r.text)}`),
+        h('span', { class: 's' }, [r.arrived ? `${r.arrived} in` + (r.expected && r.expected !== r.arrived ? ` (expected ${r.expected})` : '') : '', r.confirmed_by ? 'guard phoned the resident' : '', r.guard ? 'by ' + r.guard : ''].filter(Boolean).join(' · '))),
+      h('span', { class: 'chip ' + flag(r) }, r.text)))) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing at the gate in this period.')),
+    h('p', { class: 'hint' }, 'Wrong words are logged without the word that was said. Entries are kept for 180 days.'));
+}
+
 startSide({
   side: 'manager', title: 'Run your estate', defaultTab: 'estate',
-  tabs: [{ id: 'estate', label: 'Estate' }, { id: 'people', label: 'People' }],
-  build: (ctx, id) => (id === 'people' ? peopleView(ctx) : estateView(ctx))
+  tabs: [{ id: 'estate', label: 'Estate' }, { id: 'people', label: 'People' }, { id: 'log', label: 'Gate log' }],
+  build: (ctx, id) => (id === 'people' ? peopleView(ctx) : id === 'log' ? logView(ctx) : estateView(ctx))
 });
