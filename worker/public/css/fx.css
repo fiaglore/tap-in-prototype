@@ -13,6 +13,10 @@ body.fx[data-fx="calm"]{--fx-o:.5}
 .fx-aurora i:nth-child(2){background:#3b6dff;right:-20vmax;top:10vmax;opacity:.22;animation-duration:32s;animation-delay:-8s}
 .fx-aurora i:nth-child(3){background:#B5A0CC;left:25vw;bottom:-30vmax;opacity:.22;animation-duration:38s;animation-delay:-14s}
 .fx-aurora i:nth-child(4){background:#19c6b7;left:55vw;top:35vh;width:34vmax;height:34vmax;opacity:.12;animation-duration:44s;animation-delay:-20s}
+:root[data-brand="business"] .fx-aurora i:nth-child(1){background:#0A2A5E}
+:root[data-brand="business"] .fx-aurora i:nth-child(2){background:#2F5195}
+:root[data-brand="business"] .fx-aurora i:nth-child(3){background:#C3D1F0}
+:root[data-brand="business"] .fx-aurora i:nth-child(4){background:#123572}
 :root[data-mode="light"] .fx-aurora i{mix-blend-mode:multiply;opacity:.2}
 :root[data-mode="light"] .fx-aurora i:nth-child(2){opacity:.12}
 :root[data-mode="light"] .fx-aurora i:nth-child(3){opacity:.14}

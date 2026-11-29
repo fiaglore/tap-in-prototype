@@ -2,13 +2,13 @@
    default and light is selected with the same data-mode switch as the rest of the site. */
 .viz-root{
   --viz-1:#338ced; --viz-2:#e76624; --viz-track:rgba(51,140,237,.18);
-  --viz-grid:rgba(255,255,255,.10); --viz-axis:rgba(255,255,255,.26); --viz-ring:#3a263d;
+  --viz-grid:rgba(255,255,255,.10); --viz-axis:rgba(255,255,255,.26); --viz-ring:var(--deep);
   --viz-ink:#ffffff; --viz-ink2:#c9b8d4;
   --viz-good:#0aac23; --viz-warn:#fbb315; --viz-bad:#dc3c3d; --viz-up:#53c556; --viz-down:#ff9aa8;
 }
 :root[data-mode="light"] .viz-root{
   --viz-1:#257de0; --viz-2:#f47230; --viz-track:rgba(37,125,224,.14);
-  --viz-grid:rgba(0,0,0,.08); --viz-axis:rgba(0,0,0,.28); --viz-ring:#fbf9fb;
+  --viz-grid:rgba(0,0,0,.08); --viz-axis:rgba(0,0,0,.28); --viz-ring:var(--deep);
   --viz-ink:#2b1b2d; --viz-ink2:#6e5a74;
   --viz-up:#006c10; --viz-down:#b3243b;
 }

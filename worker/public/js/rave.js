@@ -13,7 +13,8 @@
   document.addEventListener('visibilitychange', function () { visible = !document.hidden; });
   var ctx = cv && cv.getContext ? cv.getContext('2d') : null, parts = [], W = 0, H = 0, running = false;
   var light = function () { return document.documentElement.getAttribute('data-mode') === 'light'; };
-  var HUES = [275, 300, 330, 200, 160, 45];
+  // The party colours belong to Tap In. Tap In for Business keeps to blues: navy light, nothing else.
+  var HUES = document.documentElement.getAttribute('data-brand') === 'business' ? [214, 218, 222, 226, 210] : [275, 300, 330, 200, 160, 45];
   function size() { if (!cv) return; W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
   size(); window.addEventListener('resize', size);
   function spawn(x, y, vx, vy, life, r) { parts.push({ x: x, y: y, vx: vx, vy: vy, life: life, max: life, r: r, h: HUES[(Math.random() * HUES.length) | 0] }); }
@@ -35,7 +36,7 @@
       var p = parts[i]; p.x += p.vx; p.y += p.vy; p.vx *= .985; p.vy = p.vy * .985 - .004; p.life--;
       if (p.life <= 0 || p.y < -10) { parts.splice(i, 1); continue; }
       var a = Math.min(1, p.life / p.max * 1.6) * .8;
-      ctx.beginPath(); ctx.fillStyle = 'hsla(' + p.h + ',' + (lt ? '70%,45%,' : '95%,68%,') + a.toFixed(2) + ')';
+      ctx.beginPath(); ctx.fillStyle = 'hsla(' + p.h + ',' + (document.documentElement.getAttribute('data-brand') === 'business' ? (lt ? '60%,34%,' : '70%,78%,') : (lt ? '70%,45%,' : '95%,68%,')) + a.toFixed(2) + ')';
       ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
     }
     start();

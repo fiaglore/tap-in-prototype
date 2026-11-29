@@ -1,6 +1,13 @@
 // Classic script loaded in <head> so the right colours apply before first paint.
 (function () {
   document.documentElement.classList.add('js'); // lets pages hide things for scroll reveals only when scripts run
+  // Each Tap In product has its own colours (css/tapin.css, data-brand): Business is white and navy. The business hostname, the Business
+  // phone app (it opens with ?source=bizapp and remembers it) and anything marked data-brand already on the page.
+  try {
+    var brand = document.documentElement.getAttribute('data-brand');
+    if (!brand && (/^business\./i.test(location.hostname) || /[?&]source=bizapp\b/.test(location.search) || localStorage.getItem('tapin.bizapp') === '1')) brand = 'business';
+    if (brand) document.documentElement.setAttribute('data-brand', brand);
+  } catch (e) {}
   // The home page (and the phone app's /enter/ front door) opens with a short "tap to enter" intro, once per visit. It is skipped for reduced motion,
   // deep links (#...), ?intro=0, and a repeat visit in the same tab; ?intro=1 plays it again.
   try {
@@ -24,7 +31,8 @@
     var m = current();
     document.documentElement.setAttribute('data-mode', m);
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', m === 'light' ? '#F7F2F8' : '#2B1B2D');
+    var biz = document.documentElement.getAttribute('data-brand') === 'business';
+    if (meta) meta.setAttribute('content', biz ? (m === 'light' ? '#FFFFFF' : '#071E47') : (m === 'light' ? '#F7F2F8' : '#2B1B2D'));
   }
   apply();
   if (mq && mq.addEventListener) mq.addEventListener('change', apply);
