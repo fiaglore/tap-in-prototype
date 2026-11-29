@@ -40,10 +40,13 @@ function brandStaticPage() {
   // Shared pages (the scanner) say Tap In for Business or Residence in the tab title too.
   if (res && /^Tap In(?! for Residence)/.test(document.title)) document.title = document.title.replace(/^Tap In( for Business)?/, 'Tap In for Residence');
   else if (biz && /^Tap In(?! for Business)/.test(document.title)) document.title = document.title.replace(/^Tap In/, 'Tap In for Business');
-  if (res || document.querySelector('a.wordmark[data-brand="residence"]')) {
-    for (const l of document.querySelectorAll('link[rel="icon"][type="image/svg+xml"]')) l.setAttribute('href', '/logo/tap-in-residence-app-icon.svg');
-  } else if (biz || document.querySelector('a.wordmark[data-brand="business"]')) {
-    for (const l of document.querySelectorAll('link[rel="icon"][type="image/svg+xml"]')) l.setAttribute('href', '/logo/tap-in-business-app-icon.svg');
+  // The tab icon, the home-screen icon and the web-app manifest carry the product's own colour, not Tap In's purple.
+  const own = res || document.querySelector('a.wordmark[data-brand="residence"]') ? 'residence' : (biz || document.querySelector('a.wordmark[data-brand="business"]')) ? 'business' : null;
+  if (own) {
+    for (const l of document.querySelectorAll('link[rel="icon"][type="image/svg+xml"]')) l.setAttribute('href', `/logo/tap-in-${own}-app-icon.svg`);
+    for (const l of document.querySelectorAll('link[rel="icon"][type="image/png"]')) l.setAttribute('href', `/${own}/icons/favicon-32.png`);
+    for (const l of document.querySelectorAll('link[rel="apple-touch-icon"]')) l.setAttribute('href', `/${own}/icons/apple-touch-icon.png`);
+    for (const l of document.querySelectorAll('link[rel="manifest"]')) l.setAttribute('href', `/${own}/site.webmanifest`);
   }
 }
 if (typeof document !== 'undefined' && document.querySelector) {

@@ -1,6 +1,6 @@
-/* Tap In for Residence: its own green accent on the shared Tap In styles, plus the landing page and the three sides. */
-body.res{--signal:#8FD3B4;--primary:#3F8F73;--card-on:rgba(143,211,180,.13);--glow:rgba(143,211,180,.26)}
-:root[data-mode="light"] body.res{--signal:#1F6B52;--primary:#2E6B57;--card-on:rgba(46,107,87,.09);--glow:rgba(46,107,87,.2)}
+/* Tap In for Residence: its own burnt orange accent on the shared Tap In styles, plus the landing page and the three sides. */
+body.res{--signal:#F08A4B;--primary:#C2540A;--card-on:rgba(240,138,75,.13);--glow:rgba(240,138,75,.26)}
+:root[data-mode="light"] body.res{--signal:#A94400;--primary:#B8480A;--card-on:rgba(184,72,10,.09);--glow:rgba(184,72,10,.2)}
 body.res a:not(.btn){color:var(--signal)}
 
 /* landing */
@@ -21,10 +21,8 @@ body.res a:not(.btn){color:var(--signal)}
 .steps li{display:flex;gap:18px;align-items:flex-start;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--card)}
 .steps .n{font:700 14px var(--mono);color:var(--signal);padding-top:4px}
 .word-demo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch;
-  /* the two feature cards: a dark shade of the product colour, in light and dark mode alike. Swap the colour with .amber or .burnt. */
-  --f-bg:#0E3B2C;--f-bg2:#17543F;--f-line:#2C6E57;--f-fg:#EAF7F0;--f-mute:#B5D6C6;--f-accent:#8FD3B4;--f-chip:rgba(143,211,180,.14)}
-.word-demo.amber{--f-bg:#3A2A05;--f-bg2:#59410A;--f-line:#7A5C12;--f-fg:#FFF6DC;--f-mute:#E3D2A0;--f-accent:#FFC21A;--f-chip:rgba(255,194,26,.14)}
-.word-demo.burnt{--f-bg:#3A1708;--f-bg2:#5C260D;--f-line:#82401B;--f-fg:#FFEDE0;--f-mute:#E8C3A8;--f-accent:#EE7A3A;--f-chip:rgba(238,122,58,.16)}
+  /* the two feature cards: a dark shade of the product colour, in light and dark mode alike */
+  --f-bg:#3A1708;--f-bg2:#5C260D;--f-line:#82401B;--f-fg:#FFEDE0;--f-mute:#E8C3A8;--f-accent:#EE7A3A;--f-chip:rgba(238,122,58,.16)}
 .word-demo .card{background:linear-gradient(160deg,var(--f-bg2),var(--f-bg));border-color:var(--f-line);color:var(--f-fg)}
 .word-demo .card .eyebrow{color:var(--f-mute)}
 .word-demo .card .muted{color:var(--f-mute)}
