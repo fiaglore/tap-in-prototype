@@ -4,7 +4,7 @@ import { h } from './dom.js';
 const NS = 'http://www.w3.org/2000/svg';
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
-// Each Tap In product has its own card colours: plum for Tap In, white and navy for Tap In for Business. Same card design.
+// Each Tap In product has its own card colours: plum for Tap In, white and navy for Tap In for Business, burnt orange for Tap In Residence. Same card design.
 const BIZ = document.documentElement.getAttribute('data-brand') === 'business';
 const MAIN_PRESETS = {
   Plum: { c1: '#6C4A6C', c2: '#2B1B2D', pat: 'arcs', fin: 'matte', type: 'bold' },
@@ -20,8 +20,17 @@ const BIZ_PRESETS = {
   Frost: { c1: '#F4F7FC', c2: '#C3D1F0', pat: 'split', fin: 'gloss', type: 'light' },
   Royal: { c1: '#2F5195', c2: '#071E47', pat: 'split', fin: 'gloss', type: 'bold' }
 };
-export const PRESETS = BIZ ? BIZ_PRESETS : MAIN_PRESETS;
-export const SWATCHES = BIZ ? ['#0A2A5E', '#071E47', '#123572', '#2F5195', '#C3D1F0', '#F4F7FC', '#FFFFFF', '#B9C7E4']
+const RES_PRESETS = {
+  Burnt: { c1: '#B8480A', c2: '#2A1208', pat: 'arcs', fin: 'matte', type: 'bold' },
+  Ember: { c1: '#F08A4B', c2: '#5C260D', pat: 'dots', fin: 'grain', type: 'bold' },
+  Cocoa: { c1: '#2A1208', c2: '#4B2210', pat: 'lines', fin: 'matte', type: 'light' },
+  Sand: { c1: '#FBEBDD', c2: '#F08A4B', pat: 'split', fin: 'gloss', type: 'light' },
+  Clay: { c1: '#82401B', c2: '#2A1208', pat: 'split', fin: 'gloss', type: 'bold' }
+};
+const RES = document.documentElement.getAttribute('data-brand') === 'residence';
+export const PRESETS = RES ? RES_PRESETS : BIZ ? BIZ_PRESETS : MAIN_PRESETS;
+export const SWATCHES = RES ? ['#B8480A', '#2A1208', '#82401B', '#F08A4B', '#FBEBDD', '#5C260D', '#FFB27A', '#FFF3EA']
+  : BIZ ? ['#0A2A5E', '#071E47', '#123572', '#2F5195', '#C3D1F0', '#F4F7FC', '#FFFFFF', '#B9C7E4']
   : ['#6C4A6C', '#B5A0CC', '#2B1B2D', '#80619A', '#EFE7F4', '#463049', '#3A263D', '#C9B8D4'];
 export const FINISHES = ['matte', 'gloss', 'grain'];
 export const PATTERNS = ['none', 'split', 'arcs', 'lines', 'dots'];

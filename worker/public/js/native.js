@@ -23,7 +23,7 @@
   } catch (e) {}
 
   call('StatusBar', 'setStyle', { style: 'DARK' });                      // light icons on the plum bar
-  call('StatusBar', 'setBackgroundColor', { color: (root.getAttribute && root.getAttribute('data-brand') === 'business') ? '#0A2A5E' : '#2B1B2D' });
+  call('StatusBar', 'setBackgroundColor', { color: (root.getAttribute && root.getAttribute('data-brand') === 'residence') ? '#2A1208' : (root.getAttribute && root.getAttribute('data-brand') === 'business') ? '#0A2A5E' : '#2B1B2D' });
   // The splash goes as soon as the page has drawn its first frame, not after every font and image has arrived. A timer
   // makes sure it can never stay up if a page is slow.
   var hidden = false;

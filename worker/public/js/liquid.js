@@ -9,8 +9,9 @@
   if (!body || !body.classList.contains('fx')) return;
   if (document.documentElement.classList.contains('is-native')) return;   // the phone app skips the moving background
   var calm = body.getAttribute('data-fx') === 'calm';
+  var brand = document.documentElement.getAttribute('data-brand');
   var navy = document.documentElement.getAttribute('data-brand') === 'business';
-  var baseHue = navy ? 0 : parseFloat(body.getAttribute('data-hue')) || 0;   // each brand has its own palette; the hue tint is only for the plum brand
+  var baseHue = brand ? 0 : parseFloat(body.getAttribute('data-hue')) || 0;   // each brand has its own palette; the hue tint is only for the plum brand
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var cv = document.createElement('canvas');
@@ -63,6 +64,9 @@
   var PAL = navy ? {
     dark: { c1: [.027, .118, .278], c2: [.039, .165, .369], c3: [.12, .28, .62], hi: [.62, .72, .92] },
     light: { c1: [1, 1, 1], c2: [.90, .93, .98], c3: [.80, .86, .96], hi: [1, 1, 1] }
+  } : brand === 'residence' ? {
+    dark: { c1: [.165, .071, .031], c2: [.36, .15, .05], c3: [.55, .23, .07], hi: [.94, .60, .36] },
+    light: { c1: [1, .98, .96], c2: [.99, .92, .85], c3: [.96, .83, .70], hi: [1, 1, 1] }
   } : {
     dark: { c1: [.11, .06, .13], c2: [.40, .27, .42], c3: [.17, .27, .70], hi: [.72, .63, .82] },
     light: { c1: [.97, .95, .97], c2: [.86, .80, .89], c3: [.76, .82, 1.0], hi: [1, 1, 1] }

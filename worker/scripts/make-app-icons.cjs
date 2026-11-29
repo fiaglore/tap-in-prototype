@@ -42,7 +42,7 @@ fs.mkdirSync(out, { recursive: true });
     : { short_name: name, start_url: '/', display: 'browser' };
   fs.writeFileSync(path.join(__dirname, '..', 'public', brand, 'site.webmanifest'), JSON.stringify({
     name, description: brand === 'residence' ? 'Visitor access for gated estates and apartment blocks.' : 'Staff and visitor check-in for offices.',
-    ...app, background_color: '#2B1B2D', theme_color: '#2B1B2D', icons
+    ...app, background_color: brand === 'residence' ? '#2A1208' : '#2B1B2D', theme_color: brand === 'residence' ? '#2A1208' : '#2B1B2D', icons
   }, null, 2) + '\n');
   console.log('wrote', out);
 })();

@@ -13,8 +13,8 @@
   document.addEventListener('visibilitychange', function () { visible = !document.hidden; });
   var ctx = cv && cv.getContext ? cv.getContext('2d') : null, parts = [], W = 0, H = 0, running = false;
   var light = function () { return document.documentElement.getAttribute('data-mode') === 'light'; };
-  // The party colours belong to Tap In. Tap In for Business keeps to blues: navy light, nothing else.
-  var HUES = document.documentElement.getAttribute('data-brand') === 'business' ? [214, 218, 222, 226, 210] : [275, 300, 330, 200, 160, 45];
+  // The party colours belong to Tap In. Tap In for Business keeps to blues and Tap In Residence to oranges.
+  var HUES = { business: [214, 218, 222, 226, 210], residence: [18, 22, 26, 14, 30] }[document.documentElement.getAttribute('data-brand')] || [275, 300, 330, 200, 160, 45];
   function size() { if (!cv) return; W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
   size(); window.addEventListener('resize', size);
   function spawn(x, y, vx, vy, life, r) { parts.push({ x: x, y: y, vx: vx, vy: vy, life: life, max: life, r: r, h: HUES[(Math.random() * HUES.length) | 0] }); }

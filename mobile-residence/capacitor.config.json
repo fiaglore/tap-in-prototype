@@ -13,22 +13,22 @@
   },
   "ios": {
     "contentInset": "always",
-    "backgroundColor": "#2B1B2D"
+    "backgroundColor": "#2A1208"
   },
   "android": {
-    "backgroundColor": "#2B1B2D",
+    "backgroundColor": "#2A1208",
     "allowMixedContent": false
   },
   "plugins": {
     "SplashScreen": {
       "launchAutoHide": false,
       "launchShowDuration": 0,
-      "backgroundColor": "#2B1B2D",
+      "backgroundColor": "#2A1208",
       "showSpinner": false
     },
     "StatusBar": {
       "style": "DARK",
-      "backgroundColor": "#2B1B2D"
+      "backgroundColor": "#2A1208"
     }
   }
 }
