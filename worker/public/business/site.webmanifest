@@ -4,8 +4,8 @@
   "short_name": "Tap In Business",
   "start_url": "/",
   "display": "browser",
-  "background_color": "#2B1B2D",
-  "theme_color": "#2B1B2D",
+  "background_color": "#0A2A5E",
+  "theme_color": "#0A2A5E",
   "icons": [
     {
       "src": "/business/icons/icon-192.png",
