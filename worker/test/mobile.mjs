@@ -269,6 +269,35 @@ await test('each brand has its own colours: Tap In for Business is white and nav
   assert.match(cfg, /#0A2A5E/); assert.doesNotMatch(cfg, /#2B1B2D/, 'the phone app starts navy, not plum');
   assert.match(read('worker/public/js/native.js'), /'#0A2A5E' : '#2B1B2D'/, 'the Android status bar follows the brand');
 });
+// Reads a PNG's alpha channel (8-bit RGBA, no interlacing) and says how far the logo reaches. Used to keep app icons a sensible size.
+import { inflateSync } from 'node:zlib';
+function pngFootprint(file) {
+  const b = readFileSync(join(root, file));
+  assert.equal(b.toString('latin1', 1, 4), 'PNG'); const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
+  assert.equal(b[24], 8); assert.equal(b[25], 6, file + ' must be 8-bit RGBA'); assert.equal(b[28], 0, 'not interlaced');
+  let off = 8; const idat = []; while (off < b.length) { const len = b.readUInt32BE(off), type = b.toString('latin1', off + 4, off + 8); if (type === 'IDAT') idat.push(b.subarray(off + 8, off + 8 + len)); off += 12 + len; }
+  const raw = inflateSync(Buffer.concat(idat)); const bpp = 4, stride = w * bpp; const rows = []; let prev = Buffer.alloc(stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)]; const line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? line[i - bpp] : 0, up = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
+      line[i] = (line[i] + (f === 0 ? 0 : f === 1 ? a : f === 2 ? up : f === 3 ? ((a + up) >> 1) : (() => { const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c); return pa <= pb && pa <= pc ? a : pb <= pc ? up : c; })())) & 255;
+    }
+    rows.push(line); prev = line;
+  }
+  let x0 = w, x1 = 0, rmax = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rows[y][x * 4 + 3] > 20) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); rmax = Math.max(rmax, Math.hypot(x - w / 2, y - h / 2)); }
+  return { w, widthOfIcon: ((x1 - x0) / w) * (72 / 108), safeRadiusDp: rmax * (72 / w) };   // the foreground is drawn into the middle 72dp of the 108dp icon
+}
+await test('the app icons fill Android\'s icon area like other apps do: big enough, and inside the safe circle', () => {
+  for (const app of ['mobile', 'mobile-business']) {
+    const f = pngFootprint(`${app}/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png`);
+    assert.ok(f.widthOfIcon >= 0.36, `${app}: the logo is ${(f.widthOfIcon * 100).toFixed(0)}% of the icon, it should be at least 36%`);
+    assert.ok(f.safeRadiusDp <= 33, `${app}: the logo reaches ${f.safeRadiusDp.toFixed(1)}dp from the centre; the safe circle is 33dp`);
+  }
+  const src = pngFootprint('mobile/assets/icon-foreground.png');
+  assert.ok(src.widthOfIcon >= 0.42, 'the Tap In logo was 32% of the icon and looked small next to other apps');
+});
 await test('the Business app has its own build workflow and a deep-link template', () => {
   assert.match(read('.github/workflows/mobile-business.yml'), /mobile-business/);
   assert.equal(JSON.parse(read('mobile-business/deeplinks/assetlinks.json.template'))[0].target.package_name, 'world.tapin.business');
