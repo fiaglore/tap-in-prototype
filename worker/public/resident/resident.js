@@ -3,6 +3,7 @@
 import { h, mount, toast, copy, when } from '/js/dom.js';
 import { get, post } from '/js/api.js';
 import { noAccess, startSide } from '/residence/side.js';
+import { installCard, notifyCard } from '/residence/prompts.js';
 
 const TYPES = [['guest', 'Guest'], ['delivery', 'Delivery'], ['contractor', 'Contractor']];
 const MODES = [['single', 'One entry', 'Works once, then stops.'], ['reentry', 'In and out', 'Works as many times as needed during the visit.'], ['standing', 'Standing access', 'No end time. Cancel it when you want it to stop.']];
@@ -61,9 +62,13 @@ async function homeView(ctx) {
   await draw();
   // Arrivals show up while the page is open (there is no phone push yet): look again every 15 seconds, only while it is on screen.
   timer = setInterval(() => { if (!list.isConnected) { clearInterval(timer); return; } if (!document.hidden) draw(); }, 15000);
+  const prompts = h('div', { class: 'stack' });
+  notifyCard().then((c) => { if (c) prompts.append(c); });
   return h('div', { class: 'stack' },
+    prompts,
     resident.map((r) => h('div', { class: 'card pad' }, h('p', { class: 'eyebrow' }, r.estate.name + (r.estate.city ? ' · ' + r.estate.city : '')), h('h2', {}, r.unit.label), h('span', { class: 'chip tag-role' }, r.role))),
     list,
+    h('div', { class: 'stack' }, installCard({ compact: true })),
     h('p', { class: 'hint' }, 'Only you see your visitors and their words. Security checks a word at the gate but is never shown it, and neither is your manager.'));
 }
 

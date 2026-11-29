@@ -2,6 +2,9 @@
 // and handles no page requests, so it never gets in the way of the app's own service worker.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// Browsers only offer "install this app" for a site whose service worker listens for requests. This listener never answers one, so every
+// page and API call still goes straight to the network exactly as before.
+self.addEventListener('fetch', () => {});
 
 self.addEventListener('push', (e) => {
   e.waitUntil((async () => {

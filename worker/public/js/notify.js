@@ -22,14 +22,14 @@ function bellIcon() {
   return svg;
 }
 const b64uBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-const pushSupported = () => !native() && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+export const pushSupported = () => !native() && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
-async function currentSub() {
+export async function currentSub() {
   if (!pushSupported()) return null;
   const reg = await navigator.serviceWorker.getRegistration('/notify-sw.js').catch(() => null) || await navigator.serviceWorker.getRegistration('/').catch(() => null);
   return reg ? reg.pushManager.getSubscription() : null;
 }
-async function turnOnPush() {
+export async function turnOnPush() {
   const { public_key } = await get('/push/key');
   if (!public_key) throw new Error('Browser notifications are not available yet.');
   const perm = await Notification.requestPermission();

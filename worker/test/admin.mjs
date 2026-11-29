@@ -158,9 +158,9 @@ await test('send a sign-in link goes to the person\'s own inbox, at most three a
 });
 await test('clearing sign-in limits lets someone who was told "too many codes" ask again', async () => {
   const stuck = client(env, ip());
-  for (let i = 0; i < 3; i++) assert.equal((await stuck.post('/api/auth/otp/request', { identifier: 'ada.obi@example.com' })).status, 200);
+  for (let i = 0; i < 5; i++) assert.equal((await stuck.post('/api/auth/otp/request', { identifier: 'ada.obi@example.com' })).status, 200);
   assert.equal((await stuck.post('/api/auth/otp/request', { identifier: 'ada.obi@example.com' })).status, 429);
-  const r = await act(staff, '/users/' + ada.id + '/clear-limits', { reason }); assert.equal(r.status, 200); assert.ok(r.body.cleared >= 3);
+  const r = await act(staff, '/users/' + ada.id + '/clear-limits', { reason }); assert.equal(r.status, 200); assert.ok(r.body.cleared >= 5);
   assert.equal((await stuck.post('/api/auth/otp/request', { identifier: 'ada.obi@example.com' })).status, 200);
 });
 await test('fixing a name', async () => {

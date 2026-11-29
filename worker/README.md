@@ -18,7 +18,7 @@ Everything random comes from the Workers Web Crypto source (`crypto.getRandomVal
 | Thing | Format | How it is made | What is stored |
 |-------|--------|----------------|----------------|
 | Invite code | `PGF-26-VIP-7K4Q-9XM2` | Event prefix (initials of the event name), 2-digit year, ticket-type code, then 8 random characters from a 32-character alphabet with no look-alikes (40 bits). Duplicates are caught by a UNIQUE index and regenerated. | `HMAC(pepper, "invite|" + normalised code)` and the last 4 characters as a hint. The plain code is returned once, when generated. |
-| Sign-in code (OTP) | 6 digits | Rejection sampling over random bytes, so every digit is equally likely. Valid 10 minutes, 5 guesses, 3 requests per 15 minutes per phone or email. | `HMAC(pepper, identifier + code)`. A new request cancels the old code. |
+| Sign-in code (OTP) | 6 digits | Rejection sampling over random bytes, so every digit is equally likely. Valid 10 minutes, 5 guesses, 5 requests per 15 minutes per phone or email, and 40 per network address. | `HMAC(pepper, identifier + code)`. A new request cancels the old code. |
 | Pass | `TP-XXXXX-XXXXX-XXXXX-XXXXX` | `TP` + the pass's random 10-character id + a 10-character check value (first 50 bits of `HMAC(pepper, "pass|" + id)`). Shown as a QR code. | Only the id. The check value is recomputed at the gate, so a forged or edited pass is rejected before the database is touched. |
 | Gate key | `GK-XXXX-...` (6 groups) | 24 random characters (120 bits). | Hash and last 4 characters. Rotating it retires the old key instantly. |
 | Session | cookie `tapin_session` | 32 random bytes, HttpOnly, SameSite=Lax, 30 days. | Hash only. |
