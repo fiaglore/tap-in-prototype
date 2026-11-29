@@ -237,6 +237,20 @@ await test('Staff and Admin reuse each other\'s sign-in, with a way to use a dif
   assert.match(bar, /Use a different email/); assert.match(bar, /Keep it/);
   assert.match(app + con, /tapin-no-autolink/, 'signing out on purpose is respected');
 });
+await test('Tap In for Business has its own logo: the wordmark with FOR BUSINESS, on every Business page, and the main app keeps its own', () => {
+  const brand = read('worker/public/js/brand.js');
+  assert.match(brand, /aria-label="Tap In for Business"/); assert.match(brand, /wm-biz-text/); assert.match(brand, /localStorage\.getItem\('tapin\.bizapp'\)/);
+  assert.match(read('worker/public/js/dom.js'), /if \(isBusinessContext\(\)\) return businessWordmark\(\)/, 'every header drawn by script follows the context');
+  for (const f of ['start', 'checkin', 'business']) {
+    const html = read(`worker/public/${f}/index.html`);
+    assert.match(html, /class="wordmark" data-brand="business"/, f + ' is always Business');
+    assert.match(html, /\/js\/brand\.js/); assert.match(html, /tap-in-business-app-icon\.svg/);
+  }
+  assert.match(read('worker/public/gate/index.html'), /\/js\/brand\.js/, 'the shared scanner page brands itself in a Business context');
+  for (const f of ['play', 'index', 'e']) assert.doesNotMatch(read(`worker/public/${f}/index.html`).replace(/^/, ''), /brand\.js|data-brand/, f + ' stays Tap In');
+  for (const f of ['tap-in-business-app-icon.svg', 'tap-in-business-wordmark.svg']) assert.ok(existsSync(join(root, 'worker/public/logo/' + f)) && existsSync(join(root, 'logo/' + f)), f + ' is in the logo folder and is served');
+  assert.match(read('worker/public/css/tapin.css'), /svg\.wm\.wm-biz\{height:38px/);
+});
 await test('the Business app has its own build workflow and a deep-link template', () => {
   assert.match(read('.github/workflows/mobile-business.yml'), /mobile-business/);
   assert.equal(JSON.parse(read('mobile-business/deeplinks/assetlinks.json.template'))[0].target.package_name, 'world.tapin.business');

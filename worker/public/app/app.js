@@ -84,7 +84,7 @@ function shell(content, { tabs = true, title } = {}) {
   const moved = state.officeMoved > 0 && ['passes', 'add', 'around'].includes(state.tab)
     ? h('div', { class: 'notice', role: 'status', style: 'margin-bottom:12px' }, h('strong', {}, 'Your office access has moved. '), 'Office passes now live in the Tap In Business app, which is separate from this one. ', state.config.business_url ? h('a', { href: state.config.business_url }, 'Open Tap In Business') : null) : null;
   mount(root, head, h('main', { class: 'page' }, offline, moved, NATIVE && subTabs(), content), !NATIVE && tabs && tabBar());
-  if (title) document.title = title + ' · Tap In';
+  if (title) document.title = title + (isBiz() ? ' · Tap In for Business' : ' · Tap In');
   window.scrollTo(0, 0);
 }
 // Tap In for Business has no "Around me" or wallet: those belong to the events app.
@@ -737,6 +737,7 @@ function viewCustom() {
     if (t && state.user && t !== state.tab && !(t === 'me' && ACCOUNT_GROUP.includes(state.tab))) go(t);
   });
   state.config = await get('/config').catch(() => ({}));
+  if (isBiz()) document.title = document.title.replace(/^Tap In(?! for Business)/, 'Tap In for Business');
   if (state.config.configured === false) {
     mount(root, h('main', { class: 'page hero' }, h('h1', {}, 'Almost there'), h('p', { class: 'muted', style: 'margin-top:12px' }, 'The server is running but its SECRET_PEPPER secret is not set yet. See the README, "Set the secret".')));
     return;

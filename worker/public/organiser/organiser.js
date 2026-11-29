@@ -17,7 +17,7 @@ const reasons = { already_used: 'Already used', no_zone_access: 'Wrong area', re
 function header() {
   const bellSlot = h('span', {});
   mount(top,
-    h('a', { class: 'wordmark', href: '#/' }, wordmarkText(), ' ', h('span', { class: 'muted', style: 'font-weight:600;font-size:14px' }, CONSOLE)),
+    h('a', { class: 'wordmark', href: '#/' }, wordmarkText(), OFFICE ? null : ' ', OFFICE ? null : h('span', { class: 'muted', style: 'font-weight:600;font-size:14px' }, CONSOLE)),
     h('div', { class: 'row' },
       h('a', { class: 'btn ghost small hide-sm', href: '/gate/' }, 'Open scanner'),
       !user && h('span', { class: 'hint hide-sm' }, 'Sign in below'),
@@ -126,7 +126,7 @@ const fail = (ex) => {
 async function viewEvents() {
   try {
     const { events } = await get('/events?kind=' + (OFFICE ? 'workplace' : 'event'));
-    document.title = (OFFICE ? 'Offices' : 'Events') + ' · Tap In';
+    document.title = (OFFICE ? 'Offices' : 'Events') + (OFFICE ? ' · Tap In for Business' : ' · Tap In');
     mount(main, layout(listNav('list'), h('div', {},
       h('div', { class: 'spread' }, h('h1', { style: 'font-size:34px' }, OFFICE ? 'Your offices' : 'Your events'), h('a', { class: 'btn primary', href: '#/new' }, OFFICE ? 'New office' : 'New event')),
       events.length
@@ -157,7 +157,7 @@ function viewNew(err = '', draft, office = false) {
   const T = office
     ? { page: 'New office', title: 'Name of the company or office', area: 'Doors', areaOne: 'door', group: 'Access groups', groupOne: 'access group', create: 'Create office', lede: 'Doors are the entrances you scan at. Access groups decide which doors people can open, and when.' }
     : { page: 'New event', title: 'Event name', area: 'Areas', areaOne: 'area', group: 'Ticket types', groupOne: 'ticket type', create: 'Create event', lede: 'Areas are the doors or zones you scan at. Ticket types decide which areas a pass can enter.' };
-  document.title = T.page + ' · Tap In';
+  document.title = T.page + (OFFICE ? ' · Tap In for Business' : ' · Tap In');
   const d = draft || (office
     ? { name: '', venue: '', city: 'Lagos', starts_at: '', zones: ['Front door'], tiers: [{ name: 'Staff', zones: ['Front door'], days: [0, 1, 2, 3, 4], from: '07:00', to: '19:00' }], reentry: true }
     : { name: '', venue: '', city: 'Lagos', starts_at: '', zones: ['Main entrance'], tiers: [{ name: 'General', zones: ['Main entrance'], price: '', capacity: '' }], reentry: false, sales_start: '', sales_end: '', secure_qr: false, require_photo: false, listed: true });
@@ -275,7 +275,7 @@ function showGateKey(event, key, next) {
 async function viewEvent(id, tab) {
   try {
     const data = await get('/events/' + id);
-    document.title = data.event.name + ' · Tap In';
+    document.title = data.event.name + (OFFICE ? ' · Tap In for Business' : ' · Tap In');
     const office = data.event.kind === 'workplace';
     if (office !== OFFICE) { location.replace((office ? '/offices/' : '/organiser/') + '#/e/' + id); return; }
     const owner = !data.role || data.role === 'owner';
