@@ -45,8 +45,13 @@ function mapError(reason) {
   if (/API_KEY|PERMISSION_DENIED|REQUEST_DENIED/.test(r)) {
     return new HttpError(503, 'bad_firebase_key', 'The Firebase API key is wrong or restricted.');
   }
-  if (/TOO_MANY_ATTEMPTS|QUOTA/.test(r)) {
-    return new HttpError(429, 'rate_limited', 'Too many emails requested. Wait a few minutes and try again.');
+  // Firebase caps how many sign-in emails the whole project may send in a day. That is not one person's doing and waiting a few
+  // minutes will not help, so say so (and the people running Tap In can see it in the logs).
+  if (/QUOTA_EXCEEDED/.test(r)) {
+    return new HttpError(503, 'email_quota', 'Email sign-in has reached its sending limit for today, so no more links can be sent until it resets. Try again tomorrow, or write to hello@tap-in.world and we will help you in.');
+  }
+  if (/TOO_MANY_ATTEMPTS/.test(r)) {
+    return new HttpError(429, 'rate_limited', 'Too many emails requested for this address. Use the latest link in your inbox (check spam), or try again in about an hour.');
   }
   if (/INVALID_OOB_CODE|EXPIRED_OOB_CODE/.test(r)) {
     return new HttpError(400, 'link_invalid', 'That sign-in link has expired or was already used. Request a new one.');
