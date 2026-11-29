@@ -23,12 +23,12 @@ await test('FOR RESIDENCE is outlined paths (no font needed) in the icon, the wo
   assert.equal(lettering(wm), d);
   const inline = /RESIDENCE_WORDMARK = `([^`]*)`/.exec(brand)[1];
   assert.equal(lettering(inline), d);
-  for (const f of [icon, wm, inline]) { assert.doesNotMatch(f, /<text|font-family/); assert.match(f, /Tap In for Residence/); }
+  for (const f of [icon, wm, inline]) { assert.doesNotMatch(f, /<text|font-family/); assert.match(f, /Tap In Residence/); assert.doesNotMatch(f, /FOR/); }
   assert.doesNotMatch(icon + wm + inline, /Business/, 'nothing is left over from the Business logo');
 });
 await test('the main Tap In and Business logos are unchanged', () => {
   const biz = read('logo/tap-in-business-app-icon.svg');
-  assert.match(biz, /fill="#6C4A6C"/); assert.match(biz, /aria-label="Tap In for Business"/);
+  assert.match(biz, /aria-label="Tap In for Business"/);   // its colours are its own business (they changed to navy)
   assert.match(lettering(biz), /^M2\.247388035682973 0\.0H7\.324820264448209/);
   assert.match(read('worker/public/js/brand.js'), /BUSINESS_WORDMARK = `<svg class="wm wm-biz" viewBox="0 0 604 224.7"/);
 });
@@ -45,7 +45,7 @@ await test('brand.js knows a Residence context by hostname, by the phone app, an
 await test('wordmarkText() and the static pages brand themselves in a Residence context, and the tab title says so', () => {
   const dom = read('worker/public/js/dom.js'), brand = read('worker/public/js/brand.js');
   assert.match(dom, /if \(isResidenceContext\(\)\) return residenceWordmark\(\)/);
-  assert.match(brand, /dataset\.brand === 'residence'/); assert.match(brand, /tap-in-residence-app-icon\.svg/);
+  assert.match(brand, /dataset\.brand === 'residence'/); assert.match(brand, /tap-in-\${own}-app-icon\.svg/);
   assert.match(brand, /document\.title\.replace\(\/\^Tap In\( for Business\)\?\/, 'Tap In for Residence'\)/);
   for (const f of ['residence/index.html', 'residence/start/index.html', 'residence/enter/index.html', 'resident/index.html', 'security/index.html', 'manager/index.html']) {
     const html = read('worker/public/' + f);
@@ -58,6 +58,26 @@ await test('wordmarkText() and the static pages brand themselves in a Residence 
 await test('the Residence icon and wordmark files exist next to the others, and the lettering script is in the repo', () => {
   for (const f of ['logo/tap-in-residence-app-icon.svg', 'logo/tap-in-residence-wordmark.svg', 'worker/scripts/make-residence-lettering.py']) assert.ok(existsSync(join(root, f)), f);
   assert.match(read('worker/scripts/make-residence-lettering.py'), /FOR BUSINESS/);
+});
+
+await test('the tab icon, home-screen icon and web manifest carry each product\'s own colour, for Residence and Business, not Tap In\'s purple', () => {
+  const sets = { residence: ['residence/index.html', 'residence/start/index.html', 'residence/enter/index.html', 'resident/index.html', 'security/index.html', 'manager/index.html'], business: ['business/index.html', 'start/index.html', 'offices/index.html', 'checkin/index.html'] };
+  for (const [b, pages] of Object.entries(sets)) {
+    for (const f of pages) {
+      const html = read('worker/public/' + f);
+      assert.ok(html.includes(`href="/${b}/icons/favicon-32.png"`), f + ' tab icon');
+      assert.ok(html.includes(`href="/${b}/icons/apple-touch-icon.png"`), f + ' home-screen icon');
+      assert.ok(html.includes(`href="/${b}/site.webmanifest"`), f + ' manifest');
+      assert.doesNotMatch(html, /href="\/(favicon-32\.png|apple-touch-icon\.png|site\.webmanifest)"/, f + ' no Tap In icon left');
+    }
+    for (const f of ['favicon-32.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) assert.ok(existsSync(join(root, `worker/public/${b}/icons/${f}`)), b + ' ' + f);
+    const m = JSON.parse(read(`worker/public/${b}/site.webmanifest`));
+    for (const i of m.icons) assert.ok(existsSync(join(root, 'worker/public' + i.src)), i.src);
+    assert.notDeepEqual(readFileSync(join(root, `worker/public/${b}/icons/icon-512.png`)), readFileSync(join(root, 'worker/public/icon-512.png')), b + ' icon is not Tap In\'s');
+  }
+  assert.match(read('logo/tap-in-residence-app-icon.svg'), /fill="#B8480A"/, 'Residence is burnt orange');
+  assert.doesNotMatch(read('logo/tap-in-residence-app-icon.svg') + read('worker/public/residence/residence.css'), /#2E6B57|#8FD3B4|#BFE6D3/, 'no emerald left');
+  assert.match(read('worker/public/js/brand.js'), /icons\/apple-touch-icon\.png/, 'shared pages swap the icons in a Business or Residence context');
 });
 
 console.log('\nThe front door and the three sides');

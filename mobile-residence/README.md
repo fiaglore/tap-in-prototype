@@ -44,4 +44,4 @@ cd android && ./gradlew assembleDebug     # android/app/build/outputs/apk/debug/
 3. Serve `deeplinks/assetlinks.json.template` (filled in with the Play signing key's SHA-256) at `/.well-known/assetlinks.json` on
    `residence.tap-in.world`. Until then links open in the browser; the app still works.
 4. Store listing: privacy policy (`/privacy/`), screenshots, data-safety form (the app collects names, phone numbers and emails of residents, and visit records).
-5. **Icon.** The app icon and splash show the Tap In logo with FOR RESIDENCE under it (`../logo/tap-in-residence-app-icon.svg`, lettering outlined by `../worker/scripts/make-residence-lettering.py`). To change them, regenerate the PNGs in `assets/` and run `npm run assets`.
+5. **Icon.** The app icon and splash show the Tap In logo with RESIDENCE under it (`../logo/tap-in-residence-app-icon.svg`, lettering outlined by `../worker/scripts/make-residence-lettering.py`). To change them, regenerate the PNGs in `assets/` and run `npm run assets`.
