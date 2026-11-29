@@ -1,0 +1,194 @@
+// Tap In for Residence: logo, pages, front door, app shell and Android shell. Run with: node test/residence-app.mjs
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import vm from 'node:vm';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const read = (p) => readFileSync(join(root, p), 'utf8');
+let passed = 0;
+const failures = [];
+async function test(name, fn) {
+  try { await fn(); passed++; console.log('  ok   ' + name); }
+  catch (err) { failures.push(name); console.log('  FAIL ' + name + '\n       ' + String(err.stack || err).split('\n').slice(0, 4).join('\n       ')); }
+}
+
+console.log('\nThe logo');
+const lettering = (svg) => (/ d="(M2\.[^"]*)"/.exec(svg) || [])[1];
+await test('FOR RESIDENCE is outlined paths (no font needed) in the icon, the wordmark file and the inline lockup, and they agree', () => {
+  const icon = read('logo/tap-in-residence-app-icon.svg'), wm = read('logo/tap-in-residence-wordmark.svg'), brand = read('worker/public/js/brand.js');
+  const d = lettering(icon);
+  assert.ok(d && d.length > 1500, 'the lettering path is there');
+  assert.equal(lettering(wm), d);
+  const inline = /RESIDENCE_WORDMARK = `([^`]*)`/.exec(brand)[1];
+  assert.equal(lettering(inline), d);
+  for (const f of [icon, wm, inline]) { assert.doesNotMatch(f, /<text|font-family/); assert.match(f, /Tap In for Residence/); }
+  assert.doesNotMatch(icon + wm + inline, /Business/, 'nothing is left over from the Business logo');
+});
+await test('the main Tap In and Business logos are unchanged', () => {
+  const biz = read('logo/tap-in-business-app-icon.svg');
+  assert.match(biz, /fill="#6C4A6C"/); assert.match(biz, /aria-label="Tap In for Business"/);
+  assert.match(lettering(biz), /^M2\.247388035682973 0\.0H7\.324820264448209/);
+  assert.match(read('worker/public/js/brand.js'), /BUSINESS_WORDMARK = `<svg class="wm wm-biz" viewBox="0 0 604 224.7"/);
+});
+await test('brand.js knows a Residence context by hostname, by the phone app, and by the pages themselves', async () => {
+  const set = (hostname, pathname, store = {}) => { globalThis.location = { hostname, pathname }; globalThis.localStorage = { getItem: (k) => store[k] ?? null }; };
+  const { isResidenceContext, isBusinessContext } = await import('../public/js/brand.js');
+  set('residence.tap-in.world', '/'); assert.equal(isResidenceContext(), true);
+  set('www.tap-in.world', '/play/'); assert.equal(isResidenceContext(), false);
+  set('business.tap-in.world', '/offices/'); assert.equal(isResidenceContext(), false); assert.equal(isBusinessContext(), true);
+  set('x.workers.dev', '/manager/'); assert.equal(isResidenceContext(), true, 'the side pages brand themselves anywhere');
+  set('x.workers.dev', '/app/', { 'tapin.residenceapp': '1' }); assert.equal(isResidenceContext(), true);
+  delete globalThis.location; delete globalThis.localStorage;
+});
+await test('wordmarkText() and the static pages brand themselves in a Residence context, and the tab title says so', () => {
+  const dom = read('worker/public/js/dom.js'), brand = read('worker/public/js/brand.js');
+  assert.match(dom, /if \(isResidenceContext\(\)\) return residenceWordmark\(\)/);
+  assert.match(brand, /dataset\.brand === 'residence'/); assert.match(brand, /tap-in-residence-app-icon\.svg/);
+  assert.match(brand, /document\.title\.replace\(\/\^Tap In\( for Business\)\?\/, 'Tap In for Residence'\)/);
+  for (const f of ['residence/index.html', 'residence/start/index.html', 'residence/enter/index.html', 'resident/index.html', 'security/index.html', 'manager/index.html']) {
+    const html = read('worker/public/' + f);
+    assert.match(html, /<title>[^<]*Tap In for Residence/, f);
+    assert.match(html, /tap-in-residence-app-icon\.svg/, f);
+    if (f !== 'residence/enter/index.html') { assert.match(html, /class="wordmark" data-brand="residence"/, f); assert.match(html, /\/js\/brand\.js/, f); }
+    assert.doesNotMatch(html, /FOR BUSINESS|Tap In for Business"|Tap In Business/, f);
+  }
+});
+await test('the Residence icon and wordmark files exist next to the others, and the lettering script is in the repo', () => {
+  for (const f of ['logo/tap-in-residence-app-icon.svg', 'logo/tap-in-residence-wordmark.svg', 'worker/scripts/make-residence-lettering.py']) assert.ok(existsSync(join(root, f)), f);
+  assert.match(read('worker/scripts/make-residence-lettering.py'), /FOR BUSINESS/);
+});
+
+console.log('\nThe front door and the three sides');
+await test('/residence/enter/ is a "Tap to enter" screen with Resident, Security and Manager boxes that lead to the three sides', () => {
+  const html = read('worker/public/residence/enter/index.html');
+  assert.match(html, /id="introEnter"/); assert.match(html, /\/js\/enter\.js/); assert.match(html, /\/js\/intro\.js/);
+  const targets = [...html.matchAll(/data-role-next="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(targets, ['/resident/', '/security/', '/manager/']);
+  for (const h of ['Resident', 'Security', 'Manager']) assert.match(html, new RegExp('<h2>' + h + '</h2>'));
+  for (const t of targets) assert.ok(existsSync(join(root, 'worker/public' + t + 'index.html')), t);
+  assert.match(read('worker/public/js/theme.js'), /\/residence\\\/enter\\\//, 'theme.js locks the page for the opening on /residence/enter/ too');
+});
+await test('enter.js sends the Residence app to the side chooser (never to events), and keeps the other front doors as they were', () => {
+  const src = read('worker/public/js/enter.js');
+  const run = (search, hostname = 'x.workers.dev', pathname = '/enter/', store = {}) => {
+    const classes = new Set(), replaced = [];
+    const win = { __tapinIntro: false };
+    const ctx = vm.createContext({ window: win, setTimeout: () => 0, localStorage: { getItem: (k) => store[k] ?? null },
+      location: { search, hostname, pathname, replace: (u) => replaced.push(u) },
+      document: { documentElement: { classList: { add: (...c) => c.forEach((x) => classes.add(x)), contains: () => false } }, addEventListener() {}, querySelector: () => null } });
+    vm.runInContext(src, ctx);
+    return { classes, replaced, next: win.__tapinNext };
+  };
+  assert.equal(run('?source=residenceapp').next, '/residence/start/');
+  assert.equal(run('', 'residence.tap-in.world').next, '/residence/start/');
+  assert.ok(run('?source=residenceapp').classes.has('is-resenter'));
+  assert.equal(run('?source=residenceapp&next=/manager/').next, '/manager/');
+  assert.equal(run('?source=residenceapp&next=/play/').next, '/residence/start/', 'an events page is not a way in');
+  assert.equal(run('?source=bizapp', 'business.tap-in.world').next, '/start/');
+  assert.equal(run('', 'www.tap-in.world').next, '/play/');
+});
+await test('the chooser page links the three sides, and the sides are not indexed', () => {
+  const html = read('worker/public/residence/start/index.html');
+  for (const h of ['/resident/', '/security/', '/manager/']) assert.ok(html.includes(`href="${h}"`), h);
+  for (const f of ['residence/start/', 'resident/', 'security/', 'manager/', 'residence/enter/']) assert.match(read(`worker/public/${f}index.html`), /name="robots" content="noindex"/, f);
+  assert.doesNotMatch(read('worker/public/residence/index.html'), /noindex/, 'the landing page is public');
+});
+await test('the landing page explains the three sides and the word idea, and does not claim what is not built', () => {
+  const html = read('worker/public/residence/index.html');
+  for (const s of ['Resident', 'Security', 'Manager', 'One word per visitor', 'Security never learns the word', 'What it does today']) assert.ok(html.includes(s), s);
+  assert.match(html, /Visitor words and the gate screen are the next release/);
+  assert.match(html, /not an electronic lock/);
+});
+await test('the side pages load the shared shell and are only app pages inside the app', () => {
+  for (const side of ['resident', 'security', 'manager']) {
+    const html = read(`worker/public/${side}/index.html`);
+    assert.ok(html.includes(`/${side}/${side}.js`), side); assert.match(html, /\/js\/appnav\.js/); assert.match(html, /\/js\/native\.js/);
+    assert.ok(existsSync(join(root, `worker/public/${side}/${side}.js`)));
+    assert.match(read(`worker/public/${side}/${side}.js`), /residence\/side\.js/);
+  }
+  assert.match(read('worker/public/js/api.js'), /organiser\|offices\|security\|manager/, 'security and manager pages send the console sign-in');
+});
+await test('the config gives Residence its own colours on the shared styles, in light and dark, without touching the main ones', () => {
+  const css = read('worker/public/residence/residence.css');
+  assert.match(css, /^body\.res\{--signal:/m); assert.match(css, /:root\[data-mode="light"\] body\.res/);
+  assert.match(read('worker/public/css/tapin.css'), /--signal:#B5A0CC/, 'the main palette is unchanged');
+});
+
+console.log('\nThe app shell');
+const runNav = ({ path, hash = '', classes = ['is-native', 'is-res'] }) => {
+  const made = [];
+  const el = (tag) => { const e = { tag, children: [], attrs: {}, style: {}, classList: { add() {}, remove() {}, toggle() {} }, appendChild(c) { e.children.push(c); return c; }, setAttribute(k, v) { e.attrs[k] = v; }, getAttribute(k) { return e.attrs[k]; }, addEventListener() {}, removeAttribute() {} }; made.push(e); return e; };
+  const body = el('body');
+  const doc = { documentElement: { classList: { contains: (c) => classes.includes(c) } }, createElement: el, createElementNS: (ns, t) => el(t), createTextNode: (t) => ({ text: t }), getElementById: () => null, addEventListener() {}, body: Object.assign(body, { classList: { add() {} } }) };
+  const ctx = vm.createContext({ window: { addEventListener() {}, scrollTo() {}, innerHeight: 800, innerWidth: 400 }, document: doc, location: { pathname: path, hash, replace() {} } });
+  vm.runInContext(read('worker/public/js/appnav.js'), ctx);
+  const tabs = made.filter((e) => e.tag === 'a' && e.attrs['data-tab']);
+  return tabs.map((t) => ({ id: t.attrs['data-tab'], href: t.href, label: t.children.find((c) => c.text)?.text, current: t.attrs['aria-current'] === 'page' }));
+};
+await test('each side has its own few tabs, Switch goes to the Residence chooser, and the first tab lights up', () => {
+  const r = runNav({ path: '/resident/' });
+  assert.deepEqual(r.map((t) => t.label), ['Home', 'Account', 'Switch']);
+  assert.equal(r.find((t) => t.id === 'switch').href, '/residence/start/');
+  assert.equal(r.find((t) => t.current).id, 'home');
+  const s = runNav({ path: '/security/' });
+  assert.deepEqual(s.map((t) => t.label), ['Gate', 'Account', 'Switch']); assert.equal(s.find((t) => t.current).id, 'gate');
+  const m = runNav({ path: '/manager/', hash: '#people' });
+  assert.deepEqual(m.map((t) => t.label), ['Estate', 'People', 'Account', 'Switch']); assert.equal(m.find((t) => t.current).id, 'people');
+  assert.equal(runNav({ path: '/manager/', hash: '#me' }).find((t) => t.current).id, 'me');
+});
+await test('outside the Residence app the Business and event tabs are exactly as before', () => {
+  assert.deepEqual(runNav({ path: '/offices/', classes: ['is-native', 'is-biz'] }).map((t) => t.label), ['Office', 'Scan', 'Switch']);
+  assert.deepEqual(runNav({ path: '/play/', classes: ['is-native'] }).map((t) => t.label), ['Events', 'Organiser', 'Gate', 'Passes', 'Account']);
+  assert.equal(runNav({ path: '/manager/', classes: [] }).length, 0, 'nothing happens in a plain browser');
+});
+await test('native.js marks the Residence app, keeps residence.tap-in.world links inside it, and Back goes to the first tab then puts the app away', () => {
+  const classes = new Set(), listeners = {}, store = {}; let minimized = 0;
+  const loc = { search: '?source=residenceapp', pathname: '/manager/', hash: '#people', href: '' };
+  const win = { document: { documentElement: { classList: { add: (...c) => c.forEach((x) => classes.add(x)), contains: (c) => classes.has(c) } }, addEventListener() {}, readyState: 'complete' }, location: loc, addEventListener() {},
+    Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { App: { addListener: (n, fn) => { listeners[n] = fn; }, minimizeApp: () => { minimized++; } } } } };
+  const ctx = vm.createContext({ window: win, location: loc, URL, setTimeout, requestAnimationFrame: (f) => f(), document: win.document, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } });
+  vm.runInContext(read('worker/public/js/native.js'), ctx);
+  assert.ok(classes.has('is-res')); assert.ok(!classes.has('is-biz'));
+  assert.equal(store['tapin.residenceapp'], '1');
+  listeners.backButton({}); assert.equal(loc.hash, '#estate'); assert.equal(minimized, 0);
+  listeners.backButton({}); assert.equal(minimized, 1);
+  loc.pathname = '/resident/'; loc.hash = '#me'; listeners.backButton({}); assert.equal(loc.hash, '#home');
+  loc.pathname = '/security/'; loc.hash = '#me'; listeners.backButton({}); assert.equal(loc.hash, '#gate');
+  listeners.appUrlOpen({ url: 'https://residence.tap-in.world/resident/#home' }); assert.equal(loc.href, '/resident/#home');
+});
+
+console.log('\nThe Android shell');
+await test('mobile-residence is its own app: id, name, start URL, App Links, and no leftovers from Business', () => {
+  const c = JSON.parse(read('mobile-residence/capacitor.config.json'));
+  assert.equal(c.appId, 'world.tapin.residence'); assert.equal(c.appName, 'Tap In Residence');
+  assert.equal(c.server.url, 'https://residence.tap-in.world/enter/?source=residenceapp');
+  assert.ok(c.server.allowNavigation.includes('residence.tap-in.world'));
+  assert.match(read('mobile-residence/android/app/build.gradle'), /applicationId "world\.tapin\.residence"/);
+  assert.match(read('mobile-residence/android/app/src/main/res/values/strings.xml'), /<string name="app_name">Tap In Residence<\/string>/);
+  assert.ok(existsSync(join(root, 'mobile-residence/android/app/src/main/java/world/tapin/residence/MainActivity.java')));
+  assert.ok(!existsSync(join(root, 'mobile-residence/android/app/src/main/java/world/tapin/business')));
+  assert.match(read('mobile-residence/android/app/src/main/java/world/tapin/residence/MainActivity.java'), /^package world\.tapin\.residence;/);
+  assert.match(read('mobile-residence/deeplinks/assetlinks.json.template'), /world\.tapin\.residence/);
+  const m = read('mobile-residence/android/app/src/main/AndroidManifest.xml');
+  assert.match(m, /android:host="residence\.tap-in\.world"/);
+  for (const p of ['/resident/', '/security/', '/manager/', '/start/', '/enter/', '/signin/']) assert.ok(m.includes(`android:pathPrefix="${p}"`), 'App Links cover ' + p);
+  for (const f of ['mobile-residence/capacitor.config.json', 'mobile-residence/package.json', 'mobile-residence/www/index.html', 'mobile-residence/android/app/src/main/AndroidManifest.xml', 'mobile-residence/android/app/build.gradle']) assert.doesNotMatch(read(f), /business|bizapp/i, f);
+});
+await test('it asks for no camera and no location, because nothing in phases 1 and 2 needs them', () => {
+  const m = read('mobile-residence/android/app/src/main/AndroidManifest.xml');
+  assert.match(m, /permission\.INTERNET/);
+  assert.doesNotMatch(m, /uses-permission[^>]*(CAMERA|LOCATION)/);
+  assert.doesNotMatch(m, /uses-feature/);
+});
+await test('it has its own icon and splash, build workflow and README', () => {
+  for (const f of ['assets/icon-only.png', 'assets/icon-foreground.png', 'assets/icon-background.png', 'assets/splash.png', 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', 'android/app/src/main/res/drawable/splash.png']) assert.ok(existsSync(join(root, 'mobile-residence/' + f)), f);
+  assert.notDeepEqual(readFileSync(join(root, 'mobile-residence/assets/icon-only.png')), readFileSync(join(root, 'mobile-business/assets/icon-only.png')), 'not the Business icon');
+  const wf = read('.github/workflows/mobile-residence.yml');
+  assert.match(wf, /mobile-residence\/\*\*/); assert.match(wf, /tap-in-residence-android-debug/); assert.doesNotMatch(wf, /business/i);
+  assert.match(read('mobile-residence/README.md'), /was not built or run on a phone/);
+});
+
+console.log(`\n${passed} passed, ${failures.length} failed`);
+if (failures.length) { console.log('Failed: ' + failures.join('; ')); process.exit(1); }
