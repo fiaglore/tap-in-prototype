@@ -3,7 +3,7 @@
 // skip it here: the screen is the app's front door, and Android's "remove animations" setting would otherwise hide it.
 (function () {
   'use strict';
-  // The Tap In for Residence app opens with ?source=residenceapp (and its site is residence.*): its front door leads to the three sides.
+  // The Tap In Residence app opens with ?source=residenceapp (and its site is residence.*): its front door leads to the three sides.
   var res = /[?&]source=residenceapp\b/.test(location.search) || /^residence\./i.test(location.hostname) || /^\/residence\//.test(location.pathname);
   try { if (!res && localStorage.getItem('tapin.residenceapp') === '1') res = true; } catch (e) {}
   var m = /[?&]next=(\/(?:play|app|organiser|gate|start|resident|security|manager)\/)(?:&|$)/.exec(location.search);
@@ -19,7 +19,7 @@
   }                                   // intro.js carries on here when the opening ends
   if (res) {
     document.documentElement.classList.add('is-bizenter', 'is-resenter');   // shows Resident / Security / Manager in place of the single tap button
-    document.addEventListener('DOMContentLoaded', function () { var t = document.querySelector('.intro-tag'); if (t) t.textContent = 'Tap In for Residence'; });
+    document.addEventListener('DOMContentLoaded', function () { var t = document.querySelector('.intro-tag'); if (t) t.textContent = 'Tap In Residence'; });
   }
   if (!document.documentElement.classList.contains('intro-lock')) { location.replace(next); return; }
   setTimeout(function () { if (!window.__tapinIntro) location.replace(next); }, 5200);   // never trap anyone if the opening cannot run

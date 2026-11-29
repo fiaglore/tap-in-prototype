@@ -44,7 +44,7 @@
     "VAPID_PUBLIC_KEY": "BAQuPMIIg-BUnRmTqXhw_KQuBC1mj0tm1T2s4ktVW3muIvldcgrEurm4L0tK-FzN0WkO2Hv9AZYalRJmQ379AGo",
     "VAPID_SUBJECT": "mailto:hello@tap-in.world",
     "BUSINESS_HOST": "business.tap-in.world",
-    // Tap In for Residence (gated estates) lives on its own hostname too. Attach it to this Worker as a custom domain BEFORE
+    // Tap In Residence (gated estates) lives on its own hostname too. Attach it to this Worker as a custom domain BEFORE
     // deploying, or the /residence/ links redirect to a host that does not exist yet (see worker/README.md, "Residence subdomain").
     "RESIDENCE_HOST": "residence.tap-in.world",
     "MAIN_HOST": "www.tap-in.world"

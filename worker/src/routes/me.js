@@ -153,9 +153,9 @@ export async function claim({ request, env, user }) {
     .bind(invite.event_id, user.id)
     .first();
   // Business and the main app are separate: office access is added in Tap In Business, tickets and event passes in Tap In.
-  // Residence passes (home parties, estate events) are added in Tap In for Residence; they are never shown or claimed anywhere else.
-  if (need && aud && aud !== 'residence' && need.residence) throw new HttpError(409, 'use_residence_app', 'This is an estate pass. Add it in the Tap In for Residence app (' + (env.RESIDENCE_HOST || 'residence.tap-in.world') + ').');
-  if (need && aud === 'residence' && !need.residence) throw new HttpError(409, need.kind === 'workplace' ? 'use_business_app' : 'use_main_app', need.kind === 'workplace' ? 'This is office access. Add it in the Tap In for Business app, not in Tap In for Residence.' : 'This is a ticket or event pass. Add it in the Tap In app, not in Tap In for Residence.');
+  // Residence passes (home parties, estate events) are added in Tap In Residence; they are never shown or claimed anywhere else.
+  if (need && aud && aud !== 'residence' && need.residence) throw new HttpError(409, 'use_residence_app', 'This is an estate pass. Add it in the Tap In Residence app (' + (env.RESIDENCE_HOST || 'residence.tap-in.world') + ').');
+  if (need && aud === 'residence' && !need.residence) throw new HttpError(409, need.kind === 'workplace' ? 'use_business_app' : 'use_main_app', need.kind === 'workplace' ? 'This is office access. Add it in the Tap In for Business app, not in Tap In Residence.' : 'This is a ticket or event pass. Add it in the Tap In app, not in Tap In Residence.');
   if (need && aud === 'main' && need.kind === 'workplace') throw new HttpError(409, 'use_business_app', 'This is office access. Add it in the Tap In Business app (business.tap-in.world), not here.');
   if (need && aud === 'business' && need.kind !== 'workplace') throw new HttpError(409, 'use_main_app', 'This is a ticket or event pass. Add it in the Tap In app (www.tap-in.world), not in Tap In Business.');
 

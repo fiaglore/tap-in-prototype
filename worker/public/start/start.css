@@ -27,7 +27,7 @@ html.is-bizenter .intro-roles{display:grid;grid-template-columns:1fr 1fr;gap:12p
 .intro-roles .role p{font-size:13px;flex:0}
 @media (max-width:420px){.intro-roles .role{padding:14px}.intro-roles .role h2{font-size:20px}}
 
-/* Tap In for Residence: three boxes (Resident, Security, Manager). Side by side when there is room, compact rows on a phone. */
+/* Tap In Residence: three boxes (Resident, Security, Manager). Side by side when there is room, compact rows on a phone. */
 html.is-resenter .intro-roles{grid-template-columns:repeat(3,1fr);width:min(720px,94vw)}
 .intro-roles .role .rt{display:block}
 .roles.three{grid-template-columns:repeat(3,1fr)}

@@ -7,7 +7,7 @@
   if (!root.classList.contains('is-native')) return;
   var path = location.pathname;
   var biz = root.classList.contains('is-biz');                  // the Tap In Business app: office console and scanner only
-  var res = root.classList.contains('is-res');                  // the Tap In for Residence app: Resident, Security and Manager sides
+  var res = root.classList.contains('is-res');                  // the Tap In Residence app: Resident, Security and Manager sides
   var resSide = res ? (/^\/security\//.test(path) ? 'security' : /^\/manager\//.test(path) ? 'manager' : /^\/resident\//.test(path) ? 'resident' : null) : null;
   // Business has two sides. Admin: the office console and the scanner. Staff: their office pass, check in, and account.
   var staff = biz && /^\/(app|checkin)\//.test(path);
@@ -35,7 +35,7 @@
   var SWITCH = { id: 'switch', label: 'Switch', href: '/start/', d: 'M7 7h11l-3-3M17 17H6l3 3' };
   var RES_SWITCH = { id: 'switch', label: 'Switch', href: '/residence/start/', d: SWITCH.d };
   var ACCOUNT = { id: 'me', label: 'Account', href: '/' + (resSide || 'resident') + '/#me', d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20a7 7 0 0 1 14 0' };
-  // Tap In for Residence: each side has its own few tabs. They are views of one page, so they switch without reloading.
+  // Tap In Residence: each side has its own few tabs. They are views of one page, so they switch without reloading.
   if (res) TABS = resSide === 'security' ? [
     { id: 'gate', label: 'Gate', href: '/security/#gate', d: 'M5 20V9a7 7 0 0 1 14 0v11M9 20v-8a3 3 0 0 1 6 0v8M3 20h18' },
     ACCOUNT, RES_SWITCH

@@ -109,8 +109,26 @@ html{overflow-x:clip}
 .menu-panel{position:absolute;left:12px;right:12px;top:calc(100% + 6px);z-index:40;display:grid;gap:8px;padding:12px;background:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px -20px rgba(0,0,0,.6)}
 .menu-panel[hidden]{display:none}
 .menu-panel a{justify-content:flex-start}
+/* Our services: a dropdown that links the three Tap In products to each other */
+.topbar,.head{position:relative;z-index:30}
+.svc{position:relative;display:inline-flex}
+.svc-btn{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:99px;font:700 13px var(--body,inherit);cursor:pointer;white-space:nowrap}
+.svc-btn::after{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px)}
+.svc-btn[aria-expanded="true"]::after{transform:rotate(-135deg) translateY(-1px)}
+.svc-btn:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.svc-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:min(320px,88vw);display:grid;gap:4px;padding:8px;background:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px -20px rgba(0,0,0,.6)}
+.svc-panel[hidden]{display:none}
+.svc-link{display:grid;gap:1px;padding:10px 12px;border-radius:12px;color:var(--fg);text-decoration:none;text-align:left}
+.svc-link b{font-size:14px}.svc-link span{font-size:12px;color:var(--muted)}
+.svc-link:hover,.svc-link:focus-visible{background:var(--card-on)}
+.svc-link[aria-current="page"]{background:var(--card-on)}
+.svc-link[aria-current="page"] span{color:var(--signal)}
+.svc-title{margin:6px 4px 0;font:700 11px var(--mono,inherit);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.svc-group{display:grid;gap:8px;margin-top:4px;padding-top:6px;border-top:1px solid var(--line)}
+.svc-group .svc-link{border:1px solid var(--line)}
 @media(max-width:860px){
   .topbar{position:relative}
+  .svc-in-nav{display:none}
   .topbar nav[aria-label="Main"] .btn.ghost{display:none}
   .menu-btn{display:inline-flex}
   .topbar nav[aria-label="Main"]{flex-wrap:nowrap;gap:8px}

@@ -51,7 +51,7 @@ const ROUTES = [
   ['POST', '/api/auth/logout', 'none', auth.logout],
 
   ['GET', '/api/me', 'user', me.me],
-  // Tap In for Residence (gated estates): estates, houses, residents, staff.
+  // Tap In Residence (gated estates): estates, houses, residents, staff.
   ['GET', '/api/residence/me', 'user', residence.me],
   ['GET', '/api/residence/estates', 'user', residence.listEstates],
   ['POST', '/api/residence/estates', 'user', residence.createEstate],
@@ -304,7 +304,7 @@ export async function purge(env) {
     ).bind(now - 30 * 86400, now - 7 * 86400),
     checkin.clearOldSelfies(env, now),
     env.DB.prepare('DELETE FROM notifications WHERE created_at < ?1').bind(now - 60 * 86400),
-    // Tap In for Residence: a removed resident is erased after a month.
+    // Tap In Residence: a removed resident is erased after a month.
     env.DB.prepare("DELETE FROM estate_residents WHERE status = 'removed' AND removed_at < ?1").bind(now - REMOVED_RESIDENT_KEEP_DAYS * 86400)
   ]);
 }

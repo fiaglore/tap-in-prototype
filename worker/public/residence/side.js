@@ -1,4 +1,4 @@
-// The shell shared by the three sides of Tap In for Residence (Resident, Security, Manager): sign-in, reusing an account that is already
+// The shell shared by the three sides of Tap In Residence (Resident, Security, Manager): sign-in, reusing an account that is already
 // signed in on another side, the view tabs, and the Account view. Each side's own file supplies its views.
 //
 // Resident is the "app" sign-in and Security and Manager share the "console" sign-in (see src/lib/session.js), so a person who is both a
@@ -35,7 +35,7 @@ async function reuseOtherSide(side) {
 
 export async function startSide({ side, title, tabs, defaultTab, build }) {
   const cfg = SIDES[side];
-  document.title = `${cfg.label} · Tap In for Residence`;
+  document.title = `${cfg.label} · Tap In Residence`;
   let me;
   try {
     me = await meOnThisSide();
@@ -55,7 +55,7 @@ export async function startSide({ side, title, tabs, defaultTab, build }) {
 
   function showSignIn() {
     const box = h('div', { class: 'card pad narrow' });
-    mount(root, h('p', { class: 'eyebrow' }, 'Tap In for Residence · ' + cfg.label), box,
+    mount(root, h('p', { class: 'eyebrow' }, 'Tap In Residence · ' + cfg.label), box,
       h('p', { class: 'hint', style: 'margin-top:14px' }, h('a', { href: '/residence/start/' }, '← Choose a different side')));
     signInFlow(box, { title: cfg.label + ' sign in', lede: cfg.area === 'app' ? 'Sign in with the phone number or email your estate manager has on file for you.' : 'Sign in with the phone number or email your estate has on file for you.', nameHint: 'Your estate manager and the gate staff use your name to know who you are.', onDone: async () => { optIn(); location.reload(); } });
   }
@@ -65,7 +65,7 @@ export async function startSide({ side, title, tabs, defaultTab, build }) {
     const ids = tabs.map((t) => t.id).concat('me');
     const nav = h('nav', { class: 'res-tabs', 'aria-label': 'Sections' });
     const body = h('div', { class: 'stack' });
-    const head = h('div', {}, h('p', { class: 'eyebrow' }, 'Tap In for Residence'), h('h1', {}, title));
+    const head = h('div', {}, h('p', { class: 'eyebrow' }, 'Tap In Residence'), h('h1', {}, title));
     mount(root, head, nav, body);
     let seq = 0;
     async function route() {

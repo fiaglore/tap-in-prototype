@@ -4,7 +4,7 @@ export const isBusinessContext = () => {
   try { return /^business\./i.test(location.hostname) || localStorage.getItem('tapin.bizapp') === '1'; } catch { return false; }
 };
 
-// Tap In for Residence (gated estates and apartment blocks) has its own: the same wordmark with RESIDENCE under it. The lettering
+// Tap In Residence (gated estates and apartment blocks) has its own: the same wordmark with RESIDENCE under it. The lettering
 // is outlined by scripts/make-residence-lettering.py. A page is "Residence" on the residence hostname and inside the Residence phone app.
 export const isResidenceContext = () => {
   try { return /^residence\./i.test(location.hostname) || localStorage.getItem('tapin.residenceapp') === '1' || /^\/(residence|resident|security|manager)(\/|$)/.test(location.pathname); } catch { return false; }
@@ -38,7 +38,7 @@ function brandStaticPage() {
     else if (a.dataset.brand === 'business' || biz) { svg.replaceWith(businessWordmark()); a.setAttribute('aria-label', 'Tap In for Business'); }
   }
   // Shared pages (the scanner) say Tap In for Business or Residence in the tab title too.
-  if (res && /^Tap In(?! for Residence)/.test(document.title)) document.title = document.title.replace(/^Tap In( for Business)?/, 'Tap In for Residence');
+  if (res && /^Tap In(?! Residence)/.test(document.title)) document.title = document.title.replace(/^Tap In( for Business)?/, 'Tap In Residence');
   else if (biz && /^Tap In(?! for Business)/.test(document.title)) document.title = document.title.replace(/^Tap In/, 'Tap In for Business');
   // The tab icon, the home-screen icon and the web-app manifest carry the product's own colour, not Tap In's purple.
   const own = res || document.querySelector('a.wordmark[data-brand="residence"]') ? 'residence' : (biz || document.querySelector('a.wordmark[data-brand="business"]')) ? 'business' : null;

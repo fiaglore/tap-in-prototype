@@ -1,4 +1,4 @@
-// Tap In for Residence on its own hostname, and kept apart from Tap In and Tap In for Business. Run with: node test/residence-hosts.mjs
+// Tap In Residence on its own hostname, and kept apart from Tap In and Tap In for Business. Run with: node test/residence-hosts.mjs
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
 import { client, makeEnv, signIn } from './harness.mjs';

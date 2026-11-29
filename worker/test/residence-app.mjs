@@ -1,4 +1,4 @@
-// Tap In for Residence: logo, pages, front door, app shell and Android shell. Run with: node test/residence-app.mjs
+// Tap In Residence: logo, pages, front door, app shell and Android shell. Run with: node test/residence-app.mjs
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,7 @@ async function test(name, fn) {
 
 console.log('\nThe logo');
 const lettering = (svg) => (/ d="(M2\.[^"]*)"/.exec(svg) || [])[1];
-await test('FOR RESIDENCE is outlined paths (no font needed) in the icon, the wordmark file and the inline lockup, and they agree', () => {
+await test('RESIDENCE is outlined paths (no font needed) in the icon, the wordmark file and the inline lockup, and they agree', () => {
   const icon = read('logo/tap-in-residence-app-icon.svg'), wm = read('logo/tap-in-residence-wordmark.svg'), brand = read('worker/public/js/brand.js');
   const d = lettering(icon);
   assert.ok(d && d.length > 1500, 'the lettering path is there');
@@ -46,10 +46,10 @@ await test('wordmarkText() and the static pages brand themselves in a Residence 
   const dom = read('worker/public/js/dom.js'), brand = read('worker/public/js/brand.js');
   assert.match(dom, /if \(isResidenceContext\(\)\) return residenceWordmark\(\)/);
   assert.match(brand, /dataset\.brand === 'residence'/); assert.match(brand, /tap-in-\${own}-app-icon\.svg/);
-  assert.match(brand, /document\.title\.replace\(\/\^Tap In\( for Business\)\?\/, 'Tap In for Residence'\)/);
+  assert.match(brand, /document\.title\.replace\(\/\^Tap In\( for Business\)\?\/, 'Tap In Residence'\)/);
   for (const f of ['residence/index.html', 'residence/start/index.html', 'residence/enter/index.html', 'resident/index.html', 'security/index.html', 'manager/index.html']) {
     const html = read('worker/public/' + f);
-    assert.match(html, /<title>[^<]*Tap In for Residence/, f);
+    assert.match(html, /<title>[^<]*Tap In Residence/, f);
     assert.match(html, /tap-in-residence-app-icon\.svg/, f);
     if (f !== 'residence/enter/index.html') { assert.match(html, /class="wordmark" data-brand="residence"/, f); assert.match(html, /\/js\/brand\.js/, f); }
     assert.doesNotMatch(html, /FOR BUSINESS|Tap In for Business"|Tap In Business/, f);

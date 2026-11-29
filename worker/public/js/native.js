@@ -16,7 +16,7 @@
     if (localStorage.getItem('tapin.bizapp') === '1') root.classList.add('is-biz');
   } catch (e) {}
 
-  // The Tap In for Residence app (mobile-residence/) opens the site with ?source=residenceapp: same idea, its own marker.
+  // The Tap In Residence app (mobile-residence/) opens the site with ?source=residenceapp: same idea, its own marker.
   try {
     if (/[?&]source=residenceapp\b/.test(location.search)) localStorage.setItem('tapin.residenceapp', '1');
     if (localStorage.getItem('tapin.residenceapp') === '1') root.classList.add('is-res');
@@ -68,7 +68,7 @@
       if (app.minimizeApp) app.minimizeApp(); else if (app.exitApp) app.exitApp();
     });
   }
-  // Tap In for Residence: Back goes from a tab to the side's first tab, and from there puts the app away. It never goes through
+  // Tap In Residence: Back goes from a tab to the side's first tab, and from there puts the app away. It never goes through
   // the front door or the choice of side.
   var inRes = !!(root.classList && root.classList.contains && root.classList.contains('is-res'));
   if (app && app.addListener && inRes) {

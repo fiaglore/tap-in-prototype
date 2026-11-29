@@ -198,9 +198,9 @@ export async function linkConsole({ request, env }) {
 // Same device, same person, no email link needed.
 export async function linkApp({ request, env }) {
   const aud = audience(request, env);
-  if (aud !== 'business' && aud !== 'residence') throw new HttpError(403, 'not_business', 'This is only for Tap In for Business and Tap In for Residence.');
+  if (aud !== 'business' && aud !== 'residence') throw new HttpError(403, 'not_business', 'This is only for Tap In for Business and Tap In Residence.');
   const user = await currentUser(env, request, 'console');
-  if (!user) throw new HttpError(401, 'unauthorised', 'Sign in to ' + (aud === 'residence' ? 'Tap In for Residence' : 'Tap In for Business') + ' first.');
+  if (!user) throw new HttpError(401, 'unauthorised', 'Sign in to ' + (aud === 'residence' ? 'Tap In Residence' : 'Tap In for Business') + ' first.');
   const setCookie = await startSession(env, request, user.id, 'app');
   return json({ user: publicUser(user) }, 200, { 'Set-Cookie': setCookie });
 }
@@ -243,7 +243,7 @@ export async function assertCanDelete(env, user) {
     throw new HttpError(409, 'runs_events', 'You run events or vendors on Tap In. Email hello@tap-in.world and we will close them with you first, then delete your account.', { events: owns.events, vendors: owns.vendors });
   }
   if (owns.estates > 0) {
-    throw new HttpError(409, 'runs_estates', 'You set up an estate on Tap In for Residence. Email hello@tap-in.world and we will hand it over or close it with you first, then delete your account.', { estates: owns.estates });
+    throw new HttpError(409, 'runs_estates', 'You set up an estate on Tap In Residence. Email hello@tap-in.world and we will hand it over or close it with you first, then delete your account.', { estates: owns.estates });
   }
   const wallet = await env.DB.prepare('SELECT balance_kobo FROM wallets WHERE user_id = ?1').bind(user.id).first();
   if (wallet && wallet.balance_kobo > 0) {

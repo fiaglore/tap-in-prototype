@@ -370,7 +370,7 @@ body.entered .photo-hero{animation:push 1.7s cubic-bezier(.2,.7,.2,1) both}
 .lines li{font:800 clamp(26px,4.4vw,52px)/1.04 var(--display);padding-bottom:clamp(14px,3vw,30px);border-bottom:1px solid var(--line);text-wrap:balance}
 .lines li:last-child{border-bottom:0;padding-bottom:0}
 .lines em{font-style:normal;color:var(--signal)}
-.portals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.portals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .portal{display:flex;flex-direction:column;gap:4px;padding:18px 20px;border:1px solid var(--line);border-radius:22px;background:var(--card);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);text-decoration:none;color:inherit}
 .portal h3{font-size:20px;margin:0}.portal .more{padding-top:10px}
 .portal:hover{transform:translateY(-4px);box-shadow:0 24px 60px -26px var(--glow)}
