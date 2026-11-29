@@ -74,3 +74,46 @@ select.input{appearance:auto}
 .tag-role{font-size:11px;text-transform:capitalize}
 .who-card{display:flex;gap:12px;align-items:center}
 .coming{border-style:dashed}
+
+/* visits: the word is the star of the card */
+.visit .word{display:block;width:100%;margin:10px 0 4px;padding:12px 14px;border-radius:14px;border:1px dashed var(--line);background:var(--card-on);color:var(--signal);font:800 clamp(26px,7vw,36px)/1.1 var(--display);letter-spacing:.03em;text-align:center;cursor:pointer}
+.visit.over{opacity:.72}
+.visit .arrived{margin:4px 0 0;color:var(--ok);font-weight:700;font-size:14px}
+.done .word.big{display:block;width:100%;margin:12px 0;padding:18px;border-radius:16px;border:1px solid var(--line);background:var(--card-on);color:var(--signal);font:800 clamp(34px,10vw,52px)/1 var(--display);letter-spacing:.03em;text-align:center;cursor:pointer}
+.small{font-size:13px}
+.grow{flex:1;min-width:140px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.segbtn,.modebtn{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:14px;padding:10px 14px;font:700 14px var(--body);cursor:pointer;text-align:left}
+.segbtn[aria-checked="true"],.modebtn[aria-checked="true"]{border-color:var(--signal);background:var(--card-on);box-shadow:inset 0 0 0 1px var(--signal)}
+.modebtn{display:grid;gap:2px;width:100%}.modebtn span{font-weight:500;font-size:13px;color:var(--muted)}
+.chip.pick{cursor:pointer;padding:7px 12px;font-size:13px;color:var(--fg)}
+.chip.pick input{margin-right:4px}
+.chip.pick[aria-pressed="true"]{border-color:var(--signal);background:var(--card-on);color:var(--signal)}
+.word-chip{font-size:15px;font-weight:800;text-transform:lowercase}
+
+/* the gate: big, clear answers a guard can read at arm's length */
+.gate-form{display:grid;gap:12px}
+.gate-form .input.big{font-size:20px;padding:14px}
+.house-list{display:flex;gap:6px;flex-wrap:wrap}
+.answer{border-radius:20px;padding:18px;border:2px solid var(--line);display:grid;gap:8px}
+.answer h2{font:800 clamp(30px,9vw,44px)/1 var(--display);margin:0}
+.answer.valid{border-color:var(--ok);background:var(--ok-soft)}
+.answer.valid h2{color:var(--ok)}
+.answer.invalid{border-color:var(--bad);background:var(--bad-soft)}
+.answer.invalid h2{color:var(--bad)}
+.answer.locked,.answer.time{border-color:var(--warn)}
+.answer.locked h2,.answer.time h2{color:var(--warn)}
+.counter{display:flex;align-items:center;gap:12px}
+.counter button{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:800 26px var(--body);cursor:pointer}
+.counter output{min-width:56px;text-align:center;font:800 36px var(--display)}
+.queue-note{padding:10px 12px;border-radius:12px;border:1px solid var(--warn);color:var(--fg);background:rgba(242,201,107,.12);font-size:14px}
+.logrow{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
+.logrow .t{font:600 12px var(--mono);color:var(--muted);min-width:46px}
+.logrow .grow{min-width:0}
+.logrow b{display:block;overflow-wrap:anywhere}.logrow span.s{font-size:13px;color:var(--muted)}
+.chip.bad{color:var(--bad);border-color:var(--bad)}
+
+/* nothing may push the page wider than a phone */
+.stack>*,.gate-form>*,.answer>*{min-width:0}
+.chip.pick{white-space:normal;text-align:left;border-radius:14px}
+.answer p{overflow-wrap:anywhere}

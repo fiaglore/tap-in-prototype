@@ -1,17 +1,147 @@
-// Resident side. Phase 1: your homes. (Visitors, regulars and approvals come with the next phases.)
-import { h } from '/js/dom.js';
+// Resident side: your home, your visitors and the word for each, and a form to invite someone new.
+// The visitor gets only a word. The server never shows that word to security or the manager; this page is the only place it appears.
+import { h, mount, toast, copy, when } from '/js/dom.js';
+import { get, post } from '/js/api.js';
 import { noAccess, startSide } from '/residence/side.js';
 
-startSide({
-  side: 'resident', title: 'Your home', tabs: [{ id: 'home', label: 'Home' }], defaultTab: 'home',
-  build: async (ctx) => {
-    const { resident } = ctx.me;
-    if (!resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email. Ask them to add the one you signed in with, and your home will appear here.');
-    return h('div', { class: 'stack' },
-      resident.map((r) => h('div', { class: 'card pad' },
-        h('p', { class: 'eyebrow' }, r.estate.name + (r.estate.city ? ' · ' + r.estate.city : '')),
-        h('h2', {}, r.unit.label), h('span', { class: 'chip tag-role' }, r.role))),
-      h('div', { class: 'card pad coming' }, h('h3', {}, 'Visitors'), h('p', { class: 'muted', style: 'margin-top:6px' }, 'Inviting visitors with a one-word pass, and approving people at the gate, is the next release. Nothing for you to do yet.')),
-      h('p', { class: 'hint' }, 'You see only your own home. Other residents cannot see your name or your visitors. Your estate manager can see who lives in each house.'));
+const TYPES = [['guest', 'Guest'], ['delivery', 'Delivery'], ['contractor', 'Contractor']];
+const MODES = [['single', 'One entry', 'Works once, then stops.'], ['reentry', 'In and out', 'Works as many times as needed during the visit.'], ['standing', 'Standing access', 'No end time. Cancel it when you want it to stop.']];
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const typeLabel = (t) => (TYPES.find((x) => x[0] === t) || [, t])[1];
+const modeLabel = (m) => (MODES.find((x) => x[0] === m) || [, m])[1];
+const hhmm = (sec) => new Date(sec * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const err = () => h('div', { class: 'error', role: 'alert', hidden: true });
+const show = (box, ex) => { box.textContent = ex.message || 'Something went wrong.'; box.hidden = false; };
+const localInput = (sec) => { const d = new Date(sec * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const fromLocal = (v) => Math.floor(new Date(v).getTime() / 1000);
+
+// What the resident sends the visitor. Words travel by message; there is no link and no code.
+function inviteText(v, place) {
+  const where = place ? `${place.estate.name}, ${place.unit.label}` : v.house;
+  const until = v.valid_until ? ` It works until ${when(v.valid_until)}.` : '';
+  return `Hello${v.name ? ' ' + v.name : ''}. When you reach the gate of ${where}, tell security you are visiting ${v.house} and say the word "${v.word}".${until}`;
+}
+
+function visitCard(v, place, reload) {
+  const live = v.status === 'active';
+  const state = live ? (v.valid_from > Date.now() / 1000 ? 'Upcoming' : 'Active') : v.status === 'used' ? 'Used' : v.status === 'cancelled' ? 'Cancelled' : 'Ended';
+  return h('div', { class: 'card pad visit' + (live ? '' : ' over') },
+    h('div', { class: 'row', style: 'justify-content:space-between;gap:8px;align-items:flex-start' },
+      h('div', {}, h('b', {}, v.name || typeLabel(v.type)), h('div', { class: 'muted small' }, `${typeLabel(v.type)} · ${v.headcount} ${v.headcount === 1 ? 'person' : 'people'} · ${modeLabel(v.entry_mode)}`)),
+      h('span', { class: 'chip ' + (live ? 'ok' : '') }, state)),
+    live && v.word && h('button', { class: 'word', type: 'button', 'aria-label': 'Copy the word ' + v.word, onclick: () => copy(v.word, 'Word copied') }, v.word),
+    h('p', { class: 'muted small' }, (v.valid_until ? `${when(v.valid_from)} to ${when(v.valid_until)}` : `From ${when(v.valid_from)}, no end`) + (v.company ? ` · ${v.company}` : '') + (v.plate ? ` · ${v.plate}` : '')),
+    v.entries > 0 && h('p', { class: 'arrived' }, `Arrived ${hhmm(v.last_entry)}${v.entries > 1 ? ` (${v.entries} entries)` : ''}`),
+    live && h('div', { class: 'row', style: 'gap:8px;margin-top:8px;flex-wrap:wrap' },
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => copy(inviteText(v, place), 'Message copied') }, 'Copy message for your visitor'),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: async (e) => {
+        if (!confirm('Cancel this visit? The word stops working at once.')) return;
+        e.target.disabled = true;
+        try { await post(`/residence/visits/${v.id}/cancel`, {}); reload(); } catch (ex) { toast(ex.message); e.target.disabled = false; }
+      } }, 'Cancel visit')));
+}
+
+async function homeView(ctx) {
+  const { resident } = ctx.me;
+  if (!resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email. Ask them to add the one you signed in with, and your home will appear here.');
+  const list = h('div', { class: 'stack' });
+  let timer = 0;
+  const draw = async () => {
+    try {
+      const { visits } = await get('/residence/visits');
+      const place = (v) => resident.find((r) => r.unit.label === v.house) || resident[0];
+      const live = visits.filter((v) => v.status === 'active'), past = visits.filter((v) => v.status !== 'active');
+      mount(list,
+        h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', {}, 'Your visitors'), h('a', { class: 'btn primary small', href: '#new' }, 'New visit')),
+        live.length ? live.map((v) => visitCard(v, place(v), draw)) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No visitors yet. Choose New visit to invite someone. They get a single word to say at the gate.')),
+        past.length > 0 && h('h3', { style: 'margin-top:8px' }, 'Recent'),
+        past.map((v) => visitCard(v, place(v), draw)));
+    } catch (ex) { if (ex.status === 401) location.reload(); }
+  };
+  await draw();
+  // Arrivals show up while the page is open (there is no phone push yet): look again every 15 seconds, only while it is on screen.
+  timer = setInterval(() => { if (!list.isConnected) { clearInterval(timer); return; } if (!document.hidden) draw(); }, 15000);
+  return h('div', { class: 'stack' },
+    resident.map((r) => h('div', { class: 'card pad' }, h('p', { class: 'eyebrow' }, r.estate.name + (r.estate.city ? ' · ' + r.estate.city : '')), h('h2', {}, r.unit.label), h('span', { class: 'chip tag-role' }, r.role))),
+    list,
+    h('p', { class: 'hint' }, 'Only you see your visitors and their words. Security checks a word at the gate but is never shown it, and neither is your manager.'));
+}
+
+async function newVisitView(ctx) {
+  const { resident } = ctx.me;
+  if (!resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email.');
+  const box = err();
+  const st = { type: 'guest', mode: 'single', word: null, own: false, unit: resident[0].unit.id };
+  const unitSel = resident.length > 1 && h('select', { class: 'input', id: 'nv-house', 'aria-label': 'House', onchange: (e) => { st.unit = e.target.value; loadWords(); } }, resident.map((r) => h('option', { value: r.unit.id }, `${r.unit.label} · ${r.estate.name}`)));
+  const name = h('input', { class: 'input', id: 'nv-name', maxlength: '60', placeholder: 'Name (optional)', 'aria-label': 'Visitor name' });
+  const count = h('input', { class: 'input', id: 'nv-count', type: 'number', min: '1', max: '50', value: '1', inputmode: 'numeric', 'aria-label': 'How many people' });
+  const eod = () => { const d = new Date(); d.setHours(23, 59, 0, 0); return Math.floor(d.getTime() / 1000); };
+  const from = h('input', { class: 'input', id: 'nv-from', type: 'datetime-local', value: localInput(Math.floor(Date.now() / 1000)), 'aria-label': 'Starts' });
+  const until = h('input', { class: 'input', id: 'nv-until', type: 'datetime-local', value: localInput(eod()), 'aria-label': 'Ends' });
+  const untilField = h('div', { class: 'field' }, h('label', { for: 'nv-until' }, 'Ends'), until);
+  const company = h('input', { class: 'input', id: 'nv-company', maxlength: '60', placeholder: 'Company', 'aria-label': 'Company' });
+  const plate = h('input', { class: 'input', id: 'nv-plate', maxlength: '12', placeholder: 'Plate number (optional)', 'aria-label': 'Plate number', autocapitalize: 'characters' });
+  const days = DAYS.map((d, i) => h('label', { class: 'chip pick' }, h('input', { type: 'checkbox', value: String(i), checked: i < 5 }), ' ' + d));
+  const hf = h('input', { class: 'input', type: 'time', value: '08:00', 'aria-label': 'Works from' }), ht = h('input', { class: 'input', type: 'time', value: '17:00', 'aria-label': 'Works until' });
+  const contractor = h('div', { class: 'stack', hidden: true }, h('p', { class: 'hint' }, 'Contractors only: the gate shows the company and plate so they can be matched to the vehicle.'), company, plate,
+    h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, days), h('div', { class: 'row', style: 'gap:8px' }, hf, ht));
+  const typeRow = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Type of visit' });
+  const modeRow = h('div', { class: 'stack', role: 'radiogroup', 'aria-label': 'Entry' });
+  const modeHint = h('p', { class: 'hint' });
+  const wordRow = h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' });
+  const ownInput = h('input', { class: 'input', id: 'nv-word', maxlength: '30', placeholder: 'Your own word, at least 6 letters', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Your own word', hidden: true });
+  let suggestions = [];
+
+  const paint = () => {
+    mount(typeRow, TYPES.map(([id, label]) => h('button', { type: 'button', class: 'segbtn', role: 'radio', 'aria-checked': String(st.type === id), onclick: () => { st.type = id; contractor.hidden = id !== 'contractor'; if (id === 'delivery' && st.mode === 'single') until.value = localInput(Math.floor(Date.now() / 1000) + 12 * 3600); paint(); } }, label)));
+    mount(modeRow, MODES.map(([id, label]) => h('button', { type: 'button', class: 'modebtn', role: 'radio', 'aria-checked': String(st.mode === id), onclick: () => { st.mode = id; untilField.hidden = id === 'standing'; paint(); } }, h('b', {}, label), h('span', {}, ({ single: 'Works once, then stops.', reentry: 'In and out as often as needed during the visit.', standing: 'No end time. Cancel it when you want it to stop.' })[id]))));
+    mount(wordRow, suggestions.map((w) => h('button', { type: 'button', class: 'chip pick word-chip', 'aria-pressed': String(!st.own && st.word === w), onclick: () => { st.own = false; st.word = w; ownInput.hidden = true; paint(); } }, w)),
+      h('button', { type: 'button', class: 'btn ghost small', onclick: loadWords }, 'Other words'),
+      h('button', { type: 'button', class: 'btn ghost small', 'aria-pressed': String(st.own), onclick: () => { st.own = !st.own; ownInput.hidden = !st.own; if (st.own) ownInput.focus(); paint(); } }, st.own ? 'Use a suggestion' : 'Choose my own'));
+    modeHint.textContent = '';
+  };
+  async function loadWords() {
+    try { suggestions = (await get('/residence/words/suggest?unit_id=' + st.unit)).words; st.word = suggestions[0] || null; st.own = false; ownInput.hidden = true; } catch (ex) { suggestions = []; }
+    paint();
   }
+  await loadWords();
+
+  const done = (v) => {
+    const place = resident.find((r) => r.unit.id === st.unit) || resident[0];
+    mount(ctx.root.querySelector('.stack') || ctx.root, h('div', { class: 'card pad done' },
+      h('p', { class: 'eyebrow' }, 'Visit created'), h('h2', {}, v.name || typeLabel(v.type)),
+      h('p', { class: 'muted' }, 'Give your visitor this word. They say it at the gate.'),
+      h('button', { class: 'word big', type: 'button', onclick: () => copy(v.word, 'Word copied') }, v.word),
+      h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:10px' },
+        h('button', { class: 'btn primary', type: 'button', onclick: () => copy(inviteText(v, place), 'Message copied') }, 'Copy message for your visitor'),
+        h('a', { class: 'btn ghost', href: '#home' }, 'Done'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => ctx.rerender() }, 'Another visit')),
+      h('p', { class: 'hint', style: 'margin-top:10px' }, 'You can see this word again under Your visitors until the visit ends.')));
+  };
+
+  return h('form', { class: 'card pad stack', onsubmit: async (e) => {
+    e.preventDefault(); box.hidden = true;
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    const body = { unit_id: st.unit, type: st.type, name: name.value, headcount: Number(count.value), entry_mode: st.mode, from: fromLocal(from.value) };
+    if (st.mode !== 'standing') body.until = fromLocal(until.value);
+    if (st.own) body.word = ownInput.value; else if (st.word) body.word = st.word;
+    if (st.type === 'contractor') Object.assign(body, { company: company.value, plate: plate.value, days: days.filter((l) => l.firstChild.checked).map((l) => Number(l.firstChild.value)), hours_from: hf.value, hours_to: ht.value });
+    try { done((await post('/residence/visits', body)).visit); } catch (ex) { show(box, ex); btn.disabled = false; }
+  } },
+  h('h2', {}, 'Invite a visitor'),
+  unitSel,
+  h('div', { class: 'field' }, h('label', {}, 'Who is coming'), typeRow),
+  h('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap' }, h('div', { class: 'field grow' }, h('label', { for: 'nv-name' }, 'Name'), name), h('div', { class: 'field', style: 'width:110px' }, h('label', { for: 'nv-count' }, 'People'), count)),
+  contractor,
+  h('div', { class: 'field' }, h('label', {}, 'Entry'), modeRow),
+  h('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap' }, h('div', { class: 'field grow' }, h('label', { for: 'nv-from' }, 'Starts'), from), untilField),
+  h('div', { class: 'field' }, h('label', {}, 'Their word'), wordRow, ownInput,
+    h('p', { class: 'hint' }, 'The visitor says this word at the gate. Your own word needs at least 6 letters, cannot be a common word, and cannot already be in use at your house.')),
+  box, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Create visit')));
+}
+
+startSide({
+  side: 'resident', title: 'Your home', defaultTab: 'home',
+  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }],
+  build: (ctx, id) => (id === 'new' ? newVisitView(ctx) : homeView(ctx))
 });

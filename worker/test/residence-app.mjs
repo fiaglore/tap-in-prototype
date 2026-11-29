@@ -118,7 +118,7 @@ await test('the chooser page links the three sides, and the sides are not indexe
 await test('the landing page explains the three sides and the word idea, and does not claim what is not built', () => {
   const html = read('worker/public/residence/index.html');
   for (const s of ['Resident', 'Security', 'Manager', 'One word per visitor', 'Security never learns the word', 'What it does today']) assert.ok(html.includes(s), s);
-  assert.match(html, /Visitor words and the gate screen are the next release/);
+  assert.match(html, /Residents invite guests, deliveries and contractors with a word/); assert.match(html, /next releases/);
   assert.match(html, /not an electronic lock/);
 });
 await test('the side pages load the shared shell and are only app pages inside the app', () => {
@@ -149,13 +149,13 @@ const runNav = ({ path, hash = '', classes = ['is-native', 'is-res'] }) => {
 };
 await test('each side has its own few tabs, Switch goes to the Residence chooser, and the first tab lights up', () => {
   const r = runNav({ path: '/resident/' });
-  assert.deepEqual(r.map((t) => t.label), ['Home', 'Account', 'Switch']);
+  assert.deepEqual(r.map((t) => t.label), ['Home', 'New visit', 'Account', 'Switch']);
   assert.equal(r.find((t) => t.id === 'switch').href, '/residence/start/');
   assert.equal(r.find((t) => t.current).id, 'home');
   const s = runNav({ path: '/security/' });
-  assert.deepEqual(s.map((t) => t.label), ['Gate', 'Account', 'Switch']); assert.equal(s.find((t) => t.current).id, 'gate');
+  assert.deepEqual(s.map((t) => t.label), ['Gate', 'Log', 'Account', 'Switch']); assert.equal(s.find((t) => t.current).id, 'gate');
   const m = runNav({ path: '/manager/', hash: '#people' });
-  assert.deepEqual(m.map((t) => t.label), ['Estate', 'People', 'Account', 'Switch']); assert.equal(m.find((t) => t.current).id, 'people');
+  assert.deepEqual(m.map((t) => t.label), ['Estate', 'People', 'Log', 'Account', 'Switch']); assert.equal(m.find((t) => t.current).id, 'people');
   assert.equal(runNav({ path: '/manager/', hash: '#me' }).find((t) => t.current).id, 'me');
 });
 await test('outside the Residence app the Business and event tabs are exactly as before', () => {

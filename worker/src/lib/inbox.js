@@ -7,7 +7,8 @@ export const TOPICS = {
   checkin: 'Check-in',
   access: 'Passes and access',
   events: 'Events and tickets',
-  business: 'Office alerts'
+  business: 'Office alerts',
+  residence: 'Estate visitors and the gate'
 };
 const safeUrl = (u) => (typeof u === 'string' && /^\/(?!\/)[\w\-./?=&#%]*$/.test(u) ? u.slice(0, 200) : null);
 
