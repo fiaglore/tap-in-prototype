@@ -4,7 +4,7 @@ import { hashOtp, makeOtp } from '../lib/codes.js';
 import { deliverOtp, isDemo, isFirebase } from '../lib/otp-delivery.js';
 import { completeSignIn, sendSignInLink } from '../lib/firebase.js';
 import { audience } from '../lib/hosts.js';
-import { isFull, record, take } from '../lib/limits.js';
+import { isFull, record, release, take } from '../lib/limits.js';
 import { currentUser, endSession, publicUser, startSession } from '../lib/session.js';
 
 const OTP_TTL = 600; // 10 minutes
@@ -44,7 +44,13 @@ export async function otpRequest({ request, env }) {
     }
     // From the phone app the challenge rides in the link, so the browser that opens it can leave a note for the app.
     const ac = appChallenge(body.app_challenge);
-    await sendSignInLink(env, id.value, new URL(request.url).origin + '/signin/' + (ac ? '?ac=' + ac : ''));
+    try {
+      await sendSignInLink(env, id.value, new URL(request.url).origin + '/signin/' + (ac ? '?ac=' + ac : ''));
+    } catch (err) {
+      // The email was never sent, so this request does not count against the person or their network.
+      await release(env.DB, 'otp:id:' + id.value); await release(env.DB, 'otp:ip:' + ip);
+      throw err;
+    }
     return json({ ok: true, channel: 'email-link', expires_in: 3600 });
   }
 
@@ -58,7 +64,12 @@ export async function otpRequest({ request, env }) {
     ).bind(newId(16), id.value, await hashOtp(env.SECRET_PEPPER, id.value, code), now + OTP_TTL, now)
   ]);
 
-  await deliverOtp(env, { kind: id.kind, to: id.value, code });
+  try {
+    await deliverOtp(env, { kind: id.kind, to: id.value, code });
+  } catch (err) {
+    await release(env.DB, 'otp:id:' + id.value); await release(env.DB, 'otp:ip:' + ip);
+    throw err;
+  }
 
   const out = { ok: true, channel: id.kind === 'email' ? 'email' : 'sms', expires_in: OTP_TTL };
   if (isDemo(env)) out.dev_code = code;

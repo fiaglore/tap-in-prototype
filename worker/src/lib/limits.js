@@ -27,3 +27,9 @@ export async function take(db, bucket, limit, windowSec) {
 export async function isFull(db, bucket, limit, windowSec) {
   return (await count(db, bucket, windowSec)) >= limit;
 }
+
+// Give back the newest slot in a bucket. For "I took a slot and then the thing I took it for failed through no fault of the person",
+// such as an email that could not be sent: they should not be locked out for failures that were not theirs.
+export async function release(db, bucket) {
+  await db.prepare('DELETE FROM rate_events WHERE rowid = (SELECT rowid FROM rate_events WHERE bucket = ?1 ORDER BY at DESC, rowid DESC LIMIT 1)').bind(bucket).run();
+}

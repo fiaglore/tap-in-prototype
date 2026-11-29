@@ -33,5 +33,37 @@ await test('a refused request does not use up the network allowance', async () =
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM rate_events WHERE bucket = 'otp:ip:10.9.0.3'").first()).n - before, 5);
 });
 
+// Firebase's own daily cap on sign-in emails, as the Worker sees it.
+const firebaseEnv = makeEnv({ OTP_MODE: 'firebase', FIREBASE_API_KEY: 'test-key' });
+const realFetch = globalThis.fetch;
+const fakeFirebase = (status, message) => { globalThis.fetch = async (url) => (String(url).includes('identitytoolkit') ? new Response(JSON.stringify({ error: { message } }), { status }) : realFetch(url)); };
+await test('when Firebase\'s daily email quota is used up, people are told so plainly (not "wait a few minutes")', async () => {
+  fakeFirebase(400, 'QUOTA_EXCEEDED : Exceeded daily quota for email sign-in.');
+  try {
+    const r = await client(firebaseEnv, '10.9.1.1').post('/api/auth/otp/request', { identifier: 'quota@limits.test' });
+    assert.equal(r.status, 503); assert.equal(r.body.error.code, 'email_quota');
+    assert.match(r.body.error.message, /sending limit for today/); assert.match(r.body.error.message, /hello@tap-in\.world/);
+    assert.doesNotMatch(r.body.error.message, /few minutes/);
+  } finally { globalThis.fetch = realFetch; }
+});
+await test('an email that could not be sent does not use up the person\'s or the network\'s allowance', async () => {
+  fakeFirebase(400, 'QUOTA_EXCEEDED : Exceeded daily quota for email sign-in.');
+  try {
+    for (let i = 0; i < 8; i++) assert.equal((await client(firebaseEnv, '10.9.1.2').post('/api/auth/otp/request', { identifier: 'refund@limits.test' })).status, 503);
+    assert.equal((await firebaseEnv.DB.prepare("SELECT COUNT(*) AS n FROM rate_events WHERE bucket IN ('otp:id:refund@limits.test', 'otp:ip:10.9.1.2')").first()).n, 0);
+  } finally { globalThis.fetch = realFetch; }
+  // and when the provider is back, the same person can ask straight away
+  globalThis.fetch = async (url) => (String(url).includes('identitytoolkit') ? new Response(JSON.stringify({ email: 'refund@limits.test' }), { status: 200 }) : realFetch(url));
+  try { assert.equal((await client(firebaseEnv, '10.9.1.2').post('/api/auth/otp/request', { identifier: 'refund@limits.test' })).status, 200); } finally { globalThis.fetch = realFetch; }
+  assert.equal((await firebaseEnv.DB.prepare("SELECT COUNT(*) AS n FROM rate_events WHERE bucket = 'otp:id:refund@limits.test'").first()).n, 1, 'a send that worked counts');
+});
+await test('Firebase\'s own per-address limit is still reported as a wait, with advice that fits', async () => {
+  fakeFirebase(400, 'TOO_MANY_ATTEMPTS_TRY_LATER');
+  try {
+    const r = await client(firebaseEnv, '10.9.1.3').post('/api/auth/otp/request', { identifier: 'many@limits.test' });
+    assert.equal(r.status, 429); assert.match(r.body.error.message, /latest link in your inbox/);
+  } finally { globalThis.fetch = realFetch; }
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) { console.log('Failed: ' + failures.join('; ')); process.exit(1); }
