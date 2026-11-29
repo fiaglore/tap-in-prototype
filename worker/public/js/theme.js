@@ -6,6 +6,8 @@
   try {
     var brand = document.documentElement.getAttribute('data-brand');
     if (!brand && (/^business\./i.test(location.hostname) || /[?&]source=bizapp\b/.test(location.search) || localStorage.getItem('tapin.bizapp') === '1')) brand = 'business';
+    // Tap In Residence: its hostname, its phone app (?source=residenceapp, remembered), and its own pages wherever they are served.
+    if (!brand && (/^residence\./i.test(location.hostname) || /[?&]source=residenceapp\b/.test(location.search) || localStorage.getItem('tapin.residenceapp') === '1' || /^\/(residence|resident|security|manager)(\/|$)/.test(location.pathname))) brand = 'residence';
     if (brand) document.documentElement.setAttribute('data-brand', brand);
   } catch (e) {}
   // The home page (and the phone app's /enter/ front door) opens with a short "tap to enter" intro, once per visit. It is skipped for reduced motion,
@@ -31,8 +33,9 @@
     var m = current();
     document.documentElement.setAttribute('data-mode', m);
     var meta = document.querySelector('meta[name="theme-color"]');
-    var biz = document.documentElement.getAttribute('data-brand') === 'business';
-    if (meta) meta.setAttribute('content', biz ? (m === 'light' ? '#FFFFFF' : '#071E47') : (m === 'light' ? '#F7F2F8' : '#2B1B2D'));
+    var brand = document.documentElement.getAttribute('data-brand');
+    var bar = { business: ['#FFFFFF', '#071E47'], residence: ['#FFF9F4', '#2A1208'] }[brand] || ['#F7F2F8', '#2B1B2D'];
+    if (meta) meta.setAttribute('content', m === 'light' ? bar[0] : bar[1]);
   }
   apply();
   if (mq && mq.addEventListener) mq.addEventListener('change', apply);

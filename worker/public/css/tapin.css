@@ -15,7 +15,7 @@
   color-scheme:light;
 }
 /* Brand palettes. Each Tap In product has its own colour; type, spacing and shapes stay the same.
-   Tap In (events, venues, campus): plum, the tokens above. Tap In for Business: white and navy. Set by data-brand on <html> (theme.js, before first paint). */
+   Tap In (events, venues, campus): plum, the tokens above. Tap In for Business: white and navy. Tap In Residence: burnt orange. Set by data-brand on <html> (theme.js, before first paint). */
 :root[data-brand="business"]{
   --ink:#071E47; --deep:#0A2A5E; --raise:#123572; --line:#2F5195;
   --fg:#FFFFFF; --muted:#B9C7E4; --signal:#C3D1F0; --plum:#0A2A5E;
@@ -25,6 +25,17 @@
   --ink:#FFFFFF; --deep:#EEF2FA; --raise:#FFFFFF; --line:#D1DBEE;
   --fg:#0A2A5E; --muted:#4F628A; --signal:#3A5A9A; --plum:#0A2A5E;
   --primary:#0A2A5E; --primary-ink:#FFFFFF; --card:rgba(255,255,255,.92); --card-on:rgba(10,42,94,.07); --glow:rgba(10,42,94,.18);
+}
+/* Tap In Residence: burnt orange. Dark is a warm near-black brown with orange accents; light is warm white with deep orange. */
+:root[data-brand="residence"]{
+  --ink:#2A1208; --deep:#3A1A0C; --raise:#4B2210; --line:#7A3F1D;
+  --fg:#FFF3EA; --muted:#E3C4AE; --signal:#F08A4B; --plum:#B8480A;
+  --primary:#C2540A; --primary-ink:#FFFFFF; --card:rgba(58,26,12,.82); --card-on:rgba(240,138,75,.14); --glow:rgba(240,138,75,.28);
+}
+:root[data-brand="residence"][data-mode="light"]{
+  --ink:#FFF9F4; --deep:#FBEBDD; --raise:#FFFFFF; --line:#EBD3C0;
+  --fg:#3A1708; --muted:#7A5A47; --signal:#A94400; --plum:#B8480A;
+  --primary:#B8480A; --primary-ink:#FFFFFF; --card:rgba(255,255,255,.92); --card-on:rgba(184,72,10,.08); --glow:rgba(184,72,10,.18);
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}

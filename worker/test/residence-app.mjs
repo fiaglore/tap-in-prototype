@@ -158,10 +158,38 @@ await test('the side pages load the shared shell and are only app pages inside t
   }
   assert.match(read('worker/public/js/api.js'), /organiser\|offices\|security\|manager/, 'security and manager pages send the console sign-in');
 });
-await test('the config gives Residence its own colours on the shared styles, in light and dark, without touching the main ones', () => {
-  const css = read('worker/public/residence/residence.css');
-  assert.match(css, /^body\.res\{--signal:/m); assert.match(css, /:root\[data-mode="light"\] body\.res/);
-  assert.match(read('worker/public/css/tapin.css'), /--signal:#B5A0CC/, 'the main palette is unchanged');
+await test('each brand has its own colours: Tap In Residence is burnt orange through the shared palette system, and Tap In and Business are untouched', () => {
+  const css = read('worker/public/css/tapin.css');
+  assert.match(css, /:root\[data-brand="residence"\]\{[^}]*--ink:#2A1208;[^}]*--signal:#F08A4B;[^}]*--primary:#C2540A;[^}]*--primary-ink:#FFFFFF/s, 'dark: warm near-black with orange');
+  assert.match(css, /:root\[data-brand="residence"\]\[data-mode="light"\]\{[^}]*--ink:#FFF9F4;[^}]*--fg:#3A1708;[^}]*--signal:#A94400;[^}]*--primary:#B8480A/s, 'light: warm white with deep orange');
+  assert.match(css, /:root\{\s*--ink:#2B1B2D;/, 'the default palette is still plum');
+  assert.match(css, /:root\[data-brand="business"\]\{[^}]*--primary:#FFFFFF;[^}]*--primary-ink:#0A2A5E/s, 'Business is still white and navy');
+  for (const block of css.match(/:root\[data-brand="residence"\][^{]*\{[^}]*\}/g)) assert.doesNotMatch(block, /font|padding|margin|radius/, 'a palette changes colours only');
+  const own = read('worker/public/residence/residence.css');
+  assert.doesNotMatch(own, /body\.res\{--signal|#2E6B57|#8FD3B4/, 'the page stylesheet no longer sets the brand colours');
+  // detection: the hostname, the phone app, its own pages, and the attribute already on the page
+  const theme = read('worker/public/js/theme.js');
+  assert.match(theme, /\^residence\\\./); assert.match(theme, /source=residenceapp/); assert.match(theme, /tapin\.residenceapp/); assert.match(theme, /resident\|security\|manager/);
+  assert.match(theme, /#2A1208/, 'the browser bar follows the brand');
+  for (const f of ['residence', 'residence/start', 'residence/enter', 'resident', 'security', 'manager']) {
+    const html = read(`worker/public/${f}/index.html`);
+    assert.match(html, /<html lang="en" data-brand="residence">/, f + ' is marked before first paint'); assert.match(html, /name="theme-color" content="#2A1208"/, f);
+  }
+  // the moving background, party lights, pass-card presets and the phone's status bar
+  assert.match(read('worker/public/js/liquid.js'), /brand === 'residence'/);
+  assert.match(read('worker/public/css/fx.css'), /data-brand="residence"\] \.fx-aurora i:nth-child\(1\)\{background:#B8480A\}/);
+  assert.match(read('worker/public/home.css'), /data-brand="residence"\] \.rave \.b1\{--c:#B8480A\}/);
+  assert.match(read('worker/public/js/rave.js'), /residence: \[18, 22, 26, 14, 30\]/);
+  assert.match(read('worker/public/js/card.js'), /Burnt:/);
+  assert.match(read('worker/public/js/native.js'), /=== 'residence'\) \? '#2A1208'/, 'the Android status bar follows the brand');
+  // the phone app starts in its own colour, not Tap In's plum
+  const cfg = read('mobile-residence/capacitor.config.json');
+  assert.match(cfg, /#2A1208/); assert.doesNotMatch(cfg, /#2B1B2D/);
+  assert.doesNotMatch(read('mobile-residence/www/index.html'), /#2B1B2D/);
+  assert.match(read('worker/public/residence/site.webmanifest'), /"theme_color": "#2A1208"/);
+  // Tap In and Business palettes, and everything else the other products use, are untouched
+  assert.match(read('worker/public/js/theme.js'), /\^business\\\./);
+  assert.match(read('worker/public/js/liquid.js'), /data-brand'\) === 'business'/);
 });
 
 console.log('\nThe app shell');

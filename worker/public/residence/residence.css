@@ -1,8 +1,4 @@
-/* Tap In Residence: its own burnt orange accent on the shared Tap In styles, plus the landing page and the three sides. */
-body.res{--signal:#F08A4B;--primary:#C2540A;--card-on:rgba(240,138,75,.13);--glow:rgba(240,138,75,.26)}
-:root[data-mode="light"] body.res{--signal:#A94400;--primary:#B8480A;--card-on:rgba(184,72,10,.09);--glow:rgba(184,72,10,.2)}
-body.res a:not(.btn){color:var(--signal)}
-
+/* Tap In Residence: the landing page and the three sides. The burnt orange palette itself is data-brand="residence" in css/tapin.css. */
 /* landing */
 .res-hero{padding:clamp(28px,7vw,90px) 0 clamp(18px,4vw,40px);max-width:780px}
 .res-hero h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:14px 0 16px}
