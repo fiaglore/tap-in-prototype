@@ -6,7 +6,9 @@ The existing "FOR BUSINESS" lettering is Inter Bold, cap height 24.80 units, let
 the "FOR BUSINESS" one, which keeps the lockup the same size.
 
   pip install fonttools
-  python3 scripts/make-residence-lettering.py "FOR RESIDENCE"     prints the path data (y runs up from the baseline)
+  python3 scripts/make-residence-lettering.py "RESIDENCE" 1.15   prints the path data (y runs up from the baseline)
+  The optional number scales the letter height (and so tightens the spacing needed to fill the line). A short word such as
+  RESIDENCE would otherwise be spaced very wide; 1.15 gives about 0.25 em, which still reads as one word.
 """
 import sys
 from fontTools.pens.boundsPen import BoundsPen
@@ -19,10 +21,10 @@ CAP = 24.80450498642689          # cap height of the existing lettering, in its 
 TARGET_LEFT, TARGET_RIGHT = 2.247388035682973, 298.5849779034589   # the "FOR BUSINESS" line runs from here to here
 TRACK_EM = 0.14                  # letter-spacing of "FOR BUSINESS"
 
-def outline(text, font_path=FONT, fit_width=True):
+def outline(text, font_path=FONT, fit_width=True, cap_mult=1.0):
     t = TTFont(font_path)
     gs, cmap, upm = t.getGlyphSet(), t.getBestCmap(), t['head'].unitsPerEm
-    s = CAP / t['OS/2'].sCapHeight
+    s = CAP * cap_mult / t['OS/2'].sCapHeight
     names = [cmap[ord(c)] for c in text]
     adv = [gs[n].width * s for n in names]
     def bounds(n):
@@ -46,6 +48,6 @@ def outline(text, font_path=FONT, fit_width=True):
     return ' '.join(out), track / (upm * s)
 
 if __name__ == '__main__':
-    d, em = outline(sys.argv[1] if len(sys.argv) > 1 else 'FOR RESIDENCE')
+    d, em = outline(sys.argv[1] if len(sys.argv) > 1 else 'RESIDENCE', cap_mult=float(sys.argv[2]) if len(sys.argv) > 2 else 1.0)
     sys.stderr.write('letter-spacing %.3f em\n' % em)
     print(d)

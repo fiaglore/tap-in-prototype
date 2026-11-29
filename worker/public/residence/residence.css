@@ -20,11 +20,20 @@ body.res a:not(.btn){color:var(--signal)}
 .steps{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:12px}
 .steps li{display:flex;gap:18px;align-items:flex-start;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--card)}
 .steps .n{font:700 14px var(--mono);color:var(--signal);padding-top:4px}
-.word-demo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch}
+.word-demo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch;
+  /* the two feature cards: a dark shade of the product colour, in light and dark mode alike. Swap the colour with .amber or .burnt. */
+  --f-bg:#0E3B2C;--f-bg2:#17543F;--f-line:#2C6E57;--f-fg:#EAF7F0;--f-mute:#B5D6C6;--f-accent:#8FD3B4;--f-chip:rgba(143,211,180,.14)}
+.word-demo.amber{--f-bg:#3A2A05;--f-bg2:#59410A;--f-line:#7A5C12;--f-fg:#FFF6DC;--f-mute:#E3D2A0;--f-accent:#FFC21A;--f-chip:rgba(255,194,26,.14)}
+.word-demo.burnt{--f-bg:#3A1708;--f-bg2:#5C260D;--f-line:#82401B;--f-fg:#FFEDE0;--f-mute:#E8C3A8;--f-accent:#EE7A3A;--f-chip:rgba(238,122,58,.16)}
+.word-demo .card{background:linear-gradient(160deg,var(--f-bg2),var(--f-bg));border-color:var(--f-line);color:var(--f-fg)}
+.word-demo .card .eyebrow{color:var(--f-mute)}
+.word-demo .card .muted{color:var(--f-mute)}
+.word-demo .card strong{color:var(--f-fg)}
 @media(max-width:760px){.word-demo{grid-template-columns:1fr}}
-.say{font:800 clamp(34px,6vw,56px)/1 var(--display);letter-spacing:.02em;color:var(--signal);margin:6px 0 4px}
+.say{font:800 clamp(34px,6vw,56px)/1 var(--display);letter-spacing:.02em;color:var(--f-accent);margin:6px 0 4px}
 .gate-screen{display:grid;gap:8px}
-.gate-screen .ok{display:flex;align-items:center;gap:10px;padding:14px;border-radius:14px;background:var(--ok-soft);border:1px solid var(--ok);color:var(--fg);font-weight:700}
+.gate-screen .ok{display:flex;align-items:center;gap:10px;padding:14px;border-radius:14px;background:var(--f-chip);border:1px solid var(--f-accent);color:var(--f-fg);font-weight:700}
+.gate-screen .ok span{color:var(--f-accent)}
 .res-note{padding:20px 22px}
 .res-note p{margin-top:6px}
 .sitefoot{padding:40px 0 60px;font-size:13px;display:grid;gap:14px}

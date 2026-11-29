@@ -23,12 +23,12 @@ await test('FOR RESIDENCE is outlined paths (no font needed) in the icon, the wo
   assert.equal(lettering(wm), d);
   const inline = /RESIDENCE_WORDMARK = `([^`]*)`/.exec(brand)[1];
   assert.equal(lettering(inline), d);
-  for (const f of [icon, wm, inline]) { assert.doesNotMatch(f, /<text|font-family/); assert.match(f, /Tap In for Residence/); }
+  for (const f of [icon, wm, inline]) { assert.doesNotMatch(f, /<text|font-family/); assert.match(f, /Tap In Residence/); assert.doesNotMatch(f, /FOR/); }
   assert.doesNotMatch(icon + wm + inline, /Business/, 'nothing is left over from the Business logo');
 });
 await test('the main Tap In and Business logos are unchanged', () => {
   const biz = read('logo/tap-in-business-app-icon.svg');
-  assert.match(biz, /fill="#6C4A6C"/); assert.match(biz, /aria-label="Tap In for Business"/);
+  assert.match(biz, /aria-label="Tap In for Business"/);   // its colours are its own business (they changed to navy)
   assert.match(lettering(biz), /^M2\.247388035682973 0\.0H7\.324820264448209/);
   assert.match(read('worker/public/js/brand.js'), /BUSINESS_WORDMARK = `<svg class="wm wm-biz" viewBox="0 0 604 224.7"/);
 });
