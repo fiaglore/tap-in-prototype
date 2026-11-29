@@ -84,7 +84,7 @@ function shell(content, { tabs = true, title } = {}) {
   const moved = state.officeMoved > 0 && ['passes', 'add', 'around'].includes(state.tab)
     ? h('div', { class: 'notice', role: 'status', style: 'margin-bottom:12px' }, h('strong', {}, 'Your office access has moved. '), 'Office passes now live in the Tap In Business app, which is separate from this one. ', state.config.business_url ? h('a', { href: state.config.business_url }, 'Open Tap In Business') : null) : null;
   mount(root, head, h('main', { class: 'page' }, offline, moved, NATIVE && subTabs(), content), !NATIVE && tabs && tabBar());
-  if (title) document.title = title + ' · Tap In';
+  if (title) document.title = title + (isBiz() ? ' · Tap In for Business' : ' · Tap In');
   window.scrollTo(0, 0);
 }
 // Tap In for Business has no "Around me" or wallet: those belong to the events app.
@@ -613,7 +613,7 @@ function viewMe() {
       h('button', { class: 'btn ghost', type: 'button', onclick: () => { flag(false); onboarding(isBiz() ? 'welcome' : 'ctx'); } }, 'Replay intro'),
       h('a', { class: 'btn ghost', href: '/privacy/' }, 'Privacy'),
       h('a', { class: 'btn ghost', href: '/terms/' }, 'Terms'),
-      h('button', { class: 'btn ghost', type: 'button', onclick: async () => { await post('/auth/logout').catch(() => {}); forgetCache(); state.user = null; state.passes = []; state.waiting = []; flag(false); onboarding('welcome'); } }, 'Sign out')),
+      h('button', { class: 'btn ghost', type: 'button', onclick: async () => { await post('/auth/logout').catch(() => {}); try { sessionStorage.setItem('tapin-no-autolink', '1'); } catch { /* fine */ } forgetCache(); state.user = null; state.passes = []; state.waiting = []; flag(false); onboarding('welcome'); } }, 'Sign out')),
     NATIVE && accountExtras()), { title: 'Me' });
 }
 
@@ -737,15 +737,43 @@ function viewCustom() {
     if (t && state.user && t !== state.tab && !(t === 'me' && ACCOUNT_GROUP.includes(state.tab))) go(t);
   });
   state.config = await get('/config').catch(() => ({}));
+  if (isBiz()) document.title = document.title.replace(/^Tap In(?! for Business)/, 'Tap In for Business');
   if (state.config.configured === false) {
     mount(root, h('main', { class: 'page hero' }, h('h1', {}, 'Almost there'), h('p', { class: 'muted', style: 'margin-top:12px' }, 'The server is running but its SECRET_PEPPER secret is not set yet. See the README, "Set the secret".')));
     return;
   }
-  try {
+  const enter = async () => {
     await refresh();
     const want = NATIVE ? tabFromHash() : null;
     if (flag() || state.passes.length) { state.tab = want || (state.passes.length || state.waiting.length ? (NATIVE ? 'passes' : homeTab()) : 'add'); render(); } else onboarding('passes');
+  };
+  try {
+    await enter();
   } catch {
+    // Tap In for Business: someone already signed in on the Admin side is the same person. Reuse that account, no email link.
+    const linked = isBiz() ? await linkFromAdmin() : null;
+    if (linked) {
+      try {
+        flag(true);
+        await enter();
+        import('/js/linkbar.js').then((m) => m.showLinkBar({ who: linked, side: 'Staff', other: 'Admin', onChange: async () => {
+          await post('/auth/logout').catch(() => {});
+          try { sessionStorage.setItem('tapin-no-autolink', '1'); } catch { /* fine */ }
+          forgetCache(); state.user = null; state.passes = []; state.waiting = []; flag(false); onboarding('signin');
+        } })).catch(() => {});
+        return;
+      } catch { /* fall through to sign in */ }
+    }
     flag() ? onboarding('signin') : onboarding('welcome');
   }
 })();
+
+// Returns who was linked (their email or phone), or null.
+async function linkFromAdmin() {
+  try { if (sessionStorage.getItem('tapin-no-autolink') === '1') return null; } catch { /* fine */ }
+  try {
+    await get('/me', { 'X-Tap-In-Area': 'console' });          // is someone signed in on the Admin side of this device?
+    const r = await post('/auth/app/link');
+    return r.user.identifier || r.user.email || r.user.phone;
+  } catch { return null; }
+}

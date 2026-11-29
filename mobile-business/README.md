@@ -12,6 +12,12 @@ and `js/appnav.js` then shows the Business tabs instead of the event tabs.
 - **Staff** (`/app/`): their office pass, check in when they arrive (a camera scanner for the QR on the screen at the office), notifications, and account. Only office access appears here; tickets and event passes are not part of Tap In for Business.
 - **Admin** (`/offices/`): the office console and the gate scanner, below.
 
+**Switching sides.** Staff and Admin are the same person, so moving between them reuses the account already signed in on the other side: no sign-in link. A strip at the top says "Signed in as ..." and offers **Use a different email** for people who keep separate emails for each side. Signing out on purpose turns the automatic reuse off until the app is reopened. (`POST /api/auth/app/link` makes the Staff session from an Admin one, Business hostname only; `/api/auth/console/link` does the reverse.)
+
+**Back button.** The phone's Back button goes one step up inside the app: Check in returns to the pass, a side tab returns to the pass, the scanner returns to the office console, and at the top of either side the app is put away. The Check in page also has an on-screen Back and a Done button. None of them go through the Staff / Admin choice.
+
+**Location.** Self check-in confirms the phone is at the office, so the manifest declares `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` (not required to install). Android asks the first time check-in needs it, only while the app is open. If someone said no, the page tells them where to switch it back on in the phone's settings.
+
 The main Tap In app (`../mobile/`) no longer shows office passes or accepts office invite codes; it points people here instead. The split follows the hostname (`business.tap-in.world` against `www.tap-in.world`), so `/api/me` and `/api/claim` answer for the product that is asking.
 
 **Admin tabs**

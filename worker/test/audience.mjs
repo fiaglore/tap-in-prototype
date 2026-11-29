@@ -92,6 +92,42 @@ await test('history follows the same split', async () => {
   assert.deepEqual((await bizC.get('/api/me/history')).body.scans.map((s) => s.event_name), ['Acme HQ']);
 });
 
+group('Staff and Admin are one person');
+const CON = { headers: { 'X-Tap-In-Area': 'console' } };
+async function consoleOnly(host, email) {
+  const c = client(env, freshIp(), host);
+  const r = await c.post('/api/auth/otp/request', { identifier: email }, CON);
+  assert.equal((await c.post('/api/auth/otp/verify', { identifier: email, code: r.body.dev_code }, CON)).status, 200);
+  return c;
+}
+await test('an Admin sign-in on the Business host can be reused for Staff, with no new email link', async () => {
+  const c = await consoleOnly(BIZ, 'both@aud.test');
+  assert.equal((await c.get('/api/me')).status, 401, 'no Staff session yet');
+  const r = await c.post('/api/auth/app/link', {});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.user.email, 'both@aud.test');
+  const me = await c.get('/api/me');
+  assert.equal(me.status, 200);
+  assert.equal(me.body.user.email, 'both@aud.test');
+  assert.deepEqual(Object.keys(c.cookies()).sort(), ['tapin_console', 'tapin_session']);
+});
+await test('linking needs an Admin sign-in, and does not exist on the main app', async () => {
+  assert.equal((await client(env, freshIp(), BIZ).post('/api/auth/app/link', {})).status, 401);
+  const staffOnly = await on(BIZ, 'staffonly@aud.test', 'Staff Only');
+  assert.equal((await staffOnly.post('/api/auth/app/link', {})).status, 401, 'a Staff session cannot make itself an Admin one this way');
+  const c = await consoleOnly(MAIN, 'main-console@aud.test');
+  const r = await c.post('/api/auth/app/link', {});
+  assert.equal(r.status, 403); assert.equal(r.body.error.code, 'not_business');
+  assert.equal((await c.get('/api/me')).status, 401, 'the main app stays a separate sign-in');
+});
+await test('a different email can be used for Staff while Admin keeps the first', async () => {
+  const c = await consoleOnly(BIZ, 'admin@aud.test');
+  const v = await c.post('/api/auth/otp/request', { identifier: 'staff@aud.test' });
+  assert.equal((await c.post('/api/auth/otp/verify', { identifier: 'staff@aud.test', code: v.body.dev_code })).status, 200);
+  assert.equal((await c.get('/api/me')).body.user.email, 'staff@aud.test');
+  assert.equal((await c.get('/api/me', CON)).body.user.email, 'admin@aud.test');
+});
+
 group('Where hostnames are not set up');
 await test('nothing is hidden or refused (workers.dev, localhost, other tests)', async () => {
   const bare = makeEnv();
