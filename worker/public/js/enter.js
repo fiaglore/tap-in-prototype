@@ -3,16 +3,24 @@
 // skip it here: the screen is the app's front door, and Android's "remove animations" setting would otherwise hide it.
 (function () {
   'use strict';
-  var m = /[?&]next=(\/(?:play|app|organiser|gate|start)\/)(?:&|$)/.exec(location.search);
+  // The Tap In for Residence app opens with ?source=residenceapp (and its site is residence.*): its front door leads to the three sides.
+  var res = /[?&]source=residenceapp\b/.test(location.search) || /^residence\./i.test(location.hostname) || /^\/residence\//.test(location.pathname);
+  try { if (!res && localStorage.getItem('tapin.residenceapp') === '1') res = true; } catch (e) {}
+  var m = /[?&]next=(\/(?:play|app|organiser|gate|start|resident|security|manager)\/)(?:&|$)/.exec(location.search);
+  if (res && m && !/^\/(?:resident|security|manager)\/$/.test(m[1])) m = null;
   // The Tap In Business app opens with ?source=bizapp: its front door leads to the Staff / Admin choice, not to events.
-  var biz = /[?&]source=bizapp\b/.test(location.search);
-  try { if (!biz && localStorage.getItem('tapin.bizapp') === '1') biz = true; } catch (e) {}
-  var next = m ? m[1] : (biz ? '/start/' : '/play/');
+  var biz = !res && /[?&]source=bizapp\b/.test(location.search);
+  try { if (!res && !biz && localStorage.getItem('tapin.bizapp') === '1') biz = true; } catch (e) {}
+  var next = m ? m[1] : (res ? '/residence/start/' : biz ? '/start/' : '/play/');
   window.__tapinNext = next;
   if (biz) {
     document.documentElement.classList.add('is-bizenter');       // shows Staff / Admin in place of the single tap button
     document.addEventListener('DOMContentLoaded', function () { var t = document.querySelector('.intro-tag'); if (t) t.textContent = 'Tap In for Business'; });
   }                                   // intro.js carries on here when the opening ends
+  if (res) {
+    document.documentElement.classList.add('is-bizenter', 'is-resenter');   // shows Resident / Security / Manager in place of the single tap button
+    document.addEventListener('DOMContentLoaded', function () { var t = document.querySelector('.intro-tag'); if (t) t.textContent = 'Tap In for Residence'; });
+  }
   if (!document.documentElement.classList.contains('intro-lock')) { location.replace(next); return; }
   setTimeout(function () { if (!window.__tapinIntro) location.replace(next); }, 5200);   // never trap anyone if the opening cannot run
 

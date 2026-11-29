@@ -35,11 +35,13 @@ import { remindAbsences, remindEvents, remindExpiring } from './lib/reminders.js
 import { checkoutMode } from './lib/payments/provider.js';
 import { audience, routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
+import { REMOVED_RESIDENT_KEEP_DAYS } from './lib/residence.js';
 import * as admin from './routes/admin.js';
+import * as residence from './routes/residence.js';
 
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
 const ROUTES = [
-  ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), business_url: env.BUSINESS_HOST ? `https://${String(env.BUSINESS_HOST).trim()}/start/` : null, otp_mode: otpMode(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
+  ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), business_url: env.BUSINESS_HOST ? `https://${String(env.BUSINESS_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
   ['POST', '/api/auth/otp/request', 'none', auth.otpRequest],
   ['POST', '/api/auth/otp/verify', 'none', auth.otpVerify],
   ['POST', '/api/auth/email-link/complete', 'none', auth.emailLinkComplete],
@@ -49,6 +51,24 @@ const ROUTES = [
   ['POST', '/api/auth/logout', 'none', auth.logout],
 
   ['GET', '/api/me', 'user', me.me],
+  // Tap In for Residence (gated estates): estates, houses, residents, staff.
+  ['GET', '/api/residence/me', 'user', residence.me],
+  ['GET', '/api/residence/estates', 'user', residence.listEstates],
+  ['POST', '/api/residence/estates', 'user', residence.createEstate],
+  ['GET', '/api/residence/estates/:id', 'user', residence.getEstate],
+  ['PATCH', '/api/residence/estates/:id', 'user', residence.patchEstate],
+  ['GET', '/api/residence/estates/:id/units', 'user', residence.listUnits],
+  ['POST', '/api/residence/estates/:id/units', 'user', residence.addUnits],
+  ['PATCH', '/api/residence/estates/:id/units/:unitId', 'user', residence.renameUnit],
+  ['DELETE', '/api/residence/estates/:id/units/:unitId', 'user', residence.deleteUnit],
+  ['GET', '/api/residence/estates/:id/residents', 'user', residence.listResidents],
+  ['POST', '/api/residence/estates/:id/residents', 'user', residence.addResident],
+  ['POST', '/api/residence/estates/:id/residents/import', 'user', residence.importResidents],
+  ['PATCH', '/api/residence/estates/:id/residents/:rid', 'user', residence.patchResident],
+  ['POST', '/api/residence/estates/:id/residents/:rid/remove', 'user', residence.removeResident],
+  ['GET', '/api/residence/estates/:id/staff', 'user', residence.listStaff],
+  ['POST', '/api/residence/estates/:id/staff', 'user', residence.addStaff],
+  ['POST', '/api/residence/estates/:id/staff/:sid/remove', 'user', residence.removeStaff],
   ['PATCH', '/api/me', 'user', auth.patchMe],
   ['DELETE', '/api/me', 'user', auth.deleteMe],
   ['GET', '/api/me/history', 'user', me.history],
@@ -283,7 +303,9 @@ export async function purge(env) {
          WHERE p.status = 'active' AND (e.kind = 'workplace' OR e.starts_at IS NULL OR e.starts_at > ?2))`
     ).bind(now - 30 * 86400, now - 7 * 86400),
     checkin.clearOldSelfies(env, now),
-    env.DB.prepare('DELETE FROM notifications WHERE created_at < ?1').bind(now - 60 * 86400)
+    env.DB.prepare('DELETE FROM notifications WHERE created_at < ?1').bind(now - 60 * 86400),
+    // Tap In for Residence: a removed resident is erased after a month.
+    env.DB.prepare("DELETE FROM estate_residents WHERE status = 'removed' AND removed_at < ?1").bind(now - REMOVED_RESIDENT_KEEP_DAYS * 86400)
   ]);
 }
 

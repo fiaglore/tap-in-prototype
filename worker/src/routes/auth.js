@@ -193,12 +193,14 @@ export async function linkConsole({ request, env }) {
   return json({ user: publicUser(user) }, 200, { 'Set-Cookie': setCookie });
 }
 
-// POST /api/auth/app/link  -> the Business app's Staff side reuses the account the person is signed in to on the Admin side.
-// Only on the Business hostname: the main Tap In app stays a separate product. Same device, same person, no email link needed.
+// POST /api/auth/app/link  -> the Business app's Staff side (or the Residence app's Resident side) reuses the account the person is
+// signed in to on the Admin / Security / Manager side. Only on those hostnames: the main Tap In app stays a separate product.
+// Same device, same person, no email link needed.
 export async function linkApp({ request, env }) {
-  if (audience(request, env) !== 'business') throw new HttpError(403, 'not_business', 'This is only for Tap In for Business.');
+  const aud = audience(request, env);
+  if (aud !== 'business' && aud !== 'residence') throw new HttpError(403, 'not_business', 'This is only for Tap In for Business and Tap In for Residence.');
   const user = await currentUser(env, request, 'console');
-  if (!user) throw new HttpError(401, 'unauthorised', 'Sign in to Tap In for Business first.');
+  if (!user) throw new HttpError(401, 'unauthorised', 'Sign in to ' + (aud === 'residence' ? 'Tap In for Residence' : 'Tap In for Business') + ' first.');
   const setCookie = await startSession(env, request, user.id, 'app');
   return json({ user: publicUser(user) }, 200, { 'Set-Cookie': setCookie });
 }
@@ -233,12 +235,15 @@ export async function deleteMe({ request, env, user }) {
 // Throws if deleting this person would break other people's tickets or money. Shared with the team's console.
 export async function assertCanDelete(env, user) {
   const owns = await env.DB.prepare(
-    'SELECT (SELECT COUNT(*) FROM events WHERE owner_id = ?1) AS events, (SELECT COUNT(*) FROM vendors WHERE owner_id = ?1) AS vendors'
+    'SELECT (SELECT COUNT(*) FROM events WHERE owner_id = ?1) AS events, (SELECT COUNT(*) FROM vendors WHERE owner_id = ?1) AS vendors, (SELECT COUNT(*) FROM estates WHERE owner_id = ?1) AS estates'
   )
     .bind(user.id)
     .first();
   if (owns.events > 0 || owns.vendors > 0) {
     throw new HttpError(409, 'runs_events', 'You run events or vendors on Tap In. Email hello@tap-in.world and we will close them with you first, then delete your account.', { events: owns.events, vendors: owns.vendors });
+  }
+  if (owns.estates > 0) {
+    throw new HttpError(409, 'runs_estates', 'You set up an estate on Tap In for Residence. Email hello@tap-in.world and we will hand it over or close it with you first, then delete your account.', { estates: owns.estates });
   }
   const wallet = await env.DB.prepare('SELECT balance_kobo FROM wallets WHERE user_id = ?1').bind(user.id).first();
   if (wallet && wallet.balance_kobo > 0) {
@@ -255,6 +260,9 @@ export async function deleteAccountData(env, user) {
     // An invite made for this email or phone must not turn into one that anybody holding the code can use.
     env.DB.prepare("UPDATE invites SET bound_identifier = 'deleted:' || ?1 WHERE bound_identifier IN (?2, ?3)").bind(user.id, email, phone),
     env.DB.prepare('DELETE FROM user_photos WHERE user_id = ?1').bind(user.id),
+    // A place made for this phone or email in an estate must not be claimable by whoever signs up with it next.
+    env.DB.prepare("UPDATE estate_residents SET status = 'removed', removed_at = ?3, user_id = NULL WHERE user_id = ?1 OR identifier IN (?2, ?4)").bind(user.id, email, nowSec(), phone),
+    env.DB.prepare("UPDATE estate_staff SET status = 'removed' WHERE identifier IN (?1, ?2)").bind(email, phone),
     // Check-in selfies and locations go with the account; the attendance entry itself stays on the office's record.
     env.DB.prepare('UPDATE checkins SET selfie_b64 = NULL, lat = NULL, lng = NULL WHERE user_id = ?1').bind(user.id),
     env.DB.prepare('DELETE FROM wallets WHERE user_id = ?1').bind(user.id),

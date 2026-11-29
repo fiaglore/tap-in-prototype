@@ -5,8 +5,10 @@ import { isFull, record } from '../lib/limits.js';
 import { publicUser } from '../lib/session.js';
 import { audience } from '../lib/hosts.js';
 
-// The main app shows everything except office passes; the Business app shows only office passes.
-const kindSql = (aud) => (aud === 'main' ? "AND e.kind != 'workplace'" : aud === 'business' ? "AND e.kind = 'workplace'" : '');
+// The main app shows everything except office and estate passes; the Business app shows only office passes; the Residence app shows
+// only events that belong to an estate (a home party, an estate-wide event).
+const RESIDENCE_EVENT = 'e.id IN (SELECT event_id FROM estate_events)';
+const kindSql = (aud) => (aud === 'main' ? `AND e.kind != 'workplace' AND NOT ${RESIDENCE_EVENT}` : aud === 'business' ? `AND e.kind = 'workplace' AND NOT ${RESIDENCE_EVENT}` : aud === 'residence' ? `AND ${RESIDENCE_EVENT}` : '');
 
 async function loadPasses(env, userId, onlyId, aud = null) {
   const filter = onlyId ? 'AND p.id = ?2' : '';
@@ -146,11 +148,14 @@ export async function claim({ request, env, user }) {
 
   // Some events want a selfie on every pass. Ask for it before the invite is used up.
   const need = await env.DB.prepare(
-    'SELECT e.kind, e.require_photo, EXISTS (SELECT 1 FROM user_photos ph WHERE ph.user_id = ?2) AS has FROM events e WHERE e.id = ?1'
+    'SELECT e.kind, e.require_photo, EXISTS (SELECT 1 FROM user_photos ph WHERE ph.user_id = ?2) AS has, EXISTS (SELECT 1 FROM estate_events x WHERE x.event_id = e.id) AS residence FROM events e WHERE e.id = ?1'
   )
     .bind(invite.event_id, user.id)
     .first();
   // Business and the main app are separate: office access is added in Tap In Business, tickets and event passes in Tap In.
+  // Residence passes (home parties, estate events) are added in Tap In for Residence; they are never shown or claimed anywhere else.
+  if (need && aud && aud !== 'residence' && need.residence) throw new HttpError(409, 'use_residence_app', 'This is an estate pass. Add it in the Tap In for Residence app (' + (env.RESIDENCE_HOST || 'residence.tap-in.world') + ').');
+  if (need && aud === 'residence' && !need.residence) throw new HttpError(409, need.kind === 'workplace' ? 'use_business_app' : 'use_main_app', need.kind === 'workplace' ? 'This is office access. Add it in the Tap In for Business app, not in Tap In for Residence.' : 'This is a ticket or event pass. Add it in the Tap In app, not in Tap In for Residence.');
   if (need && aud === 'main' && need.kind === 'workplace') throw new HttpError(409, 'use_business_app', 'This is office access. Add it in the Tap In Business app (business.tap-in.world), not here.');
   if (need && aud === 'business' && need.kind !== 'workplace') throw new HttpError(409, 'use_main_app', 'This is a ticket or event pass. Add it in the Tap In app (www.tap-in.world), not in Tap In Business.');
 

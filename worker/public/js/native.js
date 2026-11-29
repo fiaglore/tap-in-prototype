@@ -16,6 +16,12 @@
     if (localStorage.getItem('tapin.bizapp') === '1') root.classList.add('is-biz');
   } catch (e) {}
 
+  // The Tap In for Residence app (mobile-residence/) opens the site with ?source=residenceapp: same idea, its own marker.
+  try {
+    if (/[?&]source=residenceapp\b/.test(location.search)) localStorage.setItem('tapin.residenceapp', '1');
+    if (localStorage.getItem('tapin.residenceapp') === '1') root.classList.add('is-res');
+  } catch (e) {}
+
   call('StatusBar', 'setStyle', { style: 'DARK' });                      // light icons on the plum bar
   call('StatusBar', 'setBackgroundColor', { color: (root.getAttribute && root.getAttribute('data-brand') === 'business') ? '#0A2A5E' : '#2B1B2D' });
   // The splash goes as soon as the page has drawn its first frame, not after every font and image has arrived. A timer
@@ -46,7 +52,7 @@
   }, { passive: true });
 
   // links to our own site that open the app (App Links on Android, Universal Links on iPhone) stay in the app
-  var HOSTS = /^(www\.|business\.)?tap-in\.world$/;
+  var HOSTS = /^(www\.|business\.|residence\.)?tap-in\.world$/;
   var app = P.App;
   // Tap In for Business on Android: the phone's Back button goes one step up inside the app, never back through the opening or the
   // Staff / Admin choice. Check in goes back to the pass; a side tab goes to the pass; the scanner goes to the office console; and
@@ -59,6 +65,17 @@
       if (/^\/app\//.test(p) && hash && hash !== '#passes') { location.hash = '#passes'; return; }
       if (/^\/gate\//.test(p)) { location.replace('/offices/'); return; }
       if (/^\/offices\//.test(p) && hash && hash !== '#/' && ev && ev.canGoBack) { history.back(); return; }
+      if (app.minimizeApp) app.minimizeApp(); else if (app.exitApp) app.exitApp();
+    });
+  }
+  // Tap In for Residence: Back goes from a tab to the side's first tab, and from there puts the app away. It never goes through
+  // the front door or the choice of side.
+  var inRes = !!(root.classList && root.classList.contains && root.classList.contains('is-res'));
+  if (app && app.addListener && inRes) {
+    app.addListener('backButton', function () {
+      var p = location.pathname, hash = location.hash;
+      var home = /^\/security\//.test(p) ? '#gate' : /^\/manager\//.test(p) ? '#estate' : '#home';
+      if (/^\/(resident|security|manager)\//.test(p) && hash && hash !== home) { location.hash = home; return; }
       if (app.minimizeApp) app.minimizeApp(); else if (app.exitApp) app.exitApp();
     });
   }

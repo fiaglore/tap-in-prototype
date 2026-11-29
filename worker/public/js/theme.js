@@ -11,7 +11,7 @@
   // The home page (and the phone app's /enter/ front door) opens with a short "tap to enter" intro, once per visit. It is skipped for reduced motion,
   // deep links (#...), ?intro=0, and a repeat visit in the same tab; ?intro=1 plays it again.
   try {
-    var path = location.pathname, q = location.search;
+    var path = location.pathname.replace(/^\/residence\/enter\/$/, '/enter/'), q = location.search;   // Tap In for Residence's front door is /enter/ on its own host and /residence/enter/ everywhere else
     if ((path === '/' || path === '/index.html' || path === '/enter/') && !location.hash && !/[?&]intro=0/.test(q)) {
       var rm = path !== '/enter/' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;   // the app's front door always shows: Android's "remove animations" setting must not hide it
       var seen = false;
