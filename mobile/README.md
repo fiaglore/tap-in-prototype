@@ -48,6 +48,9 @@ tickets. This is the in-app account deletion the App Store requires.
 - `.github/workflows/mobile.yml` builds a debug APK on every change under `mobile/` (download it from the run's
   Artifacts). The iPhone build runs only when started by hand.
 
+## App icon size
+Android draws the icon's foreground image inside the middle 72dp of a 108dp canvas and then masks it to a circle or rounded square, so a logo that looks big in the 1024px source image ends up small on the home screen. `assets/icon-foreground.png` keeps the logo about 40% of the icon's width and inside the 33dp safe circle, so Tap In sits at the same size as other apps' logos. `test/mobile.mjs` measures it. If the logo changes, redraw the foreground at that size and run `npm run assets`.
+
 ## Build it
 You need Node 22. For Android: JDK 21 and the Android SDK (or Android Studio). For iPhone: a Mac with Xcode.
 
