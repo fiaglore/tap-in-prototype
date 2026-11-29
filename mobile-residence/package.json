@@ -2,7 +2,7 @@
   "name": "tap-in-residence-mobile",
   "version": "0.1.0",
   "private": true,
-  "description": "Tap In for Residence phone app: a Capacitor shell around the Resident, Security and Manager sides.",
+  "description": "Tap In Residence phone app: a Capacitor shell around the Resident, Security and Manager sides.",
   "scripts": {
     "assets": "capacitor-assets generate --android --assetPath assets",
     "sync": "cap sync",

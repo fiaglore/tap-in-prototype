@@ -1,6 +1,6 @@
-# Tap In for Residence: Android app
+# Tap In Residence: Android app
 
-A thin native shell (Capacitor 8) around the Tap In for Residence web app, a sibling of [`../mobile/`](../mobile/) (events) and [`../mobile-business/`](../mobile-business/) (offices).
+A thin native shell (Capacitor 8) around the Tap In Residence web app, a sibling of [`../mobile/`](../mobile/) (events) and [`../mobile-business/`](../mobile-business/) (offices).
 It installs next to them: its own app id (`world.tapin.residence`), name ("Tap In Residence") and App Links.
 
 The shell opens `https://residence.tap-in.world/enter/?source=residenceapp` full screen (the "Tap to enter" opening with three boxes), so the app is always the same code as the

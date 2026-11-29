@@ -83,7 +83,7 @@ One Worker answers on both hostnames; `src/lib/hosts.js` decides what each one s
 
 To set it up, in this order: (1) attach `business.tap-in.world` to the `tap-in` Worker as a custom domain (Workers & Pages > tap-in > Settings > Domains & Routes; the zone is on the same account, so DNS and the certificate are automatic); (2) in Firebase, Authentication > Settings > Authorized domains, add `business.tap-in.world`, or email sign-in fails there; (3) deploy. Deploying first would send the `/business/` links on the main site to a hostname that does not exist yet. Tests: `node test/hosts.mjs`.
 
-## Tap In for Residence (gated estates and apartment blocks)
+## Tap In Residence (gated estates and apartment blocks)
 
 A third product next to Tap In (events) and Tap In for Business (offices), on its own hostname, **residence.tap-in.world** (`RESIDENCE_HOST` in `wrangler.jsonc`). Residents invite visitors, security checks them at the gate, managers run the estate and keep the record. In its copy a community is an "estate", a home is a "house" or "flat" (`unit` in the schema).
 

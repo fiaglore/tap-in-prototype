@@ -1,4 +1,4 @@
-// Tap In for Residence (gated estates and apartment blocks): estates, houses, residents and staff. Phase 1.
+// Tap In Residence (gated estates and apartment blocks): estates, houses, residents and staff. Phase 1.
 //
 // Three sides: Resident (the app session), Security and Manager (the console session). Everyone is matched by the phone or
 // email an estate manager typed in, so people can be added before they have signed in and claim their place by signing in.
@@ -16,7 +16,7 @@ import {
 // Residence data lives only on the Residence hostname. Where the hostnames are not set up (workers.dev, localhost, tests) it answers everywhere.
 export function residenceOnly(request, env) {
   const aud = audience(request, env);
-  if (aud && aud !== 'residence') throw new HttpError(404, 'use_residence_app', 'This is part of Tap In for Residence. Open it at ' + (env.RESIDENCE_HOST || 'residence.tap-in.world') + '.');
+  if (aud && aud !== 'residence') throw new HttpError(404, 'use_residence_app', 'This is part of Tap In Residence. Open it at ' + (env.RESIDENCE_HOST || 'residence.tap-in.world') + '.');
 }
 
 const who = (u) => u.email || u.phone || u.id;

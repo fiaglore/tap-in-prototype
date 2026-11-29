@@ -24,7 +24,7 @@ html.is-native .intro.go .veil{transform:none;opacity:0}
 html.is-native .topbar nav a.btn,html.is-native .orgbar,html.is-native .playhead .lede,html.is-native .playhead .eyebrow,html.is-native .minifoot{display:none}
 html.is-native #app>nav.tabs{display:none}
 /* the website's Menu button (it only held the buttons hidden above) and the app's own 3 second splash, which "Tap to enter" replaces */
-html.is-native .menu-btn,html.is-native .menu-panel,html.is-native .splash{display:none!important}
+html.is-native .menu-btn,html.is-native .menu-panel,html.is-native .splash,html.is-native .svc{display:none!important}
 /* Passes and Account get the same solid top bar as Events and Organiser, so all four tabs look alike */
 html.is-native #app.shell{padding-top:0}
 html.is-native #app .head{position:sticky;top:var(--sat,0px);z-index:5;margin:0 -20px;padding:16px 20px 8px;background:color-mix(in srgb,var(--ink) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}

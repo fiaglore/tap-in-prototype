@@ -1,4 +1,4 @@
-// Tap In for Residence, phase 1: estates, houses, residents, staff, and the three sides. Run with: node test/residence.mjs
+// Tap In Residence, phase 1: estates, houses, residents, staff, and the three sides. Run with: node test/residence.mjs
 import assert from 'node:assert/strict';
 import { client, makeEnv, signIn } from './harness.mjs';
 

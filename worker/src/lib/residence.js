@@ -1,4 +1,4 @@
-// Tap In for Residence: the rules and helpers shared by its routes. Retention periods and limits are constants here so they are easy
+// Tap In Residence: the rules and helpers shared by its routes. Retention periods and limits are constants here so they are easy
 // to find, review and change. A shorter period is always the safe direction.
 import { HttpError, cleanText, normalisePhone, normaliseEmail } from './util.js';
 

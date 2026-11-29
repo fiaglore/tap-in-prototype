@@ -1,4 +1,4 @@
-// Three public hostnames, one Worker: the main site (events), Tap In for Business (offices) and Tap In for Residence (gated estates).
+// Three public hostnames, one Worker: the main site (events), Tap In for Business (offices) and Tap In Residence (gated estates).
 //
 // With MAIN_HOST and BUSINESS_HOST set (see wrangler.jsonc):
 //   business host   /                  -> the Business landing page (served in place, URL stays "/")

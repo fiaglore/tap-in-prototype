@@ -1,4 +1,4 @@
-/* Tap In for Residence: its own burnt orange accent on the shared Tap In styles, plus the landing page and the three sides. */
+/* Tap In Residence: its own burnt orange accent on the shared Tap In styles, plus the landing page and the three sides. */
 body.res{--signal:#F08A4B;--primary:#C2540A;--card-on:rgba(240,138,75,.13);--glow:rgba(240,138,75,.26)}
 :root[data-mode="light"] body.res{--signal:#A94400;--primary:#B8480A;--card-on:rgba(184,72,10,.09);--glow:rgba(184,72,10,.2)}
 body.res a:not(.btn){color:var(--signal)}

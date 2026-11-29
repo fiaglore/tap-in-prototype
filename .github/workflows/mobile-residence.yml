@@ -1,4 +1,4 @@
-# Builds the Tap In for Residence phone app. Android runs whenever the mobile folder changes and leaves a debug APK to download.
+# Builds the Tap In Residence phone app. Android runs whenever the mobile folder changes and leaves a debug APK to download.
 name: Residence app build
 
 on:
