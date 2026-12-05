@@ -3,7 +3,7 @@
 // account. Paid ones are refused (402) until a payment provider confirms payment; TICKET_CHECKOUT=demo
 // (development and tests only) lets them through without taking money.
 
-import { HttpError, newId, nowSec } from '../lib/util.js';
+import { HttpError, newId, nowSec, strictInt } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { CATEGORIES, MAX_INVITES_PER_EVENT, mintInvites } from './events.js';
 import { assertCanBuy, boughtSql, prevSoldOut, waveState, DEFAULT_MAX_PER_BUYER } from '../lib/tier-sales.js';
@@ -74,14 +74,14 @@ export async function buy({ request, env, user, params }) {
     throw new HttpError(402, 'payment_not_connected', 'Online payment is not open yet, so this paid ticket cannot be bought here. Ask the organiser for an invite code.');
   }
 
-  const qty = b.qty === undefined ? 1 : Number.parseInt(b.qty, 10);
+  const qty = b.qty === undefined ? 1 : strictInt(b.qty);
   if (!Number.isInteger(qty) || qty < 1) {
     throw new HttpError(400, 'invalid_qty', 'Choose how many tickets you want.');
   }
 
   const total = await env.DB.prepare('SELECT COUNT(*) AS n FROM invites WHERE event_id = ?1').bind(ev.id).first();
   if (total.n + qty > MAX_INVITES_PER_EVENT) {
-    throw new HttpError(400, 'sold_out', 'This event has sold all the tickets it can issue.');
+    throw new HttpError(409, 'sold_out', 'This event has sold all the tickets it can issue.');
   }
   // Sold out is the more useful answer, so say it before the per-person limit.
   if (tier.capacity !== null) {
