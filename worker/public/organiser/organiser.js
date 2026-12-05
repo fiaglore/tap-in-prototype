@@ -1,5 +1,5 @@
 import { h, wordmarkText, mount, toast, copy, when, ago, download } from '/js/dom.js';
-import { get, post, patch, del } from '/js/api.js';
+import { get, post, put, patch, del } from '/js/api.js';
 import { signInFlow } from '/js/auth-ui.js?v=2';
 import { qrSvg } from '/js/qr.js';
 import { mfaVerify } from '/js/mfa-ui.js';
@@ -404,6 +404,35 @@ async function tabSales(body, data) {
     h('p', { class: 'hint', style: 'margin-top:8px' }, fin.reconciled ? 'The books add up.' : 'The books do not add up. Contact support before paying out.'),
     h('p', { class: 'hint' }, 'Payouts are made by the payment provider straight to your bank account once it is connected.'));
 
+  // Where the money goes: the payment provider splits every payment, so Tap In never holds it. Hidden until a provider is connected.
+  const payCard = h('div', {});
+  (async () => {
+    let st; try { st = await get('/payout-account'); } catch { return; }
+    if (!st.available && !st.account) return;
+    const draw = (acct) => {
+      const bank = h('select', { class: 'input', 'aria-label': 'Bank', required: true }, h('option', { value: '' }, 'Loading banks…'));
+      const num = h('input', { class: 'input', inputmode: 'numeric', maxlength: '10', placeholder: '10-digit account number', 'aria-label': 'Account number', required: true });
+      const biz = h('input', { class: 'input', maxlength: '80', placeholder: 'Name for your ticket sales', value: acct ? acct.business_name : '', 'aria-label': 'Business or event name', required: true });
+      const found = h('p', { class: 'hint', role: 'status', style: 'margin-top:6px' });
+      get('/payout-account/banks').then((r) => mount(bank, h('option', { value: '' }, 'Choose your bank'), r.banks.map((b) => h('option', { value: b.code }, b.name)))).catch((ex) => { found.textContent = ex.message; });
+      const check = async () => {
+        found.textContent = '';
+        if (!/^\d{10}$/.test(num.value.trim()) || !bank.value) return;
+        try { found.textContent = 'Account name: ' + (await post('/payout-account/resolve', { bank_code: bank.value, account_number: num.value.trim() })).account_name; } catch (ex) { found.textContent = ex.message; }
+      };
+      num.addEventListener('input', check); bank.addEventListener('change', check);
+      mount(payCard, h('form', { class: 'card', onsubmit: async (ev) => {
+        ev.preventDefault();
+        try { await put('/payout-account', { bank_code: bank.value, account_number: num.value.trim(), business_name: biz.value }); toast('Saved'); again(); } catch (ex) { toast(ex.message); }
+      } }, h('h3', {}, 'Where your ticket money goes'),
+      acct ? h('p', { style: 'margin:6px 0' }, `${acct.account_name} · ${acct.bank_name || 'bank'} ····${acct.account_last4}`) : h('p', { class: 'hint', style: 'margin:6px 0' }, 'Set this up before you sell paid tickets. Each payment is split by the payment provider: our fee to Tap In and the rest straight to this account. Tap In never holds your money.'),
+      h('div', { class: 'field' }, h('label', {}, acct ? 'Change bank' : 'Bank'), bank), h('div', { class: 'field' }, h('label', {}, 'Account number'), num), found,
+      h('div', { class: 'field' }, h('label', {}, 'Name'), biz),
+      h('button', { class: 'btn primary small', style: 'margin-top:12px', type: 'submit' }, acct ? 'Update account' : 'Save account')));
+    };
+    draw(st.account);
+  })();
+
   const cat = h('select', { class: 'input', 'aria-label': 'Category' }, CATS.map(([v, l]) => h('option', { value: v, selected: (e.category || '') === v }, l)));
   const country = h('input', { class: 'input', maxlength: '2', value: e.country || 'NG', style: 'width:70px;text-transform:uppercase', 'aria-label': 'Country code' });
   const region = h('input', { class: 'input', value: e.region || '', placeholder: 'State or region', 'aria-label': 'State or region' });
@@ -448,7 +477,7 @@ async function tabSales(body, data) {
           withMfa(async () => { await post(`/events/${id}/orders/${o.id}/refund`); toast('Refunded'); again(); });
         } }, 'Refund'))))))) : h('p', { class: 'hint', style: 'margin:6px 0' }, 'No paid orders yet. Free tickets and invite codes are not listed here.'));
 
-  body.append(gate, finCard, h('div', { class: 'grid two', style: 'margin-top:14px' }, settings, dcard), h('div', { style: 'margin-top:14px' }, ocard));
+  body.append(gate, finCard, payCard, h('div', { class: 'grid two', style: 'margin-top:14px' }, settings, dcard), h('div', { style: 'margin-top:14px' }, ocard));
 }
 
 async function tabTickets(body, data) {

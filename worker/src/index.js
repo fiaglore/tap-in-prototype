@@ -20,6 +20,7 @@ import * as till from './routes/till.js';
 import { PAYMENT_API, PAYMENT_PAGES, paymentsOff } from './lib/money.js';
 import * as photo from './routes/photo.js';
 import * as orders from './routes/orders.js';
+import * as payout from './routes/payout.js';
 import * as transfers from './routes/transfers.js';
 import * as discounts from './routes/discounts.js';
 import * as mfa from './routes/mfa.js';
@@ -224,6 +225,10 @@ const ROUTES = [
   ['POST', '/api/events/:id/discounts', 'user', discounts.createDiscount],
   ['POST', '/api/events/:id/discounts/:discountId/revoke', 'user', discounts.revokeDiscount],
   ['POST', '/api/webhooks/payments/:provider', 'none', orders.webhook],
+  ['GET', '/api/payout-account', 'user', payout.getAccount],
+  ['GET', '/api/payout-account/banks', 'user', payout.banks],
+  ['POST', '/api/payout-account/resolve', 'user', payout.resolve],
+  ['PUT', '/api/payout-account', 'user', payout.saveAccount],
   ['GET', '/api/orders/:id', 'user', orders.getOrder],
   ['POST', '/api/events/:id/orders/:orderId/refund', 'user', orders.refundOrder],
   ['GET', '/api/events/:id/finance', 'user', orders.finance],

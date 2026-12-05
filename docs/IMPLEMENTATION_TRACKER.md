@@ -20,14 +20,14 @@ Decisions (from the owner): neutral payment layer first, no provider chosen yet;
 | Verified webhook, replay-safe, idempotent issuance, wrong-amount hold | 2, 3 | Done, tested |
 | Refund (full) revoking tickets and reversing the ledger | 12 | Done, tested |
 | Ledger and organiser finance summary that reconciles | 11 | Done, tested |
-| Real provider adapter (Paystack or Flutterwave) | live payment | Blocked: provider account and keys |
-| Provider split/subaccount creation per organiser | settlement | Blocked: provider account |
+| Real provider adapter (Paystack) | live payment | Built and tested against a stub (`src/lib/payments/paystack.js`); needs the staging checklist in `docs/LAUNCH_PLAN.md` with a Paystack test key. Flutterwave: not built |
+| Provider split/subaccount creation per organiser | settlement | Built and tested against a stub (`/api/payout-account`, organiser Sales tab); needs the Paystack staging run |
 | Checkout screens on the sales page (discount code, quote, redirect, wait for confirmation) | 1 | Done (needs a real provider to test end to end) |
 | Partial refunds (per ticket, books stay balanced to the kobo) and chargebacks (open blocks refunds; lost reverses the books) | 12 | Done, tested. Payout statements wait on the provider |
-| SMS (OTP, ticket confirmation) | 14 | Blocked: SMS provider |
+| SMS (OTP, ticket confirmation) | 14 | OTP by SMS built (Termii, Africa's Talking), needs an account and sender ID. Ticket-confirmation texts: not built |
 | Tests run in CI (`.github/workflows/worker-tests.yml`) | n/a | Done |
 | MFA (authenticator app, recovery codes): mandatory for staff, required for organiser refunds if turned on (mandatory with `REQUIRE_ORGANISER_MFA=1`) | 13, 15 | Done, tested |
-| Staging environment config and operations runbook (`docs/RUNBOOK.md`) | 16 | Written; staging needs the owner to create its database; restore never practised |
+| Staging environment config and operations runbook (`docs/RUNBOOK.md`) | 16 | Written; staging needs the owner to create its database; restore drill script and log built (`worker/scripts/restore-drill.sh`, `docs/RESTORE_LOG.md`), never run |
 
 Open business decisions: who bears the provider's processing fee (currently recorded as a Tap In cost, see `src/lib/fees.js`); commission rates (checkout stays closed until set); refund policy wording (needs legal review).
 
@@ -72,3 +72,6 @@ NFC note: reading a plain NFC tag ID is not safe (IDs can be copied). A safe des
 
 ## Later phases
 Phases 2 to 4 are listed in `docs/TECHNICAL_AUDIT.md` section 7 and are not started. Per the dossier, no phase starts until the previous one passes acceptance.
+
+## Launch plan
+The 17 priority actions, what is built and what each needs from the owner, are in `docs/LAUNCH_PLAN.md`.

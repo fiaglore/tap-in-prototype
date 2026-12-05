@@ -3,6 +3,8 @@
 import { demoOnProduction, emailConfigured, otpMode, smsConfigured } from './otp-delivery.js';
 import { pushEnabled } from './push.js';
 import { fcmEnabled } from './fcm.js';
+import { paystackConfigured } from './payments/paystack.js';
+import { feeConfig } from './fees.js';
 import { staffList } from './staff.js';
 
 export function readiness(env) {
@@ -29,6 +31,13 @@ export function readiness(env) {
 
   if (mode === 'firebase' && !env.FIREBASE_API_KEY) add('firebase', 'blocker', 'Firebase key', 'OTP_MODE is "firebase" but FIREBASE_API_KEY is not set.');
   if (env.TICKET_CHECKOUT === 'demo' || env.TICKET_CHECKOUT === 'mock') add('checkout', 'blocker', 'Ticket checkout is not demo', 'TICKET_CHECKOUT is "' + env.TICKET_CHECKOUT + '": paid tickets are issued without taking money. Use "off" or "live".');
+  if (env.TICKET_CHECKOUT === 'live') {
+    const prov = String(env.PAYMENT_PROVIDER || '').toLowerCase();
+    if (prov !== 'paystack') add('provider', 'blocker', 'Payment provider', 'TICKET_CHECKOUT is "live" but PAYMENT_PROVIDER is "' + prov + '": only "paystack" is built.');
+    else if (!paystackConfigured(env)) add('provider', 'blocker', 'PAYSTACK_SECRET_KEY is set', 'Missing, or not a Paystack secret key (sk_live_... / sk_test_...). Checkout stays closed.');
+    else add('provider', /^sk_test_/.test(String(env.PAYSTACK_SECRET_KEY)) ? 'warn' : 'ok', 'Paystack', /^sk_test_/.test(String(env.PAYSTACK_SECRET_KEY)) ? 'A TEST key is set: no real money moves. Use sk_live_ in production.' : 'A live key is set.');
+    if (!feeConfig(env)) add('fees', 'blocker', 'Commission is set', 'PLATFORM_COMMISSION_BPS is not set, so paid checkout is closed.');
+  }
   if (String(env.PAYMENTS_MODE || '').toLowerCase() === 'demo') add('payments', 'blocker', 'Wallet payments are not demo', 'PAYMENTS_MODE is "demo": balances are play money. Use "off" or "live".');
   if (!staffList(env).length) add('staff', 'warn', 'Team console has staff', 'STAFF_IDENTIFIERS is empty, so nobody can open the team console.');
   add('push', pushEnabled(env) ? 'ok' : 'warn', 'Browser push', pushEnabled(env) ? 'VAPID keys are set.' : 'VAPID_PRIVATE_KEY is missing: notifications reach the in-app inbox only.');

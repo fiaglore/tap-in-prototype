@@ -28,7 +28,7 @@ export async function checkout({ request, env, user, params }) {
   if (checkoutMode(env) === 'off' || checkoutMode(env) === 'demo') throw new HttpError(503, 'payment_not_connected', 'Online payment is not open yet.');
   const provider = getProvider(env);
   const b = await readJson(request);
-  const ev = await env.DB.prepare('SELECT id, name, prefix, kind, starts_at, sales_start, sales_end, require_photo, fee_mode FROM events WHERE id = ?1 AND kind = \'event\'')
+  const ev = await env.DB.prepare('SELECT id, name, prefix, kind, starts_at, sales_start, sales_end, require_photo, fee_mode, owner_id FROM events WHERE id = ?1 AND kind = \'event\'')
     .bind(String(params.id).slice(0, 40)).first();
   if (!ev) throw new HttpError(404, 'not_found', 'Event not found.');
   const state = salesState(ev, nowSec());
@@ -51,6 +51,13 @@ export async function checkout({ request, env, user, params }) {
   await assertCanBuy(env, user.id, tier, qty, nowSec());
   if (await limits.isFull(env.DB, 'checkout:' + user.id, 10, 3600)) throw new HttpError(429, 'rate_limited', 'Too many checkouts. Try again later.');
 
+  // A provider that splits payments (Paystack) pays the organiser directly, so the organiser must have a payout account first.
+  let split = null;
+  if (provider.splits) {
+    const acct = await env.DB.prepare('SELECT subaccount_code FROM payout_accounts WHERE user_id = ?1 AND provider = ?2').bind(ev.owner_id, provider.name).first();
+    if (!acct) throw new HttpError(409, 'organiser_not_paid_out', 'The organiser has not finished setting up where their ticket money goes, so this event cannot take payments yet.');
+    split = { subaccount: acct.subaccount_code };
+  }
   const price = await quote(env, { event: ev, tier, qty, codeText: b.discount_code });
   const discId = price.disc ? price.disc.id : null;
   const now = nowSec();
@@ -70,10 +77,11 @@ export async function checkout({ request, env, user, params }) {
   if (ins.meta.changes !== 1) throw new HttpError(409, 'sold_out', `Not enough "${tier.name}" tickets left, or that discount code was just used up.`);
   await limits.record(env.DB, 'checkout:' + user.id);
 
+  if (split) await env.DB.prepare('UPDATE orders SET split_subaccount = ?2 WHERE id = ?1').bind(id, split.subaccount).run();
   const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?1').bind(id).first();
   let init;
   try {
-    init = await provider.initialize(env, { order, email: user.email || null, callbackUrl: new URL(`/e/?id=${encodeURIComponent(ev.id)}&order=${encodeURIComponent(order.id)}`, request.url).toString() });
+    init = await provider.initialize(env, { order, email: user.email || null, callbackUrl: new URL(`/e/?id=${encodeURIComponent(ev.id)}&order=${encodeURIComponent(order.id)}`, request.url).toString(), split });
   } catch (e) {
     await env.DB.prepare(`UPDATE orders SET status = 'failed' WHERE id = ?1 AND status = 'pending'`).bind(id).run();
     throw e;

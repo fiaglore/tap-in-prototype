@@ -32,7 +32,10 @@
     "TICKET_CHECKOUT": "off",
     // Set these when going live with ticket payments (checkout stays closed until PLATFORM_COMMISSION_BPS is set):
     //   "TICKET_CHECKOUT": "live", "PAYMENT_PROVIDER": "paystack", "PLATFORM_COMMISSION_BPS": "<basis points, 500 = 5%>", "PLATFORM_FLAT_KOBO": "<per ticket>"
-    // and the secrets PAYMENT_WEBHOOK_SECRET and the provider's secret key (wrangler secret put). STAFF_MFA defaults to on; REQUIRE_ORGANISER_MFA=1 makes
+    // and the secret PAYSTACK_SECRET_KEY (wrangler secret put; sk_test_... in staging, sk_live_... in production). See docs/LAUNCH_PLAN.md, item 11.
+    // Text-message sign-in (docs/LAUNCH_PLAN.md, item 2): "SMS_PROVIDER": "termii" with SMS_SENDER_ID and the secret TERMII_API_KEY,
+    // or "africastalking" with AT_USERNAME and the secret AT_API_KEY.
+    // Phone-app push: the secret FCM_SERVICE_ACCOUNT (mobile-residence/README.md). STAFF_MFA defaults to on; REQUIRE_ORGANISER_MFA=1 makes
     // two-step sign-in mandatory for organiser refunds.
     // Firebase "Web API key" (Project settings > General). It is public by design, not a secret.
     "FIREBASE_API_KEY": "AIzaSyDDz7HRknsyGwJ_x0pX1iCUjZwUn4aSc_4",
