@@ -168,6 +168,13 @@ export function parseWhen(v, field = 'date') {
   return s;
 }
 
+// A whole number, strictly: 5, "5" or " 5 " are fine; "5abc", "1e3", 10.5, true and [5] are not. Returns NaN for those.
+export function strictInt(v) {
+  if (typeof v === 'number') return Number.isInteger(v) ? v : NaN;
+  if (typeof v === 'string' && /^\s*\d{1,15}\s*$/.test(v)) return Number(v);
+  return NaN;
+}
+
 export function clamp(n, lo, hi, dflt) {
   const x = Number.parseInt(n, 10);
   return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : dflt;
