@@ -8,7 +8,7 @@ import { tell, userIdByIdentifier } from '../lib/inbox.js';
 import { parseSchedule, scheduleOut, withinSchedule } from '../lib/schedule.js';
 import {
   ALERT_REPEAT_SEC, DEFAULT_DELIVERY_HOURS, ENTRY_MODES, ESTATE_FAILS_BEFORE_ALERT, MAX_ACTIVE_VISITS_PER_RESIDENT, MAX_VISIT_ADVANCE_DAYS,
-  MAX_VISIT_DAYS, VISIT_TYPES, WORD_COOLDOWN_DAYS, WRONG_TRIES_BEFORE_LOCK, WRONG_TRY_ESTATE_WINDOW_SEC, WRONG_TRY_WINDOW_SEC, myIdentifiers, unitKey
+  MAX_VISIT_DAYS, VISIT_TYPES, WORD_COOLDOWN_DAYS, WRONG_TRIES_BEFORE_LOCK, WRONG_TRY_ESTATE_WINDOW_SEC, WRONG_TRY_WINDOW_SEC, myIdentifiers, listHouses, unitKey
 } from '../lib/residence.js';
 import { TICKET_SEC, checkCustomWord, compoundSuggestion, makeTicket, normaliseWord, openWord, pickSuggestions, readTicket, sealWord, wordHash, wordKey } from '../lib/words.js';
 import { residenceOnly } from './residence.js';
@@ -200,10 +200,7 @@ export async function cancelVisit({ request, env, user, params }) {
 export async function gateHouses({ request, env, user, params, url }) {
   residenceOnly(request, env);
   const e = await guardEstate(env, user, params.id);
-  const q = unitKey(url.searchParams.get('q') || '').slice(0, 40);
-  const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
-  const rows = (await env.DB.prepare("SELECT id, label FROM estate_units WHERE estate_id = ?1 AND (?2 = '' OR label_key LIKE ?3 ESCAPE '\\') ORDER BY (label_key = ?2) DESC, label_key LIMIT 12").bind(e.id, q, like).all()).results;
-  return json({ houses: rows });
+  return json(await listHouses(env, e.id, url.searchParams.get('q')));
 }
 
 async function unitFor(env, estateId, b) {
