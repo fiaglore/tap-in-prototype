@@ -113,3 +113,18 @@ export function parseRole(v) {
   if (/^(member|family|household|dependant|dependent|spouse|child|other)/.test(s)) return 'member';
   return null;
 }
+
+// ---- The house picker (resident joining, guard at the gate) ----
+export const HOUSE_LIST_MAX = 400;     // with nothing typed: the first this many houses, so an ordinary estate gets its whole list at once
+export const HOUSE_SEARCH_MAX = 50;    // when something is typed
+const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+// { houses: [{ id, label }], total } in natural order, so "Flat 2" comes before "Flat 10". Names only: never who lives there.
+export async function listHouses(env, estateId, rawQuery) {
+  const q = unitKey(rawQuery || '').slice(0, 40);
+  const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
+  const rows = (await env.DB.prepare("SELECT id, label, label_key FROM estate_units WHERE estate_id = ?1 AND (?2 = '' OR label_key LIKE ?3 ESCAPE '\\')").bind(estateId, q, like).all()).results;
+  rows.sort((a, b) => (q ? (b.label_key === q) - (a.label_key === q) || (b.label_key.startsWith(q)) - (a.label_key.startsWith(q)) : 0) || byName.compare(a.label, b.label));
+  const limit = q ? HOUSE_SEARCH_MAX : HOUSE_LIST_MAX;
+  return { houses: rows.slice(0, limit).map((r) => ({ id: r.id, label: r.label })), total: rows.length };
+}

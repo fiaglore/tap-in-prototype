@@ -4,6 +4,7 @@
 import { h, mount, toast } from '/js/dom.js';
 import { get, post } from '/js/api.js';
 import { noAccess, startSide } from '/residence/side.js';
+import { housePicker } from '/residence/picker.js';
 
 const QUEUE = 'res-gate-queue';
 const queue = () => { try { return JSON.parse(localStorage.getItem(QUEUE) || '[]'); } catch { return []; } };
@@ -37,36 +38,22 @@ async function gateView(ctx) {
   if (!security.length) return noAccess(ctx, 'An estate manager adds security staff by phone number or email. Ask yours to add the one you signed in with.');
   let estate = security.find((e) => e.id === (() => { try { return sessionStorage.getItem(KEY); } catch { return null; } })()) || security[0];
   const base = () => '/residence/estates/' + estate.id;
-  const picker = security.length > 1 && h('select', { class: 'input', 'aria-label': 'Estate', onchange: (e) => { estate = security.find((x) => x.id === e.target.value); try { sessionStorage.setItem(KEY, estate.id); } catch { /* fine */ } reset(); } }, security.map((x) => h('option', { value: x.id, selected: x.id === estate.id }, x.name)));
+  const estatePick = security.length > 1 && h('select', { class: 'input', 'aria-label': 'Estate', onchange: (e) => { estate = security.find((x) => x.id === e.target.value); try { sessionStorage.setItem(KEY, estate.id); } catch { /* fine */ } houses.reload(); reset(); } }, security.map((x) => h('option', { value: x.id, selected: x.id === estate.id }, x.name)));
 
   let unit = null;                              // { id, label } once a house is picked
-  const house = h('input', { class: 'input big', id: 'g-house', placeholder: 'House number or name', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'House' });
+  const houses = housePicker({ id: 'g-house', label: 'House', placeholder: 'Choose the house', load: (q) => get(`${base()}/gate/houses?q=${encodeURIComponent(q)}`), onChange: (x) => { unit = x; if (x) word.focus(); } });
   const word = h('input', { class: 'input big', id: 'g-word', placeholder: 'What the visitor says', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'What the visitor says', type: 'text' });
-  const houseList = h('div', { class: 'house-list', role: 'listbox', 'aria-label': 'Matching houses' });
   const err = h('div', { class: 'error', role: 'alert', hidden: true });
   const result = h('div', { 'aria-live': 'assertive' });
   const notice = h('div', { role: 'status', 'aria-live': 'polite' });
   const go = h('button', { class: 'btn primary block', type: 'submit' }, 'Check');
-  let timer = 0;
 
   const paintQueue = () => {
     const n = queue().filter((q) => q.estate === estate.id).length;
     mount(notice, n > 0 && h('div', { class: 'queue-note' }, `${n} ${n === 1 ? 'entry is' : 'entries are'} saved on this phone and will be sent when the signal is back.`));
   };
   const say = (m) => toast(m);
-  const reset = () => { unit = null; house.value = ''; word.value = ''; mount(result); mount(houseList); err.hidden = true; house.focus(); paintQueue(); };
-
-  async function findHouses() {
-    unit = null;
-    const q = house.value.trim();
-    if (!q) return mount(houseList);
-    try {
-      const { houses } = await get(`${base()}/gate/houses?q=${encodeURIComponent(q)}`);
-      if (houses.length === 1 || houses.find((x) => x.label.toLowerCase() === q.toLowerCase())) unit = houses.find((x) => x.label.toLowerCase() === q.toLowerCase()) || houses[0];
-      mount(houseList, houses.map((x) => h('button', { type: 'button', class: 'chip pick', role: 'option', 'aria-pressed': String(unit && unit.id === x.id), onclick: () => { unit = x; house.value = x.label; mount(houseList); word.focus(); } }, x.label)));
-    } catch { /* offline: the typed name is sent as it is */ }
-  }
-  house.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(findHouses, 200); });
+  const reset = () => { houses.clear(); word.value = ''; mount(result); err.hidden = true; houses.focus(); paintQueue(); };
 
   function showValid(r) {
     const v = r.visit, expected = v.expected_headcount;
@@ -101,10 +88,10 @@ async function gateView(ctx) {
 
   const form = h('form', { class: 'gate-form', onsubmit: async (e) => {
     e.preventDefault(); err.hidden = true; mount(result);
-    if (!house.value.trim() || !word.value.trim()) { err.textContent = 'Enter the house and what the visitor says.'; err.hidden = false; return; }
+    if (!houses.input.value.trim() || !word.value.trim()) { err.textContent = 'Enter the house and what the visitor says.'; err.hidden = false; return; }
     go.disabled = true;
     try {
-      const r = await post(`${base()}/gate/check`, unit ? { unit_id: unit.id, word: word.value } : { house: house.value, word: word.value });
+      const r = await post(`${base()}/gate/check`, unit ? { unit_id: unit.id, word: word.value } : { house: houses.input.value, word: word.value });
       if (r.result === 'valid') showValid(r);
       else if (r.result === 'locked') mount(result, h('div', { class: 'answer locked' }, h('h2', {}, 'Locked'), h('p', {}, r.message), h('p', { class: 'hint' }, 'The resident has been told. Wait a few minutes before checking another word at this house.')));
       else if (r.why === 'time') mount(result, h('div', { class: 'answer time' }, h('h2', {}, 'Not valid now'), h('p', {}, r.message)));
@@ -114,14 +101,14 @@ async function gateView(ctx) {
       err.textContent = ex.status === 0 ? 'No signal. A word can only be checked with a connection. Try again when you are back online.' : ex.message; err.hidden = false;
     }
     go.disabled = false;
-  } }, house, houseList, word, err, go, result);
+  } }, houses.el, word, err, go, result);
 
   // Entries saved while offline are sent when the phone is back online, and whenever this screen is open.
   window.addEventListener('online', () => flush(estate.id, say).then(paintQueue));
   const retry = setInterval(() => { if (!form.isConnected) { clearInterval(retry); return; } flush(estate.id, say).then(paintQueue); }, 10000);
   flush(estate.id, say).then(paintQueue);
   paintQueue();
-  return h('div', { class: 'stack' }, picker || h('p', { class: 'eyebrow' }, 'On duty at ' + estate.name), notice, h('div', { class: 'card pad' }, form));
+  return h('div', { class: 'stack' }, estatePick || h('p', { class: 'eyebrow' }, 'On duty at ' + estate.name), notice, h('div', { class: 'card pad' }, form));
 }
 
 async function logView(ctx) {
