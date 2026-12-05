@@ -24,20 +24,25 @@ await test('RESIDENCE is outlined paths (no font needed) in the icon, the wordma
   const inline = /RESIDENCE_WORDMARK = `([^`]*)`/.exec(brand)[1];
   assert.equal(lettering(inline), d);
   for (const f of [icon, wm, inline]) { assert.doesNotMatch(f, /<text|font-family/); assert.match(f, /Tap In Residence/); assert.doesNotMatch(f, /FOR/); }
-  assert.doesNotMatch(icon + wm + inline, /Business/, 'nothing is left over from the Business logo');
+  assert.doesNotMatch(icon + wm + inline, /Business/, 'nothing is left over from the Office logo');
 });
-await test('the main Tap In and Business logos are unchanged', () => {
-  const biz = read('logo/tap-in-business-app-icon.svg');
-  assert.match(biz, /aria-label="Tap In for Business"/);   // its colours are its own business (they changed to navy)
-  assert.match(lettering(biz), /^M2\.247388035682973 0\.0H7\.324820264448209/);
-  assert.match(read('worker/public/js/brand.js'), /BUSINESS_WORDMARK = `<svg class="wm wm-biz" viewBox="0 0 604 224.7"/);
+await test('the main Tap In and Office logos are unchanged', () => {
+  const biz = read('logo/tap-in-office-app-icon.svg');
+  assert.match(biz, /aria-label="Tap In Office"/);   // its colours are its own business (they changed to navy)
+  // OFFICE is outlined paths too (made by scripts/make-residence-lettering.py OFFICE 1.3 --track 0.30 --centre) and the three files agree
+  const officeD = (svg) => (/ d="(M55\.26 [^"]*)"/.exec(svg) || [])[1];
+  assert.ok(officeD(biz), 'the icon carries the OFFICE lettering');
+  assert.equal(officeD(read('logo/tap-in-office-wordmark.svg')), officeD(biz));
+  assert.equal(officeD(read('worker/public/js/brand.js')), officeD(biz));
+  assert.notEqual(officeD(biz), lettering(read('logo/tap-in-residence-app-icon.svg')), 'not the Residence lettering');
+  assert.match(read('worker/public/js/brand.js'), /OFFICE_WORDMARK = `<svg class="wm wm-biz" viewBox="0 0 604 224.7"/);
 });
 await test('brand.js knows a Residence context by hostname, by the phone app, and by the pages themselves', async () => {
   const set = (hostname, pathname, store = {}) => { globalThis.location = { hostname, pathname }; globalThis.localStorage = { getItem: (k) => store[k] ?? null }; };
-  const { isResidenceContext, isBusinessContext } = await import('../public/js/brand.js');
+  const { isResidenceContext, isOfficeContext } = await import('../public/js/brand.js');
   set('residence.tap-in.world', '/'); assert.equal(isResidenceContext(), true);
   set('www.tap-in.world', '/play/'); assert.equal(isResidenceContext(), false);
-  set('business.tap-in.world', '/offices/'); assert.equal(isResidenceContext(), false); assert.equal(isBusinessContext(), true);
+  set('office.tap-in.world', '/offices/'); assert.equal(isResidenceContext(), false); assert.equal(isOfficeContext(), true);
   set('x.workers.dev', '/manager/'); assert.equal(isResidenceContext(), true, 'the side pages brand themselves anywhere');
   set('x.workers.dev', '/app/', { 'tapin.residenceapp': '1' }); assert.equal(isResidenceContext(), true);
   delete globalThis.location; delete globalThis.localStorage;
@@ -46,22 +51,22 @@ await test('wordmarkText() and the static pages brand themselves in a Residence 
   const dom = read('worker/public/js/dom.js'), brand = read('worker/public/js/brand.js');
   assert.match(dom, /if \(isResidenceContext\(\)\) return residenceWordmark\(\)/);
   assert.match(brand, /dataset\.brand === 'residence'/); assert.match(brand, /tap-in-\${own}-app-icon\.svg/);
-  assert.match(brand, /document\.title\.replace\(\/\^Tap In\( for Business\)\?\/, 'Tap In Residence'\)/);
+  assert.match(brand, /document\.title\.replace\(\/\^Tap In\( Office\)\?\/, 'Tap In Residence'\)/);
   for (const f of ['residence/index.html', 'residence/start/index.html', 'residence/enter/index.html', 'resident/index.html', 'security/index.html', 'manager/index.html']) {
     const html = read('worker/public/' + f);
     assert.match(html, /<title>[^<]*Tap In Residence/, f);
     assert.match(html, /tap-in-residence-app-icon\.svg/, f);
     if (f !== 'residence/enter/index.html') { assert.match(html, /class="wordmark" data-brand="residence"/, f); assert.match(html, /\/js\/brand\.js/, f); }
-    assert.doesNotMatch(html, /FOR BUSINESS|Tap In for Business"|Tap In Business/, f);
+    assert.doesNotMatch(html, /data-brand="office"|aria-label="Tap In Office"|tap-in-office-app-icon|\/office\/icons\//, f);
   }
 });
 await test('the Residence icon and wordmark files exist next to the others, and the lettering script is in the repo', () => {
   for (const f of ['logo/tap-in-residence-app-icon.svg', 'logo/tap-in-residence-wordmark.svg', 'worker/scripts/make-residence-lettering.py']) assert.ok(existsSync(join(root, f)), f);
-  assert.match(read('worker/scripts/make-residence-lettering.py'), /FOR BUSINESS/);
+  assert.match(read('worker/scripts/make-residence-lettering.py'), /OFFICE/);
 });
 
-await test('the tab icon, home-screen icon and web manifest carry each product\'s own colour, for Residence and Business, not Tap In\'s purple', () => {
-  const sets = { residence: ['residence/index.html', 'residence/start/index.html', 'residence/enter/index.html', 'resident/index.html', 'security/index.html', 'manager/index.html'], business: ['business/index.html', 'start/index.html', 'offices/index.html', 'checkin/index.html'] };
+await test('the tab icon, home-screen icon and web manifest carry each product\'s own colour, for Residence and Office, not Tap In\'s purple', () => {
+  const sets = { residence: ['residence/index.html', 'residence/start/index.html', 'residence/enter/index.html', 'resident/index.html', 'security/index.html', 'manager/index.html'], office: ['office/index.html', 'start/index.html', 'offices/index.html', 'checkin/index.html'] };
   for (const [b, pages] of Object.entries(sets)) {
     for (const f of pages) {
       const html = read('worker/public/' + f);
@@ -77,7 +82,7 @@ await test('the tab icon, home-screen icon and web manifest carry each product\'
   }
   assert.match(read('logo/tap-in-residence-app-icon.svg'), /fill="#B8480A"/, 'Residence is burnt orange');
   assert.doesNotMatch(read('logo/tap-in-residence-app-icon.svg') + read('worker/public/residence/residence.css'), /#2E6B57|#8FD3B4|#BFE6D3/, 'no emerald left');
-  assert.match(read('worker/public/js/brand.js'), /icons\/apple-touch-icon\.png/, 'shared pages swap the icons in a Business or Residence context');
+  assert.match(read('worker/public/js/brand.js'), /icons\/apple-touch-icon\.png/, 'shared pages swap the icons in a Office or Residence context');
 });
 
 await test('Residence can be installed from the web: a standalone manifest with maskable icons, a service worker with a fetch handler, and an install button', () => {
@@ -91,7 +96,7 @@ await test('Residence can be installed from the web: a standalone manifest with 
   for (const w of ['beforeinstallprompt', 'appinstalled', '/notify-sw.js', 'display-mode: standalone', 'is-native']) assert.ok(inst.includes(w), w);
   for (const f of ['residence', 'residence/start', 'resident', 'security', 'manager']) assert.ok(read(`worker/public/${f}/index.html`).includes('/js/install.js'), f);
   assert.match(read('worker/public/residence/index.html'), /data-install/);
-  assert.match(read('worker/public/business/site.webmanifest'), /"display": "browser"/, 'Business is unchanged for now');
+  assert.match(read('worker/public/office/site.webmanifest'), /"display": "browser"/, 'Business is unchanged for now');
 });
 await test('the home-screen icons leave room around the artwork, and the landing page offers the Android app', () => {
   const script = read('worker/scripts/make-app-icons.cjs');
@@ -134,7 +139,7 @@ await test('enter.js sends the Residence app to the side chooser (never to event
   assert.ok(run('?source=residenceapp').classes.has('is-resenter'));
   assert.equal(run('?source=residenceapp&next=/manager/').next, '/manager/');
   assert.equal(run('?source=residenceapp&next=/play/').next, '/residence/start/', 'an events page is not a way in');
-  assert.equal(run('?source=bizapp', 'business.tap-in.world').next, '/start/');
+  assert.equal(run('?source=officeapp', 'office.tap-in.world').next, '/start/');
   assert.equal(run('', 'www.tap-in.world').next, '/play/');
 });
 await test('the chooser page links the three sides, and the sides are not indexed', () => {
@@ -158,12 +163,12 @@ await test('the side pages load the shared shell and are only app pages inside t
   }
   assert.match(read('worker/public/js/api.js'), /organiser\|offices\|security\|manager/, 'security and manager pages send the console sign-in');
 });
-await test('each brand has its own colours: Tap In Residence is burnt orange through the shared palette system, and Tap In and Business are untouched', () => {
+await test('each brand has its own colours: Tap In Residence is burnt orange through the shared palette system, and Tap In and Office are untouched', () => {
   const css = read('worker/public/css/tapin.css');
   assert.match(css, /:root\[data-brand="residence"\]\{[^}]*--ink:#2A1208;[^}]*--signal:#F08A4B;[^}]*--primary:#C2540A;[^}]*--primary-ink:#FFFFFF/s, 'dark: warm near-black with orange');
   assert.match(css, /:root\[data-brand="residence"\]\[data-mode="light"\]\{[^}]*--ink:#FFF9F4;[^}]*--fg:#3A1708;[^}]*--signal:#A94400;[^}]*--primary:#B8480A/s, 'light: warm white with deep orange');
   assert.match(css, /:root\{\s*--ink:#2B1B2D;/, 'the default palette is still plum');
-  assert.match(css, /:root\[data-brand="business"\]\{[^}]*--primary:#FFFFFF;[^}]*--primary-ink:#0A2A5E/s, 'Business is still white and navy');
+  assert.match(css, /:root\[data-brand="office"\]\{[^}]*--primary:#FFFFFF;[^}]*--primary-ink:#0A2A5E/s, 'Business is still white and navy');
   for (const block of css.match(/:root\[data-brand="residence"\][^{]*\{[^}]*\}/g)) assert.doesNotMatch(block, /font|padding|margin|radius/, 'a palette changes colours only');
   const own = read('worker/public/residence/residence.css');
   assert.doesNotMatch(own, /body\.res\{--signal|#2E6B57|#8FD3B4/, 'the page stylesheet no longer sets the brand colours');
@@ -187,9 +192,9 @@ await test('each brand has its own colours: Tap In Residence is burnt orange thr
   assert.match(cfg, /#2A1208/); assert.doesNotMatch(cfg, /#2B1B2D/);
   assert.doesNotMatch(read('mobile-residence/www/index.html'), /#2B1B2D/);
   assert.match(read('worker/public/residence/site.webmanifest'), /"theme_color": "#2A1208"/);
-  // Tap In and Business palettes, and everything else the other products use, are untouched
-  assert.match(read('worker/public/js/theme.js'), /\^business\\\./);
-  assert.match(read('worker/public/js/liquid.js'), /data-brand'\) === 'business'/);
+  // Tap In and Office palettes, and everything else the other products use, are untouched
+  assert.match(read('worker/public/js/theme.js'), /\^office\\\./);
+  assert.match(read('worker/public/js/liquid.js'), /data-brand'\) === 'office'/);
 });
 
 console.log('\nThe app shell');
@@ -215,7 +220,7 @@ await test('each side has its own few tabs, Switch goes to the Residence chooser
   assert.equal(runNav({ path: '/manager/', hash: '#me' }).find((t) => t.current).id, 'me');
 });
 await test('outside the Residence app the Business and event tabs are exactly as before', () => {
-  assert.deepEqual(runNav({ path: '/offices/', classes: ['is-native', 'is-biz'] }).map((t) => t.label), ['Office', 'Scan', 'Switch']);
+  assert.deepEqual(runNav({ path: '/offices/', classes: ['is-native', 'is-office'] }).map((t) => t.label), ['Office', 'Scan', 'Switch']);
   assert.deepEqual(runNav({ path: '/play/', classes: ['is-native'] }).map((t) => t.label), ['Events', 'Organiser', 'Gate', 'Passes', 'Account']);
   assert.equal(runNav({ path: '/manager/', classes: [] }).length, 0, 'nothing happens in a plain browser');
 });
@@ -226,7 +231,7 @@ await test('native.js marks the Residence app, keeps residence.tap-in.world link
     Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { App: { addListener: (n, fn) => { listeners[n] = fn; }, minimizeApp: () => { minimized++; } } } } };
   const ctx = vm.createContext({ window: win, location: loc, URL, setTimeout, requestAnimationFrame: (f) => f(), document: win.document, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } });
   vm.runInContext(read('worker/public/js/native.js'), ctx);
-  assert.ok(classes.has('is-res')); assert.ok(!classes.has('is-biz'));
+  assert.ok(classes.has('is-res')); assert.ok(!classes.has('is-office'));
   assert.equal(store['tapin.residenceapp'], '1');
   listeners.backButton({}); assert.equal(loc.hash, '#estate'); assert.equal(minimized, 0);
   listeners.backButton({}); assert.equal(minimized, 1);
@@ -244,7 +249,7 @@ await test('mobile-residence is its own app: id, name, start URL, App Links, and
   assert.match(read('mobile-residence/android/app/build.gradle'), /applicationId "world\.tapin\.residence"/);
   assert.match(read('mobile-residence/android/app/src/main/res/values/strings.xml'), /<string name="app_name">Tap In Residence<\/string>/);
   assert.ok(existsSync(join(root, 'mobile-residence/android/app/src/main/java/world/tapin/residence/MainActivity.java')));
-  assert.ok(!existsSync(join(root, 'mobile-residence/android/app/src/main/java/world/tapin/business')));
+  assert.ok(!existsSync(join(root, 'mobile-residence/android/app/src/main/java/world/tapin/office')));
   assert.match(read('mobile-residence/android/app/src/main/java/world/tapin/residence/MainActivity.java'), /^package world\.tapin\.residence;/);
   assert.match(read('mobile-residence/deeplinks/assetlinks.json.template'), /world\.tapin\.residence/);
   const m = read('mobile-residence/android/app/src/main/AndroidManifest.xml');
@@ -260,9 +265,9 @@ await test('it asks for no camera and no location, because nothing in phases 1 a
 });
 await test('it has its own icon and splash, build workflow and README', () => {
   for (const f of ['assets/icon-only.png', 'assets/icon-foreground.png', 'assets/icon-background.png', 'assets/splash.png', 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', 'android/app/src/main/res/drawable/splash.png']) assert.ok(existsSync(join(root, 'mobile-residence/' + f)), f);
-  assert.notDeepEqual(readFileSync(join(root, 'mobile-residence/assets/icon-only.png')), readFileSync(join(root, 'mobile-business/assets/icon-only.png')), 'not the Business icon');
+  assert.notDeepEqual(readFileSync(join(root, 'mobile-residence/assets/icon-only.png')), readFileSync(join(root, 'mobile-office/assets/icon-only.png')), 'not the Office icon');
   const wf = read('.github/workflows/mobile-residence.yml');
-  assert.match(wf, /mobile-residence\/\*\*/); assert.match(wf, /tap-in-residence-android-debug/); assert.doesNotMatch(wf, /business/i);
+  assert.match(wf, /mobile-residence\/\*\*/); assert.match(wf, /tap-in-residence-android-debug/); assert.doesNotMatch(wf, /office/i);
   assert.match(read('mobile-residence/README.md'), /was not built or run on a phone/);
 });
 

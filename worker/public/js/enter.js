@@ -8,17 +8,17 @@
   try { if (!res && localStorage.getItem('tapin.residenceapp') === '1') res = true; } catch (e) {}
   var m = /[?&]next=(\/(?:play|app|organiser|gate|start|resident|security|manager)\/)(?:&|$)/.exec(location.search);
   if (res && m && !/^\/(?:resident|security|manager)\/$/.test(m[1])) m = null;
-  // The Tap In Business app opens with ?source=bizapp: its front door leads to the Staff / Admin choice, not to events.
-  var biz = !res && /[?&]source=bizapp\b/.test(location.search);
-  try { if (!res && !biz && localStorage.getItem('tapin.bizapp') === '1') biz = true; } catch (e) {}
+  // The Tap In Office app opens with ?source=officeapp: its front door leads to the Staff / Admin choice, not to events.
+  var biz = !res && /[?&]source=(?:office|biz)app\b/.test(location.search);   // bizapp: the first builds' name, still recognised
+  try { if (!res && !biz && (localStorage.getItem('tapin.officeapp') === '1' || localStorage.getItem('tapin.bizapp') === '1')) biz = true; } catch (e) {}
   var next = m ? m[1] : (res ? '/residence/start/' : biz ? '/start/' : '/play/');
   window.__tapinNext = next;
   if (biz) {
-    document.documentElement.classList.add('is-bizenter');       // shows Staff / Admin in place of the single tap button
-    document.addEventListener('DOMContentLoaded', function () { var t = document.querySelector('.intro-tag'); if (t) t.textContent = 'Tap In for Business'; });
+    document.documentElement.classList.add('is-officeenter');       // shows Staff / Admin in place of the single tap button
+    document.addEventListener('DOMContentLoaded', function () { var t = document.querySelector('.intro-tag'); if (t) t.textContent = 'Tap In Office'; });
   }                                   // intro.js carries on here when the opening ends
   if (res) {
-    document.documentElement.classList.add('is-bizenter', 'is-resenter');   // shows Resident / Security / Manager in place of the single tap button
+    document.documentElement.classList.add('is-officeenter', 'is-resenter');   // shows Resident / Security / Manager in place of the single tap button
     document.addEventListener('DOMContentLoaded', function () { var t = document.querySelector('.intro-tag'); if (t) t.textContent = 'Tap In Residence'; });
   }
   if (!document.documentElement.classList.contains('intro-lock')) { location.replace(next); return; }

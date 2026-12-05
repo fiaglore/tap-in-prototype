@@ -13,7 +13,7 @@ export const TOPICS = {
 const safeUrl = (u) => (typeof u === 'string' && /^\/(?!\/)[\w\-./?=&#%]*$/.test(u) ? u.slice(0, 200) : null);
 
 // tell(env, ctx, userIds, { area, topic, kind, title, body, url, event_id, tag, dedupe_secs })
-//   area: 'app' (the attendee app) or 'console' (the organiser and Business consoles): which bell shows it.
+//   area: 'app' (the attendee app) or 'console' (the organiser and Office consoles): which bell shows it.
 //   tag + dedupe_secs: skip if the same person already got this tag within that many seconds.
 export async function tell(env, ctx, userIds, m) {
   try {

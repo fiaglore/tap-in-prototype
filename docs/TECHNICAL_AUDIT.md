@@ -9,7 +9,7 @@ Classification (dossier section 3): **A** production-ready, **B** works but need
 
 | Layer | Finding |
 |---|---|
-| Hosting / runtime | One Cloudflare Worker (`worker/src`, about 4,600 lines) serves the API (`/api/*`) and static pages (`worker/public`). Cron once a day. Observability on. Hosts: `www.tap-in.world`, `business.tap-in.world`. |
+| Hosting / runtime | One Cloudflare Worker (`worker/src`, about 4,600 lines) serves the API (`/api/*`) and static pages (`worker/public`). Cron once a day. Observability on. Hosts: `www.tap-in.world`, `office.tap-in.world`. |
 | Database | Cloudflare D1 (SQLite), 13 migrations. Money in integer kobo. DB-level constraints settle races (one claim per invite, one entry per pass per zone, no negative balances). |
 | Frontend | Plain JS pages, no framework: attendee app `/app/`, organiser console, gate scanner (PWA with service worker), Business console, visitor invite page, staff console `/admin/`, public sales page `/e/`, discovery `/play/`. |
 | Mobile | Capacitor shell (`mobile/`) for Android and iOS. CI builds a debug Android APK only. No store release pipeline. |
@@ -34,7 +34,7 @@ Classification (dossier section 3): **A** production-ready, **B** works but need
 | 8.1 WhatsApp | D | Only a "share on WhatsApp" link. No Business Platform. |
 | 8.2 SMS | D | Not connected. |
 | 8.3 Currency | C | NGN only, formatted in the UI. |
-| 9 Tap In Business | B/C | Offices as events with doors and access groups, visitors (invited and walk-in), attendance reports and CSV, business subdomain. Missing: employee/department records, check-out, host notifications, incident reports, admin roles. |
+| 9 Tap In Office | B/C | Offices as events with doors and access groups, visitors (invited and walk-in), attendance reports and CSV, business subdomain. Missing: employee/department records, check-out, host notifications, incident reports, admin roles. |
 | 10 Tap In Identity | D | Not started (and the dossier requires a separate privacy assessment first). |
 | 11 NFC / hardware | D | Only Apple/Google Wallet passes (need credentials). No NFC reading. |
 | 12 Public API | D | Internal cookie API only. No API keys, versioning, sandbox, rate-limit tiers, webhooks. |

@@ -212,14 +212,14 @@ export async function linkConsole({ request, env }) {
   return json({ user: publicUser(user) }, 200, { 'Set-Cookie': setCookie });
 }
 
-// POST /api/auth/app/link  -> the Business app's Staff side (or the Residence app's Resident side) reuses the account the person is
+// POST /api/auth/app/link  -> the Office app's Staff side (or the Residence app's Resident side) reuses the account the person is
 // signed in to on the Admin / Security / Manager side. Only on those hostnames: the main Tap In app stays a separate product.
 // Same device, same person, no email link needed.
 export async function linkApp({ request, env }) {
   const aud = audience(request, env);
-  if (aud !== 'business' && aud !== 'residence') throw new HttpError(403, 'not_business', 'This is only for Tap In for Business and Tap In Residence.');
+  if (aud !== 'office' && aud !== 'residence') throw new HttpError(403, 'not_office', 'This is only for Tap In Office and Tap In Residence.');
   const user = await currentUser(env, request, 'console');
-  if (!user) throw new HttpError(401, 'unauthorised', 'Sign in to ' + (aud === 'residence' ? 'Tap In Residence' : 'Tap In for Business') + ' first.');
+  if (!user) throw new HttpError(401, 'unauthorised', 'Sign in to ' + (aud === 'residence' ? 'Tap In Residence' : 'Tap In Office') + ' first.');
   const setCookie = await startSession(env, request, user.id, 'app');
   return json({ user: publicUser(user) }, 200, { 'Set-Cookie': setCookie });
 }

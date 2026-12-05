@@ -1,4 +1,4 @@
-// Tap In for Business: one person can be both Staff and Admin. Moving between the two reuses the account that is already signed in,
+// Tap In Office: one person can be both Staff and Admin. Moving between the two reuses the account that is already signed in,
 // so there is no sign-in link to wait for. This strip says so, and offers a different email for this side.
 import { h } from '/js/dom.js';
 

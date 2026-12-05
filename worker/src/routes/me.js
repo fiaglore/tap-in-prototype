@@ -5,10 +5,10 @@ import { isFull, record } from '../lib/limits.js';
 import { publicUser } from '../lib/session.js';
 import { audience } from '../lib/hosts.js';
 
-// The main app shows everything except office and estate passes; the Business app shows only office passes; the Residence app shows
+// The main app shows everything except office and estate passes; the Office app shows only office passes; the Residence app shows
 // only events that belong to an estate (a home party, an estate-wide event).
 const RESIDENCE_EVENT = 'e.id IN (SELECT event_id FROM estate_events)';
-const kindSql = (aud) => (aud === 'main' ? `AND e.kind != 'workplace' AND NOT ${RESIDENCE_EVENT}` : aud === 'business' ? `AND e.kind = 'workplace' AND NOT ${RESIDENCE_EVENT}` : aud === 'residence' ? `AND ${RESIDENCE_EVENT}` : '');
+const kindSql = (aud) => (aud === 'main' ? `AND e.kind != 'workplace' AND NOT ${RESIDENCE_EVENT}` : aud === 'office' ? `AND e.kind = 'workplace' AND NOT ${RESIDENCE_EVENT}` : aud === 'residence' ? `AND ${RESIDENCE_EVENT}` : '');
 
 async function loadPasses(env, userId, onlyId, aud = null) {
   const filter = onlyId ? 'AND p.id = ?2' : '';
@@ -77,7 +77,7 @@ export async function me({ request, env, user }) {
 
   const ph = await env.DB.prepare('SELECT 1 AS x FROM user_photos WHERE user_id = ?1').bind(user.id).first();
   // server_time lets the phone correct its clock before making rolling codes offline.
-  // The main app tells people who have office access that it now lives in Tap In Business.
+  // The main app tells people who have office access that it now lives in Tap In Office.
   const officeMoved = aud === 'main'
     ? (await env.DB.prepare(
       `SELECT (SELECT COUNT(*) FROM passes p JOIN events e ON e.id = p.event_id WHERE p.user_id = ?1 AND p.status = 'active' AND e.kind = 'workplace')
@@ -152,12 +152,12 @@ export async function claim({ request, env, user }) {
   )
     .bind(invite.event_id, user.id)
     .first();
-  // Business and the main app are separate: office access is added in Tap In Business, tickets and event passes in Tap In.
+  // Office and the main app are separate: office access is added in Tap In Office, tickets and event passes in Tap In.
   // Residence passes (home parties, estate events) are added in Tap In Residence; they are never shown or claimed anywhere else.
   if (need && aud && aud !== 'residence' && need.residence) throw new HttpError(409, 'use_residence_app', 'This is an estate pass. Add it in the Tap In Residence app (' + (env.RESIDENCE_HOST || 'residence.tap-in.world') + ').');
-  if (need && aud === 'residence' && !need.residence) throw new HttpError(409, need.kind === 'workplace' ? 'use_business_app' : 'use_main_app', need.kind === 'workplace' ? 'This is office access. Add it in the Tap In for Business app, not in Tap In Residence.' : 'This is a ticket or event pass. Add it in the Tap In app, not in Tap In Residence.');
-  if (need && aud === 'main' && need.kind === 'workplace') throw new HttpError(409, 'use_business_app', 'This is office access. Add it in the Tap In Business app (business.tap-in.world), not here.');
-  if (need && aud === 'business' && need.kind !== 'workplace') throw new HttpError(409, 'use_main_app', 'This is a ticket or event pass. Add it in the Tap In app (www.tap-in.world), not in Tap In Business.');
+  if (need && aud === 'residence' && !need.residence) throw new HttpError(409, need.kind === 'workplace' ? 'use_office_app' : 'use_main_app', need.kind === 'workplace' ? 'This is office access. Add it in the Tap In Office app, not in Tap In Residence.' : 'This is a ticket or event pass. Add it in the Tap In app, not in Tap In Residence.');
+  if (need && aud === 'main' && need.kind === 'workplace') throw new HttpError(409, 'use_office_app', 'This is office access. Add it in the Tap In Office app (office.tap-in.world), not here.');
+  if (need && aud === 'office' && need.kind !== 'workplace') throw new HttpError(409, 'use_main_app', 'This is a ticket or event pass. Add it in the Tap In app (www.tap-in.world), not in Tap In Office.');
 
   if (need && need.require_photo && !need.has) {
     throw new HttpError(428, 'photo_required', 'This event needs a photo of you so door staff can match it to your face. Add one to continue.');

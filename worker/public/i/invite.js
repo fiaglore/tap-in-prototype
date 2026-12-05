@@ -25,7 +25,7 @@ function fail(title, message) {
   mount(root, h('div', { class: 'inv-head' }, h('h1', {}, title), h('p', { class: 'muted' }, message)));
 }
 
-// A visitor pass (Tap In for Business): who they are visiting, when the pass works, and the QR. No RSVP.
+// A visitor pass (Tap In Office): who they are visiting, when the pass works, and the QR. No RSVP.
 function renderVisitor(d) {
   const e = d.event, g = d.guest;
   document.title = `${e.name} · Visitor pass`;

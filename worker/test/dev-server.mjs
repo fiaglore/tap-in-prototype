@@ -12,9 +12,9 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // Only the first "/*" block of _headers applies everywhere; later blocks (per-path) and comments are skipped here.
 const headerLines = (() => { const out = []; const lines = readFileSync(join(pub, '_headers'), 'utf8').split('\n'); for (const l of lines.slice(1)) { if (!l.startsWith('  ')) break; const t = l.trim(); out.push([t.slice(0, t.indexOf(':')), t.slice(t.indexOf(':') + 1).trim()]); } return out; })();
 // TICKET_CHECKOUT=mock node test/dev-server.mjs   tries the paid-ticket screens with the test payment provider.
-// MAIN_HOST=www.localhost:8799 BUSINESS_HOST=business.localhost:8799 RESIDENCE_HOST=residence.localhost:8799 node test/dev-server.mjs 8799
+// MAIN_HOST=www.localhost:8799 OFFICE_HOST=office.localhost:8799 RESIDENCE_HOST=residence.localhost:8799 node test/dev-server.mjs 8799
 // tries the hostname separation (browsers resolve *.localhost to this machine).
-const hosts = Object.fromEntries(['MAIN_HOST', 'BUSINESS_HOST', 'RESIDENCE_HOST'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+const hosts = Object.fromEntries(['MAIN_HOST', 'OFFICE_HOST', 'RESIDENCE_HOST'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 const env = makeEnv({ ...hosts, TICKET_CHECKOUT: process.env.TICKET_CHECKOUT || 'demo', PLATFORM_COMMISSION_BPS: '500', PLATFORM_FLAT_KOBO: '0', PAYMENT_WEBHOOK_SECRET: 'dev-webhook-secret-0123456789' });
 
 async function assets(request) {

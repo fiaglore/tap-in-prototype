@@ -13,7 +13,7 @@ async function test(name, fn) {
   catch (err) { failures.push(name); console.log('  FAIL ' + name + '\n       ' + String(err.stack || err).split('\n').slice(0, 4).join('\n       ')); }
 }
 
-const PAGES = ['index.html', 'play', 'e', 'organisers', 'business', 'residence', 'residence/start', 'start', 'resident', 'security', 'manager', 'privacy', 'terms', 'i', 'checkin', 'app', 'organiser', 'offices', 'gate', 'signin'];
+const PAGES = ['index.html', 'play', 'e', 'organisers', 'office', 'residence', 'residence/start', 'start', 'resident', 'security', 'manager', 'privacy', 'terms', 'i', 'checkin', 'app', 'organiser', 'offices', 'gate', 'signin'];
 const file = (p) => 'worker/public/' + (p.endsWith('.html') ? p : p + '/index.html');
 
 await test('every page with a top bar loads the services dropdown, after site.js so the phone Menu exists first', () => {
@@ -23,10 +23,10 @@ await test('every page with a top bar loads the services dropdown, after site.js
     if (html.includes('/js/site.js')) assert.ok(html.indexOf('/js/services.js') > html.indexOf('/js/site.js'), p + ': services.js after site.js');
   }
 });
-await test('it links Tap In, Tap In for Business and Tap In Residence on their own hosts, and on this site\'s own paths elsewhere', () => {
+await test('it links Tap In, Tap In Office and Tap In Residence on their own hosts, and on this site\'s own paths elsewhere', () => {
   const js = read('worker/public/js/services.js');
-  for (const h of ['https://www.tap-in.world/', 'https://business.tap-in.world/', 'https://residence.tap-in.world/', "'/business/'", "'/residence/'"]) assert.ok(js.includes(h), h);
-  for (const n of ["name: 'Tap In'", "name: 'Tap In for Business'", "name: 'Tap In Residence'"]) assert.ok(js.includes(n), n);
+  for (const h of ['https://www.tap-in.world/', 'https://office.tap-in.world/', 'https://residence.tap-in.world/', "'/office/'", "'/residence/'"]) assert.ok(js.includes(h), h);
+  for (const n of ["name: 'Tap In'", "name: 'Tap In Office'", "name: 'Tap In Residence'"]) assert.ok(js.includes(n), n);
   assert.match(js, /aria-current/); assert.match(js, /You are here/);
   assert.match(js, /\.menu-panel/, 'on phones the links also go in the Menu panel');
   assert.match(js, /is-native/, 'inside a phone app each app stays one product');
@@ -38,12 +38,12 @@ await test('the dropdown sits above the page (z-index) and is hidden in the phon
   assert.match(css, /\.svc-in-nav\{display:none\}/);
   assert.match(read('worker/public/css/appshell.css'), /html\.is-native[^{]*\.svc/);
 });
-await test('the home page and the Business page link Tap In Residence in their body and footer; Residence links the other two', () => {
+await test('the home page and the Office page link Tap In Residence in their body and footer; Residence links the other two', () => {
   const home = read('worker/public/index.html');
   assert.match(home, /class="portal spot" href="\/residence\/"><h3>Tap In Residence<\/h3>/); assert.match(home, /Footer[^>]*>[^]*href="\/residence\/">Tap In Residence/);
-  assert.match(read('worker/public/business/index.html'), /href="https:\/\/residence\.tap-in\.world\/">Tap In Residence/);
+  assert.match(read('worker/public/office/index.html'), /href="https:\/\/residence\.tap-in\.world\/">Tap In Residence/);
   const res = read('worker/public/residence/index.html');
-  assert.match(res, /href="https:\/\/business\.tap-in\.world\/">Tap In for Business/); assert.match(res, /href="https:\/\/www\.tap-in\.world\/">Tap In for events/);
+  assert.match(res, /href="https:\/\/office\.tap-in\.world\/">Tap In Office/); assert.match(res, /href="https:\/\/www\.tap-in\.world\/">Tap In for events/);
 });
 await test('the product is called Tap In Residence everywhere a person reads it (no "for")', () => {
   for (const p of ['residence', 'residence/start', 'residence/enter', 'resident', 'security', 'manager']) assert.doesNotMatch(read(file(p)), /Tap In for Residence/i, p);

@@ -1,14 +1,14 @@
 // Draws the picture shown when a link is shared (WhatsApp, Slack, iMessage, social posts) for a product, in that product's own colours,
-// so a Business or Residence link no longer previews as Tap In's plum.
-//   node scripts/make-og-images.cjs            -> public/business/og.png and public/residence/og.png
-//   node scripts/make-og-images.cjs business   -> just one
+// so a Office or Residence link no longer previews as Tap In's plum.
+//   node scripts/make-og-images.cjs            -> public/office/og.png and public/residence/og.png
+//   node scripts/make-og-images.cjs office     -> just one
 // Needs Playwright (any version) and a Chromium; run from worker/.
 const { chromium } = require('playwright');
 const path = require('path'), { pathToFileURL } = require('url');
 
 const BRANDS = {
-  business: {
-    out: 'public/business/og.png', word: 'BUSINESS_WORDMARK',
+  office: {
+    out: 'public/office/og.png', word: 'OFFICE_WORDMARK',
     ink: '#071E47', glowA: '#123572', glowB: '#2F5195', fg: '#FFFFFF', signal: '#C3D1F0', muted: '#B9C7E4',
     lead: 'Tap in.', head: 'Know who is in the building.', sub: 'Staff and visitor check-in for offices, with a pass on everyone’s phone.'
   },

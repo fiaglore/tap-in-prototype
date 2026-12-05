@@ -1,4 +1,4 @@
-// Staff performance analytics for Tap In for Business offices: how attendance and punctuality are doing over time,
+// Staff performance analytics for Tap In Office offices: how attendance and punctuality are doing over time,
 // by day, weekday, arrival time, department and access group, and per person, with what changed against the period
 // before and a few plain-language findings. Everything comes from entry scans (door scans and self check-ins) and the
 // self check-in log. There is no leave or sick-day data yet, so a planned absence counts as an absence.
@@ -198,7 +198,7 @@ const withDelta = (cur, prev, key) => (prev && cur[key] !== null && prev[key] !=
 // Reads the rows and builds the full report for a window, with the previous window of the same length for comparison.
 async function load(env, user, params, url) {
   const ev = await accessibleEvent(env, user, params.id);
-  if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Performance reports are for Tap In for Business offices.');
+  if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Performance reports are for Tap In Office offices.');
   const { tz_offset_min: tz } = await env.DB.prepare('SELECT tz_offset_min FROM events WHERE id = ?1').bind(ev.id).first();
   const nowSecs = Math.floor(Date.now() / 1000);
   const today = Math.floor((nowSecs + tz * 60) / 86400);

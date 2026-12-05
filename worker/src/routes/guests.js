@@ -329,7 +329,7 @@ export async function rsvp({ request, env }) {
   return json(await invitationOut(env, { ...g, rsvp: b.response, attending }));
 }
 
-// ---- Tap In for Business: visitors ----------------------------------------------------------------------
+// ---- Tap In Office: visitors ----------------------------------------------------------------------
 // A visitor is invited ahead (the office sends a one-tap link: no app, no account) or checked in at the door as a
 // walk-in. Their pass works only inside its window, by default the rest of the day in the office's time zone.
 
@@ -351,7 +351,7 @@ function visitorFields(b) {
   return { name, contact, host, purpose };
 }
 async function workplace(env, ev) {
-  if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Visitors are for Tap In for Business offices.');
+  if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Visitors are for Tap In Office offices.');
   return (await env.DB.prepare('SELECT tz_offset_min FROM events WHERE id = ?1').bind(ev.id).first()).tz_offset_min;
 }
 const visitorOut = async (env, origin, g) => ({ ...g, link: `${origin}/i/#${await inviteLinkToken(env.SECRET_PEPPER, g.id)}` });

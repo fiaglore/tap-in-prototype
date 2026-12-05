@@ -1,4 +1,4 @@
-/* The Tap In for Business front door: two boxes, Staff and Admin. */
+/* The Tap In Office front door: two boxes, Staff and Admin. */
 .start{max-width:760px;padding-top:28px;padding-bottom:40px}
 .start h1{font-size:clamp(28px,6vw,40px);margin-top:6px}
 .start .lede{color:var(--muted);margin-top:8px}
@@ -18,10 +18,10 @@
 html.is-native .events-link{display:none}
 @media (max-width:620px){.roles{grid-template-columns:1fr}.role{min-height:0}}
 
-/* On the "Tap to enter" screen of the Business app: Staff and Admin replace the single tap button. */
+/* On the "Tap to enter" screen of the Office app: Staff and Admin replace the single tap button. */
 .intro-roles{display:none}
-html.is-bizenter .tapbtn{display:none}
-html.is-bizenter .intro-roles{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(520px,92vw);margin-top:26px;position:relative;z-index:3}
+html.is-officeenter .tapbtn{display:none}
+html.is-officeenter .intro-roles{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(520px,92vw);margin-top:26px;position:relative;z-index:3}
 .intro-roles .role{min-height:0;padding:16px;text-align:left;font:inherit;cursor:pointer}
 .intro-roles .role h2{font-size:22px;margin-top:4px}
 .intro-roles .role p{font-size:13px;flex:0}

@@ -1,11 +1,11 @@
 // Classic script loaded in <head> so the right colours apply before first paint.
 (function () {
   document.documentElement.classList.add('js'); // lets pages hide things for scroll reveals only when scripts run
-  // Each Tap In product has its own colours (css/tapin.css, data-brand): Business is white and navy. The business hostname, the Business
-  // phone app (it opens with ?source=bizapp and remembers it) and anything marked data-brand already on the page.
+  // Each Tap In product has its own colours (css/tapin.css, data-brand): Tap In Office is white and navy. The office hostname, the Office
+  // phone app (it opens with ?source=officeapp and remembers it) and anything marked data-brand already on the page.
   try {
     var brand = document.documentElement.getAttribute('data-brand');
-    if (!brand && (/^business\./i.test(location.hostname) || /[?&]source=bizapp\b/.test(location.search) || localStorage.getItem('tapin.bizapp') === '1')) brand = 'business';
+    if (!brand && (/^office\./i.test(location.hostname) || /[?&]source=(?:office|biz)app\b/.test(location.search) || localStorage.getItem('tapin.officeapp') === '1' || localStorage.getItem('tapin.bizapp') === '1')) brand = 'office';   // bizapp: the app's old name, still recognised
     // Tap In Residence: its hostname, its phone app (?source=residenceapp, remembered), and its own pages wherever they are served.
     if (!brand && (/^residence\./i.test(location.hostname) || /[?&]source=residenceapp\b/.test(location.search) || localStorage.getItem('tapin.residenceapp') === '1' || /^\/(residence|resident|security|manager)(\/|$)/.test(location.pathname))) brand = 'residence';
     if (brand) document.documentElement.setAttribute('data-brand', brand);
@@ -34,7 +34,7 @@
     document.documentElement.setAttribute('data-mode', m);
     var meta = document.querySelector('meta[name="theme-color"]');
     var brand = document.documentElement.getAttribute('data-brand');
-    var bar = { business: ['#FFFFFF', '#071E47'], residence: ['#FFF9F4', '#2A1208'] }[brand] || ['#F7F2F8', '#2B1B2D'];
+    var bar = { office: ['#FFFFFF', '#071E47'], residence: ['#FFF9F4', '#2A1208'] }[brand] || ['#F7F2F8', '#2B1B2D'];
     if (meta) meta.setAttribute('content', m === 'light' ? bar[0] : bar[1]);
   }
   apply();

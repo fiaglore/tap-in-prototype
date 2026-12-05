@@ -11,7 +11,7 @@ let saved = {};
 try { saved = JSON.parse(localStorage.getItem('tapin-signin') || '{}'); } catch {}
 
 const back = () => (typeof saved.ret === 'string' && /^\/(app|organiser|offices)\/$/.test(saved.ret) ? saved.ret : '/app/');
-// The emailed link signs in to whichever area asked for it: the organiser and Business consoles are separate from the app.
+// The emailed link signs in to whichever area asked for it: the organiser and Office consoles are separate from the app.
 const area = () => (/^\/(organiser|offices)\/$/.test(saved.ret || '') ? 'console' : 'app');
 const fail = (msg) => mount(root, h('h2', {}, 'That link did not work'), h('p', { class: 'muted', style: 'margin-top:6px' }, msg),
   h('a', { class: 'btn primary block', style: 'margin-top:16px', href: back() }, 'Request a new link'));

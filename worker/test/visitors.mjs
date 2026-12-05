@@ -1,4 +1,4 @@
-// Tap In for Business visitors: one-tap visitor links and walk-in check-in. Run with: node test/visitors.mjs
+// Tap In Office visitors: one-tap visitor links and walk-in check-in. Run with: node test/visitors.mjs
 import assert from 'node:assert/strict';
 import { client, makeEnv, signIn } from './harness.mjs';
 import { endOfDay } from '../src/routes/guests.js';

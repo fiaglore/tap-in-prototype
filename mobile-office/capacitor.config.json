@@ -1,0 +1,34 @@
+{
+  "appId": "world.tapin.office",
+  "appName": "Tap In Office",
+  "webDir": "www",
+  "server": {
+    "url": "https://office.tap-in.world/enter/?source=officeapp",
+    "cleartext": false,
+    "allowNavigation": [
+      "office.tap-in.world",
+      "www.tap-in.world",
+      "tap-in.world"
+    ]
+  },
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#0A2A5E"
+  },
+  "android": {
+    "backgroundColor": "#0A2A5E",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "launchShowDuration": 0,
+      "backgroundColor": "#0A2A5E",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0A2A5E"
+    }
+  }
+}

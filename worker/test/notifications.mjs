@@ -30,7 +30,7 @@ const org = await signIn(env, 'boss@notify.test', freshIp(), 'Boss');
 const off = (await org.post('/api/events', { kind: 'workplace', name: 'Acme HQ', require_photo: false, zones: ['Front door'], tiers: [{ name: 'Staff', zones: ['Front door'] }] })).body;
 const id = off.event.id;
 const staff = off.tiers[0].id;
-// A console sign-in (the Business console is a separate session from the app).
+// A console sign-in (the Office console is a separate session from the app).
 const C = { headers: { 'X-Tap-In-Area': 'console' } };
 async function consoleIn(identifier) {
   const c = client(env, freshIp());

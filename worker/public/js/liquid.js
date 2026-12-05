@@ -10,7 +10,7 @@
   if (document.documentElement.classList.contains('is-native')) return;   // the phone app skips the moving background
   var calm = body.getAttribute('data-fx') === 'calm';
   var brand = document.documentElement.getAttribute('data-brand');
-  var navy = document.documentElement.getAttribute('data-brand') === 'business';
+  var navy = document.documentElement.getAttribute('data-brand') === 'office';
   var baseHue = brand ? 0 : parseFloat(body.getAttribute('data-hue')) || 0;   // each brand has its own palette; the hue tint is only for the plum brand
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

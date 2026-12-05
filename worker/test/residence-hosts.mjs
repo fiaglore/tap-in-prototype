@@ -1,4 +1,4 @@
-// Tap In Residence on its own hostname, and kept apart from Tap In and Tap In for Business. Run with: node test/residence-hosts.mjs
+// Tap In Residence on its own hostname, and kept apart from Tap In and Tap In Office. Run with: node test/residence-hosts.mjs
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
 import { client, makeEnv, signIn } from './harness.mjs';
@@ -11,9 +11,9 @@ async function test(name, fn) {
 }
 const group = (t) => console.log('\n' + t);
 
-const MAIN = 'www.tapin.test', BIZ = 'business.tapin.test', RES = 'residence.tapin.test';
+const MAIN = 'www.tapin.test', BIZ = 'office.tapin.test', RES = 'residence.tapin.test';
 const assets = { fetch: async (req) => new Response('asset:' + new URL(req.url).pathname, { status: 200 }) };
-const env = makeEnv({ MAIN_HOST: MAIN, BUSINESS_HOST: BIZ, RESIDENCE_HOST: RES, ASSETS: assets });
+const env = makeEnv({ MAIN_HOST: MAIN, OFFICE_HOST: BIZ, RESIDENCE_HOST: RES, ASSETS: assets });
 const get = (url) => worker.fetch(new Request(url, { redirect: 'manual' }), env, {});
 const where = (r) => r.headers.get('Location');
 let ipN = 1;
@@ -33,7 +33,7 @@ await test('event and office pages send people to their own products', async () 
   assert.equal(where(await get(`https://${RES}/play/`)), `https://${MAIN}/play/`);
   assert.equal(where(await get(`https://${RES}/organiser/`)), `https://${MAIN}/organiser/`);
   assert.equal(where(await get(`https://${RES}/offices/`)), `https://${BIZ}/offices/`);
-  assert.equal(where(await get(`https://${RES}/business/`)), `https://${BIZ}/`);
+  assert.equal(where(await get(`https://${RES}/office/`)), `https://${BIZ}/`);
 });
 
 group('The other hosts send Residence pages to the residence host');
@@ -46,14 +46,14 @@ await test('the main and business hosts redirect Residence pages, keeping the qu
   }
 });
 await test('the main and business hosts are unchanged otherwise', async () => {
-  assert.equal(await (await get(`https://${BIZ}/`)).text(), 'asset:/business/');
+  assert.equal(await (await get(`https://${BIZ}/`)).text(), 'asset:/office/');
   assert.equal(await (await get(`https://${MAIN}/`)).text(), 'asset:/');
   assert.equal(where(await get(`https://${MAIN}/offices/`)), `https://${BIZ}/offices/`);
   assert.equal((await get(`https://${MAIN}/enter/`)).status, 200);
   assert.equal(await (await get(`https://${BIZ}/enter/`)).text(), 'asset:/enter/', 'Business keeps the shared front door');
 });
 await test('with no residence host set, nothing about Residence redirects (workers.dev, localhost, Business-only setups)', async () => {
-  const bizOnly = makeEnv({ MAIN_HOST: MAIN, BUSINESS_HOST: BIZ, ASSETS: assets });
+  const bizOnly = makeEnv({ MAIN_HOST: MAIN, OFFICE_HOST: BIZ, ASSETS: assets });
   const r = await worker.fetch(new Request(`https://${MAIN}/manager/`, { redirect: 'manual' }), bizOnly, {});
   assert.equal(r.status, 200);
   const bare = makeEnv({ ASSETS: assets });
@@ -64,7 +64,7 @@ group('Which product is asking');
 await test('/api/config reports the audience', async () => {
   assert.equal((await client(env, freshIp(), RES).get('/api/config')).body.audience, 'residence');
   assert.equal((await client(env, freshIp(), MAIN).get('/api/config')).body.audience, 'main');
-  assert.equal((await client(env, freshIp(), BIZ).get('/api/config')).body.audience, 'business');
+  assert.equal((await client(env, freshIp(), BIZ).get('/api/config')).body.audience, 'office');
   assert.match((await client(env, freshIp(), RES).get('/api/config')).body.residence_url, /^https:\/\/residence\.tapin\.test\/start\/$/);
 });
 
@@ -86,7 +86,7 @@ await test('estate routes answer on the residence host and nowhere else', async 
   assert.equal((await mgr.get('/api/residence/estates')).body.estates.length, 1, 'nothing was created on the other hosts');
 });
 
-group('Estate passes never appear in Tap In or Tap In for Business');
+group('Estate passes never appear in Tap In or Tap In Office');
 const boss = await signIn(env, 'boss@sep.test', freshIp(), 'Boss');
 const mk = async (body) => (await boss.post('/api/events', body)).body;
 const fest = await mk({ name: 'Palm Fest', zones: ['Gate'], tiers: [{ name: 'GA', zones: ['Gate'] }] });
@@ -114,7 +114,7 @@ await test('Residence refuses ticket and office codes, and does not use them up'
   const a = await res.post('/api/claim', { code: await code(fest) });
   assert.equal(a.status, 409); assert.equal(a.body.error.code, 'use_main_app');
   const b = await res.post('/api/claim', { code: await code(office) });
-  assert.equal(b.status, 409); assert.equal(b.body.error.code, 'use_business_app');
+  assert.equal(b.status, 409); assert.equal(b.body.error.code, 'use_office_app');
 });
 await test('each host shows only its own passes', async () => {
   assert.equal((await main.post('/api/claim', { code: await code(fest) })).status, 201);

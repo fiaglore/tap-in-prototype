@@ -1,17 +1,17 @@
 // "Our services": one dropdown in the top bar of every page that links the three Tap In products to each other: Tap In (events),
-// Tap In for Business (offices) and Tap In Residence (estates). On phones the same links sit in the Menu panel. Inside the phone apps
+// Tap In Office (offices) and Tap In Residence (estates). On phones the same links sit in the Menu panel. Inside the phone apps
 // it stays out of the way (each app is one product). Classic script, no dependencies.
 (function () {
   'use strict';
   if (document.documentElement.classList.contains('is-native')) return;
   var h = location.hostname, p = location.pathname;
   var live = /(^|\.)tap-in\.world$/i.test(h);
-  var here = /^business\./i.test(h) ? 'business' : /^residence\./i.test(h) ? 'residence'
+  var here = /^office\./i.test(h) ? 'office' : /^residence\./i.test(h) ? 'residence'
     : live ? 'main'
-    : /^\/(business|offices|start|checkin)(\/|$)/.test(p) ? 'business' : /^\/(residence|resident|security|manager)(\/|$)/.test(p) ? 'residence' : 'main';
+    : /^\/(business|office|offices|start|checkin)(\/|$)/.test(p) ? 'office' : /^\/(residence|resident|security|manager)(\/|$)/.test(p) ? 'residence' : 'main';
   var PRODUCTS = [
     { id: 'main', name: 'Tap In', note: 'Events, tickets and venues', href: live ? 'https://www.tap-in.world/' : '/' },
-    { id: 'business', name: 'Tap In for Business', note: 'Offices: staff and visitor check-in', href: live ? 'https://business.tap-in.world/' : '/business/' },
+    { id: 'office', name: 'Tap In Office', note: 'Offices: staff and visitor check-in', href: live ? 'https://office.tap-in.world/' : '/office/' },
     { id: 'residence', name: 'Tap In Residence', note: 'Estates and apartment blocks', href: live ? 'https://residence.tap-in.world/' : '/residence/' }
   ];
   var uid = 0;

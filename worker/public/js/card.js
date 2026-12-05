@@ -4,8 +4,8 @@ import { h } from './dom.js';
 const NS = 'http://www.w3.org/2000/svg';
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
-// Each Tap In product has its own card colours: plum for Tap In, white and navy for Tap In for Business, burnt orange for Tap In Residence. Same card design.
-const BIZ = document.documentElement.getAttribute('data-brand') === 'business';
+// Each Tap In product has its own card colours: plum for Tap In, white and navy for Tap In Office, burnt orange for Tap In Residence. Same card design.
+const BIZ = document.documentElement.getAttribute('data-brand') === 'office';
 const MAIN_PRESETS = {
   Plum: { c1: '#6C4A6C', c2: '#2B1B2D', pat: 'arcs', fin: 'matte', type: 'bold' },
   Lilac: { c1: '#B5A0CC', c2: '#6C4A6C', pat: 'dots', fin: 'grain', type: 'bold' },

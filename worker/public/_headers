@@ -43,9 +43,9 @@
   Content-Type: application/vnd.android.package-archive
   Content-Disposition: attachment; filename="tap-in.apk"
   Cache-Control: no-cache
-/download/tap-in-business.apk
+/download/tap-in-office.apk
   Content-Type: application/vnd.android.package-archive
-  Content-Disposition: attachment; filename="tap-in-business.apk"
+  Content-Disposition: attachment; filename="tap-in-office.apk"
   Cache-Control: no-cache
 
 /notify-sw.js

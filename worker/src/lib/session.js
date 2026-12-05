@@ -1,7 +1,7 @@
 import { base64url, hmacHex, nowSec, randomBytes } from './util.js';
 import { readCookies } from './http.js';
 
-// Two separate sign-ins: the attendee app, and the organiser/Business console. Each has its own cookie and its own sessions,
+// Two separate sign-ins: the attendee app, and the organiser/Office console. Each has its own cookie and its own sessions,
 // so signing in to one does not sign you in to the other. The pages say which one they mean with the X-Tap-In-Area header
 // (the console pages send "console"); anything else is the app. The header only chooses which of the caller's own cookies to
 // read, so it cannot be used to borrow someone else's session.

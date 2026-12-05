@@ -25,7 +25,7 @@ import * as discounts from './routes/discounts.js';
 import * as mfa from './routes/mfa.js';
 import * as apikeys from './routes/apikeys.js';
 import * as v1 from './routes/v1.js';
-import * as biz from './routes/business.js';
+import * as officeRoutes from './routes/office.js';
 import * as checkin from './routes/checkin.js';
 import * as notifications from './routes/notifications.js';
 import * as perfRoutes from './routes/performance.js';
@@ -44,7 +44,7 @@ import * as visits from './routes/residence-visits.js';
 
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
 const ROUTES = [
-  ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), business_url: env.BUSINESS_HOST ? `https://${String(env.BUSINESS_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
+  ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), office_url: env.OFFICE_HOST ? `https://${String(env.OFFICE_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
   ['POST', '/api/auth/otp/request', 'none', auth.otpRequest],
   ['POST', '/api/auth/otp/verify', 'none', auth.otpVerify],
   ['POST', '/api/auth/email-link/complete', 'none', auth.emailLinkComplete],
@@ -133,20 +133,20 @@ const ROUTES = [
   ['POST', '/api/gate/sync', 'none', gate.gateSync],
   ['POST', '/api/gate/walkin', 'none', gate.gateWalkin],
   ['GET', '/api/events/:id/visitors', 'user', guests.listVisitors],
-  ['GET', '/api/events/:id/departments', 'user', biz.listDepartments],
-  ['POST', '/api/events/:id/departments', 'user', biz.createDepartment],
-  ['PATCH', '/api/events/:id/departments/:depId', 'user', biz.renameDepartment],
-  ['DELETE', '/api/events/:id/departments/:depId', 'user', biz.deleteDepartment],
-  ['POST', '/api/events/:id/people/profile', 'user', biz.setProfile],
-  ['POST', '/api/events/:id/visitors/:guestId/checkout', 'user', biz.checkoutVisitor],
-  ['GET', '/api/events/:id/on-site', 'user', biz.onSite],
-  ['GET', '/api/events/:id/incidents', 'user', biz.listIncidents],
-  ['GET', '/api/events/:id/incidents.csv', 'user', biz.incidentsCsv],
-  ['POST', '/api/events/:id/incidents', 'user', biz.createIncident],
-  ['POST', '/api/events/:id/incidents/:incidentId/resolve', 'user', biz.resolveIncident],
-  ['GET', '/api/events/:id/members', 'user', biz.listMembers],
-  ['POST', '/api/events/:id/members', 'user', biz.addMember],
-  ['POST', '/api/events/:id/members/:memberId/remove', 'user', biz.removeMember],
+  ['GET', '/api/events/:id/departments', 'user', officeRoutes.listDepartments],
+  ['POST', '/api/events/:id/departments', 'user', officeRoutes.createDepartment],
+  ['PATCH', '/api/events/:id/departments/:depId', 'user', officeRoutes.renameDepartment],
+  ['DELETE', '/api/events/:id/departments/:depId', 'user', officeRoutes.deleteDepartment],
+  ['POST', '/api/events/:id/people/profile', 'user', officeRoutes.setProfile],
+  ['POST', '/api/events/:id/visitors/:guestId/checkout', 'user', officeRoutes.checkoutVisitor],
+  ['GET', '/api/events/:id/on-site', 'user', officeRoutes.onSite],
+  ['GET', '/api/events/:id/incidents', 'user', officeRoutes.listIncidents],
+  ['GET', '/api/events/:id/incidents.csv', 'user', officeRoutes.incidentsCsv],
+  ['POST', '/api/events/:id/incidents', 'user', officeRoutes.createIncident],
+  ['POST', '/api/events/:id/incidents/:incidentId/resolve', 'user', officeRoutes.resolveIncident],
+  ['GET', '/api/events/:id/members', 'user', officeRoutes.listMembers],
+  ['POST', '/api/events/:id/members', 'user', officeRoutes.addMember],
+  ['POST', '/api/events/:id/members/:memberId/remove', 'user', officeRoutes.removeMember],
   ['GET', '/api/events/:id/attendance', 'user', attendance.attendance],
   ['GET', '/api/events/:id/attendance.csv', 'user', attendance.attendanceCsv],
   ['POST', '/api/events/:id/visitors', 'user', guests.addVisitor],

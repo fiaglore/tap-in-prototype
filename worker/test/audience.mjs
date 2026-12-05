@@ -1,4 +1,4 @@
-// Tap In and Tap In for Business are separate: the main app shows no office passes, the Business app shows only office passes.
+// Tap In and Tap In Office are separate: the main app shows no office passes, the Office app shows only office passes.
 // Run with: node test/audience.mjs
 import assert from 'node:assert/strict';
 import { client, makeEnv, signIn } from './harness.mjs';
@@ -11,8 +11,8 @@ async function test(name, fn) {
 }
 const group = (t) => console.log('\n' + t);
 
-const MAIN = 'www.tapin.test', BIZ = 'business.tapin.test';
-const env = makeEnv({ MAIN_HOST: MAIN, BUSINESS_HOST: BIZ });
+const MAIN = 'www.tapin.test', BIZ = 'office.tapin.test';
+const env = makeEnv({ MAIN_HOST: MAIN, OFFICE_HOST: BIZ });
 let ipN = 1;
 const freshIp = () => '10.55.' + Math.floor(ipN / 250) + '.' + (ipN++ % 250 + 1);
 
@@ -29,7 +29,7 @@ group('Which product is asking');
 await test('the config says which product the hostname belongs to', async () => {
   assert.equal((await client(env, freshIp(), MAIN).get('/api/config')).body.audience, 'main');
   assert.equal((await client(env, freshIp(), 'tap-in.test').get('/api/config')).body.audience, null, 'an unknown host is neither');
-  assert.equal((await client(env, freshIp(), BIZ).get('/api/config')).body.audience, 'business');
+  assert.equal((await client(env, freshIp(), BIZ).get('/api/config')).body.audience, 'office');
   const bare = makeEnv();
   assert.equal((await client(bare, freshIp()).get('/api/config')).body.audience, null, 'with no hostnames set up nothing is separated');
 });
@@ -41,16 +41,16 @@ await test('setup: one person holds an office pass and an event ticket', async (
   bizC = await on(BIZ, 'sam@aud.test', 'Sam Staff');
   // A ticket, added in the main app.
   assert.equal((await mainC.post('/api/claim', { code: await festCode() })).status, 201);
-  // Office access added by the admin to Sam's email, then added in the Business app.
+  // Office access added by the admin to Sam's email, then added in the Office app.
   await boss.post(`/api/events/${office.event.id}/people`, { tier_id: office.tiers[0].id, people: [{ contact: 'sam@aud.test', name: 'Sam Staff' }] });
 });
 await test('the main app waiting list and passes show no office access, and say it moved', async () => {
   const r = (await mainC.get('/api/me')).body;
   assert.equal(r.waiting.length, 0);
   assert.deepEqual(r.passes.map((p) => p.event.kind), ['event']);
-  assert.equal(r.office_moved, 1, 'one office invite is waiting in Tap In Business');
+  assert.equal(r.office_moved, 1, 'one office invite is waiting in Tap In Office');
 });
-await test('the Business app shows only the office access', async () => {
+await test('the Office app shows only the office access', async () => {
   const r = (await bizC.get('/api/me')).body;
   assert.equal(r.waiting.length, 1);
   assert.equal(r.waiting[0].event.kind, 'workplace');
@@ -69,11 +69,11 @@ await test('after claiming, the main app counts it as moved and still shows the 
 });
 
 group('Adding passes');
-await test('an office invite code is refused in the main app, and a ticket code in the Business app, without being used up', async () => {
+await test('an office invite code is refused in the main app, and a ticket code in the Office app, without being used up', async () => {
   const oc = await officeCode(), fc = await festCode();
   const a = await mainC.post('/api/claim', { code: oc });
-  assert.equal(a.status, 409); assert.equal(a.body.error.code, 'use_business_app');
-  assert.match(a.body.error.message, /Tap In Business/);
+  assert.equal(a.status, 409); assert.equal(a.body.error.code, 'use_office_app');
+  assert.match(a.body.error.message, /Tap In Office/);
   const b = await bizC.post('/api/claim', { code: fc });
   assert.equal(b.status, 409); assert.equal(b.body.error.code, 'use_main_app');
   // Neither code was spent: each works in the right app.
@@ -100,7 +100,7 @@ async function consoleOnly(host, email) {
   assert.equal((await c.post('/api/auth/otp/verify', { identifier: email, code: r.body.dev_code }, CON)).status, 200);
   return c;
 }
-await test('an Admin sign-in on the Business host can be reused for Staff, with no new email link', async () => {
+await test('an Admin sign-in on the Office host can be reused for Staff, with no new email link', async () => {
   const c = await consoleOnly(BIZ, 'both@aud.test');
   assert.equal((await c.get('/api/me')).status, 401, 'no Staff session yet');
   const r = await c.post('/api/auth/app/link', {});
@@ -117,7 +117,7 @@ await test('linking needs an Admin sign-in, and does not exist on the main app',
   assert.equal((await staffOnly.post('/api/auth/app/link', {})).status, 401, 'a Staff session cannot make itself an Admin one this way');
   const c = await consoleOnly(MAIN, 'main-console@aud.test');
   const r = await c.post('/api/auth/app/link', {});
-  assert.equal(r.status, 403); assert.equal(r.body.error.code, 'not_business');
+  assert.equal(r.status, 403); assert.equal(r.body.error.code, 'not_office');
   assert.equal((await c.get('/api/me')).status, 401, 'the main app stays a separate sign-in');
 });
 await test('a different email can be used for Staff while Admin keeps the first', async () => {
