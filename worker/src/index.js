@@ -173,6 +173,8 @@ const ROUTES = [
   ['GET', '/api/push/key', 'none', notifications.pushKey],
   ['POST', '/api/me/push/subscribe', 'user', notifications.subscribe],
   ['POST', '/api/me/push/unsubscribe', 'user', notifications.unsubscribe],
+  ['POST', '/api/me/devices', 'user', notifications.registerDevice],
+  ['POST', '/api/me/devices/remove', 'user', notifications.removeDevice],
 
   ['GET', '/api/wallet', 'user', wallet.wallet],
   ['POST', '/api/wallet/topup', 'user', wallet.topup],

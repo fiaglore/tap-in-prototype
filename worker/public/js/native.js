@@ -45,6 +45,43 @@
     }
   };
 
+  // Phone notifications (Firebase Cloud Messaging). Nothing happens until the app was built with its google-services.json (see the app's README)
+  // and the server has FCM_SERVICE_ACCOUNT; without them the plugin reports an error and the in-app bell carries on as before.
+  var Push = P.PushNotifications;
+  var has = function (c) { return !!(root.classList && root.classList.contains && root.classList.contains(c)); };
+  var APP = has('is-res') ? 'residence' : has('is-biz') ? 'business' : 'app';
+  var AREA = /^\/(organiser|offices|security|manager)(\/|$)/.test(location.pathname) ? 'console' : 'app';
+  var TOKEN_KEY = 'tapin.pushtoken';
+  function tellServer(path, token) {
+    return fetch('/api' + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Tap-In-Area': AREA },
+      body: JSON.stringify({ token: token, platform: C.getPlatform ? C.getPlatform() : 'android', app: APP }) }).then(function (r) { return r.ok; }, function () { return false; });
+  }
+  if (Push && Push.addListener) {
+    Push.addListener('registration', function (t) {
+      if (t && t.value) tellServer('/me/devices', t.value).then(function (ok) { if (ok) try { localStorage.setItem(TOKEN_KEY, t.value); } catch (e) {} });
+    });
+    Push.addListener('registrationError', function () {});
+    // Tapping a notification opens the page it is about (only paths on this site).
+    Push.addListener('pushNotificationActionPerformed', function (a) {
+      var u = a && a.notification && a.notification.data && a.notification.data.url;
+      if (typeof u === 'string' && /^\/(?!\/)[\w\-./?=&#%]*$/.test(u)) location.href = u;
+    });
+    call('PushNotifications', 'createChannel', { id: 'tapin-alerts', name: 'Gate and visitor alerts', description: 'Someone at the gate, arrivals, check-ins', importance: 5, visibility: 0, vibration: true });
+    // Already allowed: quietly refresh this phone's address each time the app opens (it can change).
+    if (Push.checkPermissions) Push.checkPermissions().then(function (r) { if (r && r.receive === 'granted') Push.register(); }, function () {});
+  }
+  window.TapInNative = window.TapInNative || {};
+  window.TapInNative.pushState = function () { return Push && Push.checkPermissions ? Push.checkPermissions().then(function (r) { return r.receive; }, function () { return 'unavailable'; }) : Promise.resolve('unavailable'); };
+  window.TapInNative.enablePush = function () {
+    if (!Push || !Push.requestPermissions) return Promise.resolve(false);
+    return Push.requestPermissions().then(function (r) { if (r.receive !== 'granted') return false; Push.register(); return true; }, function () { return false; });
+  };
+  // Signing out: this phone must stop ringing for the person who just left.
+  window.TapInNative.disablePush = function () {
+    var token = ''; try { token = localStorage.getItem(TOKEN_KEY) || ''; localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    return token ? tellServer('/me/devices/remove', token) : Promise.resolve(true);
+  };
+
   // a light tap of feedback when a main button is pressed
   document.addEventListener('pointerdown', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('.btn.primary, .tab, .tapbtn') : null;

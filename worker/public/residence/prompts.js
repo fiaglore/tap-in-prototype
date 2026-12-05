@@ -29,7 +29,8 @@ export function installCard({ compact = false } = {}) {
 // "Get told when a visitor arrives": asks the browser for permission and subscribes this device. Hidden once it is on, or when this
 // browser cannot do it (it then says why, and what to do).
 export async function notifyCard() {
-  if (native() || dismissed('notify')) return null;
+  if (dismissed('notify')) return null;
+  if (native()) return nativeNotifyCard();
   let n;
   try { n = await import('/js/notify.js'); } catch { return null; }
   const T = window.TapInstall;
@@ -53,4 +54,25 @@ export async function notifyCard() {
       e.target.disabled = true; note.textContent = '';
       try { await n.turnOnPush(); e.target.closest('.prompt').remove(); toast('Notifications are on'); } catch (ex) { note.textContent = ex.message; e.target.disabled = false; }
     } }, 'Turn on notifications'), note);
+}
+
+// Inside the phone app: ask Android (or iPhone) for permission to notify, once, and only when the server can send phone notifications.
+async function nativeNotifyCard() {
+  const N = window.TapInNative;
+  if (!N || !N.pushState || !N.enablePush) return null;
+  let prefs;
+  try { prefs = await get('/me/notifications/prefs'); } catch { return null; }
+  if (!prefs.native_push_available) return null;
+  const st = await N.pushState();
+  const card = (title, ...kids) => h('div', { class: 'card pad prompt' }, h('h3', {}, title), ...kids);
+  if (st === 'denied') return card('Notifications are blocked', h('p', { class: 'muted' }, 'Allow notifications for Tap In Residence in the phone\'s settings to be told when a visitor reaches the gate.'));
+  if (st !== 'prompt' && st !== 'prompt-with-rationale') return null;
+  const note = h('p', { class: 'hint', role: 'status' });
+  return card('Get told when visitors arrive',
+    h('p', { class: 'muted' }, 'Turn on notifications and this phone will buzz when your visitor reaches the gate, or when the gate needs you to approve someone, even when the app is closed.'),
+    h('button', { class: 'btn primary', type: 'button', style: 'margin-top:10px', onclick: async (e) => {
+      e.target.disabled = true;
+      if (await N.enablePush()) { e.target.closest('.prompt').remove(); toast('Notifications are on'); } else { note.textContent = 'Notifications were not allowed.'; e.target.disabled = false; }
+    } }, 'Turn on notifications'), note,
+    h('button', { class: 'btn ghost small', type: 'button', style: 'margin-top:10px', onclick: (e) => { dismiss('notify'); e.target.closest('.prompt').remove(); } }, 'Not now'));
 }

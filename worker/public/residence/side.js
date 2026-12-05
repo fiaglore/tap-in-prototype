@@ -45,7 +45,7 @@ export async function startSide({ side, title, tabs, defaultTab, build }) {
       if (linked) {
         me = linked;
         const other = cfg.area === 'app' ? 'Security or Manager' : 'Resident';
-        import('/js/linkbar.js').then((m) => m.showLinkBar({ who: who(me.user), side: cfg.label, other, onChange: async () => { await post('/auth/logout').catch(() => {}); optOut(); showSignIn(); } })).catch(() => {});
+        import('/js/linkbar.js').then((m) => m.showLinkBar({ who: who(me.user), side: cfg.label, other, onChange: async () => { await stopPhonePush(); await post('/auth/logout').catch(() => {}); optOut(); showSignIn(); } })).catch(() => {});
       }
     }
   } catch (ex) {
@@ -106,7 +106,11 @@ export function noAccess(ctx, text) {
       h('button', { class: 'btn ghost', type: 'button', onclick: () => signOut(true) }, 'Use a different email')));
 }
 
+// This phone must stop ringing for the person who is leaving (the phone app only).
+const stopPhonePush = () => (window.TapInNative && window.TapInNative.disablePush ? window.TapInNative.disablePush().catch(() => {}) : Promise.resolve());
+
 async function signOut() {
+  await stopPhonePush();
   await post('/auth/logout').catch(() => {});
   optOut();
   location.reload();

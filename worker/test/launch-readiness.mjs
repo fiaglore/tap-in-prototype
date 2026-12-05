@@ -115,7 +115,7 @@ await test('a demo, unconfigured Worker has blockers; a configured one has none'
   const bad = readiness(makeEnv({ OTP_MODE: 'demo', SECRET_PEPPER: 'short', TICKET_CHECKOUT: 'mock', ALLOW_DEMO_OTP: undefined }));
   assert.equal(bad.ready, false);
   for (const id of ['otp_mode', 'secret_pepper', 'checkout']) assert.ok(bad.checks.some((c) => c.id === id && c.level === 'blocker'), id);
-  const good = readiness(makeEnv({ OTP_MODE: 'live', TICKET_CHECKOUT: 'off', PAYMENTS_MODE: 'off', RESEND_API_KEY: 'k', EMAIL_FROM: 'Tap In <a@tap-in.world>', SMS_PROVIDER: 'termii', TERMII_API_KEY: 'k', SMS_SENDER_ID: 'T', STAFF_IDENTIFIERS: 'a@b.co', MAIN_HOST: 'a', BUSINESS_HOST: 'b', RESIDENCE_HOST: 'c', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'y' }));
+  const good = readiness(makeEnv({ OTP_MODE: 'live', TICKET_CHECKOUT: 'off', PAYMENTS_MODE: 'off', RESEND_API_KEY: 'k', EMAIL_FROM: 'Tap In <a@tap-in.world>', SMS_PROVIDER: 'termii', TERMII_API_KEY: 'k', SMS_SENDER_ID: 'T', STAFF_IDENTIFIERS: 'a@b.co', MAIN_HOST: 'a', BUSINESS_HOST: 'b', RESIDENCE_HOST: 'c', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'y', FCM_SERVICE_ACCOUNT: JSON.stringify({ project_id: 'p', client_email: 'e@p.iam', private_key: 'k' }) }));
   assert.equal(good.ready, true); assert.equal(good.warnings, 0, JSON.stringify(good.checks.filter((c) => c.level !== 'ok')));
 });
 await test('the report never contains a secret value, and the staff-only route is invisible to everyone else', async () => {

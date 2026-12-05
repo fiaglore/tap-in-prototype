@@ -99,12 +99,25 @@ export function mountBell(slot, { into = false } = {}) {
     let p, sub = null;
     try { p = await get('/me/notifications/prefs'); sub = await currentSub(); } catch (ex) { return toast(ex.message); }
     if (!panel) return;
-    const toggle = (topic, field, value) => h('input', { type: 'checkbox', checked: value, 'aria-label': `${topic.label}: ${field === 'in_app' ? 'show in my notifications' : 'send to this browser'}`, onchange: async (e) => {
+    const toggle = (topic, field, value) => h('input', { type: 'checkbox', checked: value, 'aria-label': `${topic.label}: ${field === 'in_app' ? 'show in my notifications' : 'send to this ' + (native() ? 'phone' : 'browser')}`, onchange: async (e) => {
       try { await put('/me/notifications/prefs', { topic: topic.topic, [field]: e.target.checked }); } catch (ex) { e.target.checked = !e.target.checked; toast(ex.message); }
     } });
     const status = h('p', { class: 'hint', role: 'status', style: 'margin-top:8px' });
     const pushRow = native()
-      ? h('p', { class: 'hint', style: 'margin-top:12px' }, 'Phone notifications for the app are coming. For now, new items appear here.')
+      ? (p.native_push_available && window.TapInNative && window.TapInNative.enablePush
+        ? (() => {
+          const b = h('button', { class: 'btn primary small', type: 'button', style: 'margin-top:12px', hidden: true }, 'Turn on phone notifications');
+          const note = h('p', { class: 'hint', style: 'margin-top:6px' }, 'Checking…');
+          window.TapInNative.pushState().then((st) => {
+            if (st === 'granted') note.textContent = 'This phone will be told when something new arrives. Turn them off for a topic in the table above, or in the phone\'s settings.';
+            else if (st === 'denied') note.textContent = 'Notifications are blocked for this app. Allow them in the phone\'s settings for Tap In, then come back.';
+            else if (st === 'prompt' || st === 'prompt-with-rationale') { b.hidden = false; note.textContent = 'You will be asked for permission.'; }
+            else note.textContent = 'Phone notifications are not available in this version of the app.';
+          });
+          b.onclick = async () => { b.disabled = true; const ok = await window.TapInNative.enablePush(); if (ok) showPrefs(); else { status.textContent = 'Notifications were not allowed.'; b.disabled = false; } };
+          return h('div', {}, b, note);
+        })()
+        : h('p', { class: 'hint', style: 'margin-top:12px' }, 'Phone notifications are not switched on yet. New items appear here.'))
       : !pushSupported() || !p.push_available
         ? h('p', { class: 'hint', style: 'margin-top:12px' }, p.push_available === false ? 'Browser notifications are not switched on for this site yet.' : 'This browser cannot show notifications while the site is closed.')
         : (() => {
@@ -119,8 +132,8 @@ export function mountBell(slot, { into = false } = {}) {
     mount(panel,
       h('header', {}, h('h3', {}, 'Notification settings'), h('button', { class: 'btn ghost small', type: 'button', onclick: showList }, 'Back')),
       h('div', { class: 'notify-prefs' },
-        h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Topic'), h('th', {}, 'Show'), !native() && h('th', {}, 'Browser'))),
-          h('tbody', {}, p.topics.map((t) => h('tr', {}, h('td', {}, t.label), h('td', {}, toggle(t, 'in_app', t.in_app)), !native() && h('td', {}, toggle(t, 'push', t.push)))))),
+        h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Topic'), h('th', {}, 'Show'), h('th', {}, native() ? 'Phone' : 'Browser'))),
+          h('tbody', {}, p.topics.map((t) => h('tr', {}, h('td', {}, t.label), h('td', {}, toggle(t, 'in_app', t.in_app)), h('td', {}, toggle(t, 'push', t.push)))))),
         pushRow, status));
   }
 

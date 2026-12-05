@@ -282,6 +282,8 @@ export async function deleteAccountData(env, user) {
     // An invite made for this email or phone must not turn into one that anybody holding the code can use.
     env.DB.prepare("UPDATE invites SET bound_identifier = 'deleted:' || ?1 WHERE bound_identifier IN (?2, ?3)").bind(user.id, email, phone),
     env.DB.prepare('DELETE FROM user_photos WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM device_tokens WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?1').bind(user.id),
     // A place made for this phone or email in an estate must not be claimable by whoever signs up with it next.
     env.DB.prepare("UPDATE estate_residents SET status = 'removed', removed_at = ?3, user_id = NULL WHERE user_id = ?1 OR identifier IN (?2, ?4)").bind(user.id, email, nowSec(), phone),
     env.DB.prepare("UPDATE estate_staff SET status = 'removed' WHERE identifier IN (?1, ?2)").bind(email, phone),

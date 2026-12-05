@@ -2,6 +2,7 @@
 // that caused it.
 import { newId, nowSec } from './util.js';
 import { pushEnabled, wake } from './push.js';
+import { fcmEnabled, sendToDevice } from './fcm.js';
 
 export const TOPICS = {
   checkin: 'Check-in',
@@ -29,10 +30,10 @@ export async function tell(env, ctx, userIds, m) {
     await env.DB.batch(targets.map((id) => env.DB.prepare(
       'INSERT INTO notifications (id, user_id, area, topic, kind, title, body, url, event_id, tag, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)'
     ).bind(newId(14), id, m.area === 'console' ? 'console' : 'app', m.topic, String(m.kind).slice(0, 60), String(m.title).slice(0, 120), m.body ? String(m.body).slice(0, 300) : null, safeUrl(m.url), m.event_id || null, m.tag || null, now)));
-    if (pushEnabled(env)) {
+    if (pushEnabled(env) || fcmEnabled(env)) {
       const wantPush = targets.filter((id) => prefs.get(id)?.push ?? 1);
       if (wantPush.length) {
-        const job = pushTo(env, wantPush, now);
+        const job = pushTo(env, wantPush, now, m);
         if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
       }
     }
@@ -43,7 +44,9 @@ export async function tell(env, ctx, userIds, m) {
   }
 }
 
-async function pushTo(env, userIds, now) {
+async function pushTo(env, userIds, now, m) {
+  if (fcmEnabled(env)) await pushToPhones(env, userIds, now, m);
+  if (!pushEnabled(env)) return;
   const subs = (await env.DB.prepare('SELECT id, endpoint, fail_count FROM push_subscriptions WHERE user_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(userIds)).all()).results;
   await Promise.all(subs.map(async (s) => {
     const status = await wake(env, s, now);
@@ -66,4 +69,15 @@ export async function officeStaffIds(env, eventId, { roles = ['security'], exclu
 
 export async function userIdByIdentifier(env, value) {
   return (await env.DB.prepare('SELECT id FROM users WHERE (email = ?1 OR phone = ?1) AND suspended_at IS NULL').bind(value).first())?.id || null;
+}
+
+// The Tap In phone apps: Firebase Cloud Messaging, with the notification's title (see lib/fcm.js).
+async function pushToPhones(env, userIds, now, m) {
+  const devices = (await env.DB.prepare('SELECT id, token, fail_count FROM device_tokens WHERE user_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(userIds)).all()).results;
+  await Promise.all(devices.map(async (d) => {
+    const r = await sendToDevice(env, d, { title: m.title, body: m.body, url: safeUrl(m.url), kind: m.kind, tag: m.tag }, { now });
+    if (r === 'ok') await env.DB.prepare('UPDATE device_tokens SET last_ok_at = ?2, fail_count = 0 WHERE id = ?1').bind(d.id, now).run();
+    else if (r === 'gone' || d.fail_count >= 4) await env.DB.prepare('DELETE FROM device_tokens WHERE id = ?1').bind(d.id).run();
+    else await env.DB.prepare('UPDATE device_tokens SET fail_count = fail_count + 1 WHERE id = ?1').bind(d.id).run();
+  }));
 }

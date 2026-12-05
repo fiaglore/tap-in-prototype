@@ -46,6 +46,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13 and later ask before an app may show notifications (visitor arrivals, gate approvals). Needs android/app/google-services.json, see README. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Phase 1 and 2 need nothing else: no camera and no location. Add CAMERA (a plate or ID photo at the gate) or location only when a
          feature needs them, and say why in the store listing. -->
 </manifest>

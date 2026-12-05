@@ -4,6 +4,7 @@ import { json, readJson } from '../lib/http.js';
 import { areaOf } from '../lib/session.js';
 import { TOPICS } from '../lib/inbox.js';
 import { pushEnabled, validEndpoint } from '../lib/push.js';
+import { fcmEnabled } from '../lib/fcm.js';
 
 const area = (request) => (areaOf(request) === 'console' ? 'console' : 'app');
 const MAX_SUBS = 10;
@@ -30,7 +31,7 @@ export async function markRead({ request, env, user }) {
 // GET /api/me/notifications/prefs
 export async function getPrefs({ env, user }) {
   const rows = new Map((await env.DB.prepare('SELECT topic, in_app, push FROM notification_prefs WHERE user_id = ?1').bind(user.id).all()).results.map((r) => [r.topic, r]));
-  return json({ topics: Object.entries(TOPICS).map(([topic, label]) => ({ topic, label, in_app: !!(rows.get(topic)?.in_app ?? 1), push: !!(rows.get(topic)?.push ?? 1) })), push_available: pushEnabled(env) });
+  return json({ topics: Object.entries(TOPICS).map(([topic, label]) => ({ topic, label, in_app: !!(rows.get(topic)?.in_app ?? 1), push: !!(rows.get(topic)?.push ?? 1) })), push_available: pushEnabled(env), native_push_available: fcmEnabled(env) });
 }
 
 // PUT /api/me/notifications/prefs { topic, in_app?, push? }
@@ -78,4 +79,30 @@ export async function pendingPush({ request, env, user }) {
   const rows = (await env.DB.prepare('SELECT * FROM notifications WHERE user_id = ?1 AND area = ?2 AND read_at IS NULL AND pushed_at IS NULL AND created_at > ?3 ORDER BY created_at LIMIT 5').bind(user.id, a, now - 86400).all()).results;
   if (rows.length) await env.DB.prepare('UPDATE notifications SET pushed_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(rows.map((r) => r.id)), now).run();
   return json({ notifications: rows.map(out) }, 200, { 'Cache-Control': 'no-store' });
+}
+
+// ---- Phone apps (native push) ----------------------------------------------------------------------------------------------
+const MAX_DEVICES = 10;
+// POST /api/me/devices { token, platform: "android" | "ios", app?: "app" | "business" | "residence" }
+export async function registerDevice({ request, env, user }) {
+  if (!fcmEnabled(env)) throw new HttpError(503, 'push_off', 'Phone notifications are not available yet.');
+  const b = await readJson(request);
+  const token = typeof b.token === 'string' ? b.token : '';
+  if (token.length < 20 || token.length > 4096 || !/^[\w:.\-]+$/.test(token)) throw new HttpError(400, 'invalid_token', 'That device token is not valid.');
+  if (!['android', 'ios'].includes(b.platform)) throw new HttpError(400, 'invalid_platform', 'Unknown platform.');
+  const app = ['app', 'business', 'residence'].includes(b.app) ? b.app : 'app';
+  // The same phone signing in as someone else takes the token over: it must never keep ringing for the previous person.
+  await env.DB.prepare(
+    `INSERT INTO device_tokens (id, user_id, token, platform, app, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT (token) DO UPDATE SET user_id = ?2, platform = ?4, app = ?5, fail_count = 0`
+  ).bind(newId(12), user.id, token, b.platform, app, nowSec()).run();
+  await env.DB.prepare('DELETE FROM device_tokens WHERE user_id = ?1 AND id NOT IN (SELECT id FROM device_tokens WHERE user_id = ?1 ORDER BY created_at DESC LIMIT ?2)').bind(user.id, MAX_DEVICES).run();
+  return json({ ok: true }, 201);
+}
+
+// POST /api/me/devices/remove { token }  (the app calls this when the person signs out)
+export async function removeDevice({ request, env, user }) {
+  const b = await readJson(request);
+  await env.DB.prepare('DELETE FROM device_tokens WHERE user_id = ?1 AND token = ?2').bind(user.id, String(b.token ?? '').slice(0, 4096)).run();
+  return json({ ok: true });
 }

@@ -44,4 +44,37 @@ Create the staging database once (steps in `worker/wrangler.jsonc`), then `cd wo
 Google Play Console (one-off fee) and Apple Developer Program (annual fee; an organisation needs a D-U-N-S number, which takes time). Register under the company, not a person. You then create: an FCM project (Android push), an APNs key (iPhone push), signing keys (keep offline copies), and the Associated Links files for the three apps (`mobile*/deeplinks`).
 
 ## Phase 2: Residence first
-See the sections added below as each item is built.
+
+| # | Action | Status | What is left |
+|---|---|---|---|
+| 6 | Approve / deny at the gate | **Done, tested, browser-checked** | Pilot feedback on wording and timing |
+| 7 | Native push | Code done, tested. **Needs item 5** | Firebase project, `google-services.json`, `FCM_SERVICE_ACCOUNT` (steps in `mobile-residence/README.md`) |
+| 8 | Android build on real phones | **Owner** | Build, install, run the checklist below |
+| 9 | Pilot with one or two estates, paper log in parallel | **Owner** | Plan below |
+
+### 6. Approve / deny at the gate
+The gate now has a way to ask the house instead of phoning:
+- **More people than the resident said:** "Ask the resident in the app" (the phone-call confirmation still works as a fallback).
+- **A house locked after wrong words:** the guard can ask the resident to approve the visitor.
+- **A visitor with no word:** the guard picks the house, types who the visitor says they are and how many, and the house is asked.
+Every resident of the house is notified; the **first answer wins** (settled by the database). A request lasts 3 minutes; an approval can be used once, for exactly that number of people, within 5 minutes, by the guard who asked. A denial is written to the gate log automatically. If nobody in the house has the app, the guard is told at once to phone. A house can have 3 requests waiting, and a guard 30 an hour. The word is never shown to anyone but the resident who made the visit. Requests (and the guard's note) are erased after 30 days; the log keeps 180.
+Wording and timings are constants in `worker/src/lib/residence.js` (`REQUEST_TTL_SEC`, `APPROVAL_USE_SEC`).
+
+### 7. Native push
+Server: `src/lib/fcm.js` (Firebase Cloud Messaging HTTP v1, signed service-account token, dead tokens removed), `POST /api/me/devices` and `/api/me/devices/remove`, wired into the same notification path as browser push, so every notification (gate requests, arrivals, locks) reaches phones. Phone app: registration, permission card, tap-to-open, sign-out cleanup (`js/native.js`, `residence/prompts.js`). The Android project has the plugin and the Android 13 permission. The lock screen shows titles only by default; have counsel review that (item 4) before turning `NATIVE_PUSH_BODY` on.
+
+### 8. Real-phone checklist (Android build)
+Build from CI (`.github/workflows/mobile-residence.yml`) or `cd mobile-residence && npm ci && npx cap sync android && cd android && ./gradlew assembleDebug`. On at least one low-end phone (2 GB RAM, Android 10 or 11) and one recent phone (Android 14+), on mobile data as well as wifi:
+1. Install, open, sign in by email, switch between Resident, Security, Manager. Back button never loops.
+2. Resident: create a visit, copy the message, see the word. Security (second phone): check the word, let in. The resident's phone buzzes with the app **closed** (after item 7 is set up).
+3. Approve/deny: guard asks for a visitor with no word; resident approves from the notification; guard sees Approved within a few seconds. Repeat with Deny and with no answer (wait 3 minutes).
+4. Turn on flight mode at the gate: a let-in is saved on the phone and sent when the signal returns, once, not twice.
+5. Sign out on a phone, then trigger a request: that phone must not buzz.
+6. Note: time to open, any white screens, battery use over a shift.
+
+### 9. Pilot plan (one or two estates)
+- Run the **paper log in parallel** for the whole pilot; compare the two every day for the first week (anyone in the paper log but not in the app, and the reverse).
+- Pick estates with a manager who will enter the resident list (import from a spreadsheet) and 10 to 30 houses that agree to take part. Brief the guards in person, with a one-page card: "ask for the house and the word; if no word, ask the house in the app; if the app is down, use the paper log".
+- Success measures, set before starting: share of visitors let in with an app check, median seconds from "ask the resident" to an answer, guard-reported problems per week, residents still using it in week 4.
+- Stop rules: any wrong entry (someone let in who should not have been) is reviewed the same day; if the app is down during a shift the paper log carries on without anyone being turned away.
+- Before the pilot: items 1 to 3 and the legal review of the resident and visitor data (item 4) must be done, because the pilot holds real names, phone numbers and visit records.

@@ -22,7 +22,11 @@ and `js/appnav.js` then shows the Residence tabs.
 
 **Permissions.** None beyond the internet. The manifest has no camera and no location on purpose: nothing in phases 1 and 2 needs them. Add `CAMERA` (a plate or ID photo at the gate) or location only when a feature needs it, and say why in the store listing.
 
-**Notifications.** There is no phone push yet (no Google or Apple developer account, so no FCM or APNs). Residents are reached through the in-app inbox and browser push while the app is open. See the main README.
+**Notifications.** The app has phone push built in (`@capacitor/push-notifications`, Firebase Cloud Messaging), switched on by three things you provide; until then residents are reached by the in-app bell and browser push, and nothing breaks:
+1. A Firebase project (needs the Google account from the launch plan, item 5). Add an Android app with id `world.tapin.residence`, download `google-services.json` and put it at `mobile-residence/android/app/google-services.json` (the Gradle file already applies the Google services plugin when it exists). It holds no secret.
+2. In Firebase, Project settings > Service accounts > Generate new private key; store the whole JSON on the Worker: `cd worker && npx wrangler secret put FCM_SERVICE_ACCOUNT`.
+3. For iPhone later: upload an APNs key in Firebase (Project settings > Cloud Messaging). The same server code then reaches iPhones.
+The lock screen shows the notification's title only ("Someone is at the gate for 12 Palm Close"); `NATIVE_PUSH_BODY=1` adds the longer line. Residents turn it on from the card on their home screen; signing out removes the phone's token, so it stops ringing for the person who left. The Android 13 permission (`POST_NOTIFICATIONS`) is in the manifest.
 
 ## Build it
 Node 22, JDK 21 and the Android SDK (or Android Studio).

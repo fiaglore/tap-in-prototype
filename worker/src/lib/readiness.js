@@ -2,6 +2,7 @@
 // account rather than the file in the repository. Reports whether each setting is present, never its value.
 import { demoOnProduction, emailConfigured, otpMode, smsConfigured } from './otp-delivery.js';
 import { pushEnabled } from './push.js';
+import { fcmEnabled } from './fcm.js';
 import { staffList } from './staff.js';
 
 export function readiness(env) {
@@ -31,6 +32,7 @@ export function readiness(env) {
   if (String(env.PAYMENTS_MODE || '').toLowerCase() === 'demo') add('payments', 'blocker', 'Wallet payments are not demo', 'PAYMENTS_MODE is "demo": balances are play money. Use "off" or "live".');
   if (!staffList(env).length) add('staff', 'warn', 'Team console has staff', 'STAFF_IDENTIFIERS is empty, so nobody can open the team console.');
   add('push', pushEnabled(env) ? 'ok' : 'warn', 'Browser push', pushEnabled(env) ? 'VAPID keys are set.' : 'VAPID_PRIVATE_KEY is missing: notifications reach the in-app inbox only.');
+  add('native_push', fcmEnabled(env) ? 'ok' : 'warn', 'Phone app push (FCM)', fcmEnabled(env) ? 'FCM service account is set.' : 'FCM_SERVICE_ACCOUNT is missing: the phone apps are not buzzed when closed (needs the Firebase project from the Google Play / Apple accounts).');
   for (const h of ['MAIN_HOST', 'BUSINESS_HOST', 'RESIDENCE_HOST']) if (!String(env[h] || '').trim()) add(h.toLowerCase(), 'warn', h + ' is set', 'Missing: links between the products will not point to their own hosts.');
 
   const blockers = checks.filter((c) => c.level === 'blocker').length;
