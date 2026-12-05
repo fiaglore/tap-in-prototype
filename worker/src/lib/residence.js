@@ -28,6 +28,7 @@ export const ESTATE_FAILS_BEFORE_ALERT = 6;        // wrong words anywhere in th
 export const WRONG_TRY_ESTATE_WINDOW_SEC = 900;
 export const ALERT_REPEAT_SEC = 1800;              // the same alert is not sent again for this long
 export const DEFAULT_DELIVERY_HOURS = 12;
+export const WORD_COOLDOWN_DAYS = 30;             // after a visit ends its word is not given to anyone else for this long (regular visitors excepted)
 
 export const RESIDENT_ROLES = ['owner', 'tenant', 'member'];
 export const STAFF_ROLES = ['manager', 'security'];

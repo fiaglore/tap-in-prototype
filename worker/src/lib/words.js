@@ -12,7 +12,7 @@ export const MIN_WORD_LETTERS = 6;
 export const MAX_WORD_LETTERS = 20;
 
 // Easy to say and hear, different from each other, nothing rude, no names, no brands. All at least six letters.
-export const SUGGESTED_WORDS = `lantern harbour meadow pelican orchard thunder saffron cobalt tangent velvet whistle anchor bamboo cactus dolphin
+const FIRST = `lantern harbour meadow pelican orchard thunder saffron cobalt tangent velvet whistle anchor bamboo cactus dolphin
 eclipse falcon garnet hammock iceberg jasmine kettle lagoon magnet nutmeg ostrich paprika quartz rocket sunrise
 umbrella violet walnut yonder zephyr balloon biscuit blossom bonfire bracket buffalo cabinet caramel carousel cashew
 chimney cinnamon clover coconut compass copper cottage cricket crystal cypress dagger desert diamond donkey dragon
@@ -24,6 +24,23 @@ quiver rabbit radish raisin ribbon rooster saddle sailor salmon sapphire satchel
 sketch skyline slipper sparrow spindle spiral sponge squirrel stardust sticker strawberry sundial sunflower swallow
 sweater teapot thimble thistle ticket timber tomato trumpet tunnel turnip turtle twilight vanilla vessel village
 walrus wardrobe waterfall whisper willow window winter wizard wombat yogurt zigzag`.split(/\s+/).filter(Boolean);
+
+// More words, so the suggestions last longer when many residents invite visitors each day.
+const MORE = `giraffe leopard cheetah gazelle antelope panther penguin flamingo peacock pheasant starling kestrel osprey condor toucan parakeet
+canary cardinal hedgehog badger beaver weasel marmot gopher lizard iguana tortoise seahorse starfish lobster mussel shrimp sardine
+herring mackerel catfish tilapia grouper snapper acacia baobab banyan mahogany orchid hibiscus daffodil bluebell camellia magnolia
+gardenia begonia petunia azalea papaya lychee banana cherry apricot almond hazelnut chestnut pumpkin cabbage carrot cucumber
+spinach parsley butter cookie muffin waffle pretzel sandwich porridge pudding custard sherbet blanket cushion curtain bucket
+basket hammer wrench pulley saucer teacup spatula candle pencil eraser marker telescope valley canyon volcano prairie plateau
+savanna tundra garden pasture hillside riverbank seashore sunset rainbow breeze blizzard nebula aurora zenith equinox crimson
+turquoise amethyst harmony melody rhythm chorus anthem ballad lullaby voyage journey shipyard beacon signal trolley tractor
+carriage rickshaw cruiser sailboat steamer solstice skylight rooftop balcony veranda courtyard cobblestone staircase hallway
+pavilion gazebo campfire marshmallow toffee nougat truffle praline brownie cupcake pastry croissant baguette cereal granola
+honeycomb sunbeam moonlight starlight daylight firefly ladybird butterfly dragonfly bumblebee grasshopper caterpillar chameleon
+armadillo kangaroo platypus wallaby alpaca reindeer mongoose meerkat pangolin albatross kittiwake cormorant mallard wigeon
+nightingale blackbird skylark hornbill`.split(/\s+/).filter(Boolean);
+
+export const SUGGESTED_WORDS = [...FIRST, ...MORE];
 
 // Words people guess first, and words that belong to the gate itself. A visitor who knows a house's name for "visitor" must not be
 // able to walk in with it. Not exhaustive; the lock after three wrong tries is what stops guessing. Checked after normalising.
@@ -68,6 +85,19 @@ export function pickSuggestions(n, taken = new Set()) {
   const out = [];
   while (out.length < n && pool.length) out.push(pool.splice(randomInt(pool.length), 1)[0]);
   return out;
+}
+
+// The house-free hash that makes a word unique across every estate (see migration 0027).
+export const wordKey = (env, word) => hmacHex(env.SECRET_PEPPER, `visitwordkey|${normaliseWord(word)}`);
+
+// A suggestion made of two suggested words run together ("lantern" + "meadow" = "lanternmeadow"). Used only when every single
+// word is already taken, which gives hundreds of thousands more combinations. Short words only, so it stays easy to say.
+export function compoundSuggestion() {
+  const short = SUGGESTED_WORDS.filter((w) => w.length <= 7);
+  const a = short[randomInt(short.length)];
+  let b = short[randomInt(short.length)];
+  while (b === a) b = short[randomInt(short.length)];
+  return a + b;
 }
 
 export const wordHash = (env, unitId, word) => hmacHex(env.SECRET_PEPPER, `visitword|${unitId}|${normaliseWord(word)}`);
