@@ -36,11 +36,12 @@ import { remindAbsences, remindEvents, remindExpiring } from './lib/reminders.js
 import { checkoutMode } from './lib/payments/provider.js';
 import { audience, routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
-import { ENTRY_LOG_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
+import { ENTRY_LOG_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, REQUEST_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
 import * as residence from './routes/residence.js';
 import * as visits from './routes/residence-visits.js';
+import * as requests from './routes/residence-requests.js';
 
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
 const ROUTES = [
@@ -81,6 +82,12 @@ const ROUTES = [
   ['POST', '/api/residence/estates/:id/gate/check', 'user', visits.gateCheck],
   ['POST', '/api/residence/estates/:id/gate/admit', 'user', visits.gateAdmit],
   ['POST', '/api/residence/estates/:id/gate/refuse', 'user', visits.gateRefuse],
+  ['POST', '/api/residence/estates/:id/gate/requests', 'user', requests.createRequest],
+  ['GET', '/api/residence/estates/:id/gate/requests/:rid', 'user', requests.getRequest],
+  ['POST', '/api/residence/estates/:id/gate/requests/:rid/cancel', 'user', requests.cancelRequest],
+  ['GET', '/api/residence/requests', 'user', requests.myRequests],
+  ['POST', '/api/residence/requests/:id/approve', 'user', requests.approveRequest],
+  ['POST', '/api/residence/requests/:id/deny', 'user', requests.denyRequest],
   ['GET', '/api/residence/estates/:id/gate/log', 'user', visits.gateLog],
   ['GET', '/api/residence/estates/:id/log', 'user', visits.managerLog],
   ['GET', '/api/residence/estates/:id/log.csv', 'user', visits.managerLogCsv],
@@ -323,6 +330,7 @@ export async function purge(env) {
     // Tap In Residence: finished visits and the gate's record are erased after their retention periods; an ended visit never keeps its word.
     env.DB.prepare("DELETE FROM visits WHERE status != 'active' AND COALESCE(ended_at, used_at, created_at) < ?1").bind(now - VISIT_KEEP_DAYS * 86400),
     env.DB.prepare('DELETE FROM gate_events WHERE at < ?1').bind(now - ENTRY_LOG_KEEP_DAYS * 86400),
+    env.DB.prepare('DELETE FROM gate_requests WHERE created_at < ?1').bind(now - REQUEST_KEEP_DAYS * 86400),
     // Tap In Residence: a removed resident is erased after a month.
     env.DB.prepare("DELETE FROM estate_residents WHERE status = 'removed' AND removed_at < ?1").bind(now - REMOVED_RESIDENT_KEEP_DAYS * 86400)
   ]);

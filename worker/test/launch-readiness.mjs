@@ -101,7 +101,7 @@ await test('without an SMS provider, Firebase mode still refuses phone numbers',
 
 console.log('\nDemo mode on a production host');
 await test('demo mode with real hostnames refuses to send or show a code', async () => {
-  const prod = makeEnv({ OTP_MODE: 'demo', MAIN_HOST: 'www.tap-in.world' });
+  const prod = makeEnv({ OTP_MODE: 'demo', MAIN_HOST: 'www.tap-in.world', ALLOW_DEMO_OTP: undefined });
   const r = await client(prod, ip()).post('/api/auth/otp/request', { identifier: 'x@example.com' });
   assert.equal(r.status, 503); assert.equal(r.body.error.code, 'otp_demo_on_production'); assert.equal(r.body.dev_code, undefined);
 });
@@ -112,7 +112,7 @@ await test('demo mode with no production hostnames (local, staging) still works'
 
 console.log('\nReadiness report');
 await test('a demo, unconfigured Worker has blockers; a configured one has none', () => {
-  const bad = readiness(makeEnv({ OTP_MODE: 'demo', SECRET_PEPPER: 'short', TICKET_CHECKOUT: 'mock' }));
+  const bad = readiness(makeEnv({ OTP_MODE: 'demo', SECRET_PEPPER: 'short', TICKET_CHECKOUT: 'mock', ALLOW_DEMO_OTP: undefined }));
   assert.equal(bad.ready, false);
   for (const id of ['otp_mode', 'secret_pepper', 'checkout']) assert.ok(bad.checks.some((c) => c.id === id && c.level === 'blocker'), id);
   const good = readiness(makeEnv({ OTP_MODE: 'live', TICKET_CHECKOUT: 'off', PAYMENTS_MODE: 'off', RESEND_API_KEY: 'k', EMAIL_FROM: 'Tap In <a@tap-in.world>', SMS_PROVIDER: 'termii', TERMII_API_KEY: 'k', SMS_SENDER_ID: 'T', STAFF_IDENTIFIERS: 'a@b.co', MAIN_HOST: 'a', BUSINESS_HOST: 'b', RESIDENCE_HOST: 'c', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'y' }));

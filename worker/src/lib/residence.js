@@ -29,6 +29,13 @@ export const WRONG_TRY_ESTATE_WINDOW_SEC = 900;
 export const ALERT_REPEAT_SEC = 1800;              // the same alert is not sent again for this long
 export const DEFAULT_DELIVERY_HOURS = 12;
 
+// ---- Approve / deny at the gate (phase 3) ----
+export const REQUEST_TTL_SEC = 180;                // a request waits this long for a resident; after that the guard may ask again
+export const APPROVAL_USE_SEC = 300;               // an approval can be used for this long after it is given
+export const MAX_PENDING_REQUESTS_PER_HOUSE = 3;
+export const REQUESTS_PER_GUARD_PER_HOUR = 30;
+export const REQUEST_KEEP_DAYS = 30;               // requests (and the guard's note about a visitor) are erased this long afterwards
+
 export const RESIDENT_ROLES = ['owner', 'tenant', 'member'];
 export const STAFF_ROLES = ['manager', 'security'];
 

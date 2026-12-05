@@ -113,3 +113,9 @@ select.input{appearance:auto}
 .stack>*,.gate-form>*,.answer>*{min-width:0}
 .chip.pick{white-space:normal;text-align:left;border-radius:14px}
 .answer p{overflow-wrap:anywhere}
+
+/* Approve / deny at the gate */
+.request{border:2px solid var(--warn);background:var(--warn-soft,transparent)}
+.request h3{margin:4px 0 8px}
+.noword{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.noword summary{cursor:pointer;font-weight:700;padding:6px 0}

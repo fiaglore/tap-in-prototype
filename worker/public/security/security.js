@@ -20,7 +20,7 @@ async function flush(estateId, say) {
   try {
     for (const item of queue().filter((q) => q.estate === estateId)) {
       try {
-        await post(`/residence/estates/${item.estate}/gate/admit`, { ticket: item.ticket, headcount: item.headcount, confirmed: item.confirmed, client_id: item.id });
+        await post(`/residence/estates/${item.estate}/gate/admit`, { ticket: item.ticket, headcount: item.headcount, confirmed: item.confirmed, request_id: item.request_id, client_id: item.id });
         saveQueue(queue().filter((q) => q.id !== item.id));
       } catch (ex) {
         if (ex.status === 0) break;           // still no signal: keep it and stop
@@ -68,15 +68,74 @@ async function gateView(ctx) {
   }
   house.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(findHouses, 200); });
 
+  // ---- Ask the resident (approve / deny in the app) ----
+  // body: { reason, headcount, ticket?, unit_id?/house?, note? }. Waits for the first resident to answer; an approval is used once, for that number.
+  async function askResident(body, label) {
+    mount(result, h('div', { class: 'answer time' }, h('h2', {}, 'Asking the resident…')));
+    let r;
+    try { r = (await post(`${base()}/gate/requests`, body)).request; }
+    catch (ex) {
+      const phone = ex.status === 409 && ex.code === 'no_resident_reachable';
+      return mount(result, h('div', { class: 'answer invalid' }, h('h2', {}, phone ? 'Phone the resident' : 'Could not ask'), h('p', {}, ex.status === 0 ? 'No signal. Try again, or phone the resident.' : ex.message),
+        h('button', { class: 'btn ghost block', type: 'button', onclick: reset }, 'Done')));
+    }
+    let gone = false;
+    const left = h('span', {});
+    const stopAsk = async () => { gone = true; try { await post(`${base()}/gate/requests/${r.id}/cancel`, {}); } catch { /* it ran out or was answered */ } reset(); };
+    mount(result, h('div', { class: 'answer time', role: 'status' }, h('h2', {}, 'Waiting for the resident'),
+      h('p', {}, `${label} has been asked about ${body.headcount} ${body.headcount === 1 ? 'person' : 'people'} at the gate.`), h('p', { class: 'hint' }, left),
+      h('button', { class: 'btn ghost block', type: 'button', onclick: stopAsk }, 'Cancel')));
+    const tick = async () => {
+      if (gone || !result.isConnected) return;
+      left.textContent = 'The request lasts a few minutes. Keep the visitor waiting at the gate.';
+      try {
+        const q = (await get(`${base()}/gate/requests/${r.id}`)).request;
+        if (q.status === 'approved') return approvedView(r, body, label);
+        if (q.status === 'denied') return mount(result, h('div', { class: 'answer invalid' }, h('h2', {}, 'Denied'), h('p', {}, 'The resident said no. Do not let them in.'), h('button', { class: 'btn ghost block', type: 'button', onclick: reset }, 'Done')));
+        if (q.status !== 'pending') return mount(result, h('div', { class: 'answer time' }, h('h2', {}, 'No answer'), h('p', {}, 'Nobody answered in time. Ask again, or phone the resident.'),
+          h('button', { class: 'btn primary block', type: 'button', onclick: () => askResident(body, label) }, 'Ask again'), h('button', { class: 'btn ghost block', type: 'button', onclick: reset }, 'Done')));
+      } catch { /* no signal: keep trying */ }
+      setTimeout(tick, 3000);
+    };
+    setTimeout(tick, 2000);
+  }
+  function approvedView(r, body, label) {
+    const go2 = h('button', { class: 'btn primary block', type: 'button' }, `Let in ${body.headcount} ${body.headcount === 1 ? 'person' : 'people'}`);
+    go2.addEventListener('click', async () => {
+      go2.disabled = true;
+      const item = { id: newId(), estate: estate.id, ticket: body.ticket, headcount: body.headcount, request_id: r.id };
+      saveQueue(queue().concat(item)); paintQueue();
+      await flush(estate.id, say);
+      if (queue().some((q) => q.id === item.id)) { mount(result, h('div', { class: 'answer time' }, h('h2', {}, 'Saved'), h('p', {}, 'No signal. This entry is saved on this phone and will be sent as soon as it is back. You can let the visitor in.'))); setTimeout(reset, 4000); }
+      else { mount(result, h('div', { class: 'answer valid' }, h('h2', {}, 'Let in'), h('p', {}, `${body.headcount} ${body.headcount === 1 ? 'person' : 'people'} · ${label}`))); setTimeout(reset, 2200); }
+      paintQueue();
+    });
+    mount(result, h('div', { class: 'answer valid', role: 'status' }, h('h2', {}, 'Approved'), h('p', {}, `The resident of ${label} approved ${body.headcount} ${body.headcount === 1 ? 'person' : 'people'}.`), go2));
+  }
+
+  // A visitor with no word: the guard says who they are, and the house is asked.
+  const noWordNote = h('input', { class: 'input', id: 'g-note', placeholder: 'Who they say they are', maxlength: '80', autocomplete: 'off', 'aria-label': 'Who the visitor says they are' });
+  const noWordCount = h('input', { class: 'input', id: 'g-count', type: 'number', min: '1', max: '50', value: '1', inputmode: 'numeric', 'aria-label': 'How many people' });
+  const noWordBtn = h('button', { class: 'btn ghost block', type: 'button', onclick: () => {
+    if (!house.value.trim()) { err.textContent = 'Enter the house first.'; err.hidden = false; return; }
+    if (noWordNote.value.trim().length < 3) { err.textContent = 'Say who the visitor says they are, so the resident has something to go on.'; err.hidden = false; return; }
+    err.hidden = true;
+    askResident({ reason: 'no_word', ...(unit ? { unit_id: unit.id } : { house: house.value }), headcount: Number(noWordCount.value) || 1, note: noWordNote.value.trim() }, unit ? unit.label : house.value.trim());
+  } }, 'Ask the resident');
+  const noWord = h('details', { class: 'noword' }, h('summary', {}, 'Visitor has no word?'),
+    h('p', { class: 'hint' }, 'Pick the house above, say who they are and how many, and the resident can approve or deny in the app.'),
+    h('div', { class: 'row', style: 'gap:8px' }, h('div', { class: 'grow' }, noWordNote), h('div', { style: 'width:84px' }, noWordCount)), noWordBtn);
+
   function showValid(r) {
     const v = r.visit, expected = v.expected_headcount;
     let arrived = expected;
     const out = h('output', {}, String(arrived));
     const confirm = h('input', { type: 'checkbox', id: 'g-confirm' });
-    const confirmRow = h('label', { class: 'chip pick', hidden: true }, confirm, ' The resident confirmed this number by phone');
+    const confirmRow = h('label', { class: 'chip pick', hidden: true }, confirm, ' Or: the resident confirmed this number by phone');
     const letIn = h('button', { class: 'btn primary block', type: 'button' }, 'Let in');
-    const sync = () => { out.textContent = String(arrived); const differs = arrived !== expected; confirmRow.hidden = !differs; if (!differs) confirm.checked = false; letIn.disabled = differs && !confirm.checked; warn.hidden = !differs; };
-    const warn = h('p', { class: 'hint', hidden: true, style: 'color:var(--warn);font-weight:700' }, `The resident said ${expected}. If the number is different, ask them first.`);
+    const askBtn = h('button', { class: 'btn primary block', type: 'button', hidden: true, onclick: () => askResident({ reason: 'headcount', ticket: r.ticket, headcount: arrived }, r.house) }, 'Ask the resident in the app');
+    const sync = () => { out.textContent = String(arrived); const differs = arrived !== expected; confirmRow.hidden = !differs; if (!differs) confirm.checked = false; letIn.disabled = differs && !confirm.checked; askBtn.hidden = !differs; warn.hidden = !differs; };
+    const warn = h('p', { class: 'hint', hidden: true, style: 'color:var(--warn);font-weight:700' }, `The resident said ${expected}. If the number is different, the resident must approve it.`);
     confirm.addEventListener('change', sync);
     const step = (d) => () => { arrived = Math.min(50, Math.max(1, arrived + d)); sync(); };
     letIn.addEventListener('click', async () => {
@@ -94,7 +153,7 @@ async function gateView(ctx) {
       h('p', { class: 'muted' }, `${v.type_label} · expects ${expected} ${expected === 1 ? 'person' : 'people'}`),
       v.company && h('p', {}, `${v.company}${v.plate ? ' · ' + v.plate : ''}`),
       h('div', { class: 'field' }, h('label', {}, 'How many arrived?'), h('div', { class: 'counter' }, h('button', { type: 'button', 'aria-label': 'One fewer', onclick: step(-1) }, '−'), out, h('button', { type: 'button', 'aria-label': 'One more', onclick: step(1) }, '+'))),
-      warn, confirmRow, letIn,
+      warn, askBtn, confirmRow, letIn,
       h('button', { class: 'btn ghost block', type: 'button', onclick: async () => { try { await post(`${base()}/gate/refuse`, { ticket: r.ticket }); } catch { /* still turn them away */ } toast('Turned away and logged'); reset(); } }, 'Turn away')));
     sync();
   }
@@ -106,7 +165,8 @@ async function gateView(ctx) {
     try {
       const r = await post(`${base()}/gate/check`, unit ? { unit_id: unit.id, word: word.value } : { house: house.value, word: word.value });
       if (r.result === 'valid') showValid(r);
-      else if (r.result === 'locked') mount(result, h('div', { class: 'answer locked' }, h('h2', {}, 'Locked'), h('p', {}, r.message), h('p', { class: 'hint' }, 'The resident has been told. Wait a few minutes before checking another word at this house.')));
+      else if (r.result === 'locked') mount(result, h('div', { class: 'answer locked' }, h('h2', {}, 'Locked'), h('p', {}, r.message), h('p', { class: 'hint' }, 'The resident has been told. Wait a few minutes before checking another word at this house, or ask the resident to approve the visitor.'),
+        h('button', { class: 'btn primary block', type: 'button', onclick: () => askResident({ reason: 'locked', ...(unit ? { unit_id: unit.id } : { house: house.value }), headcount: Number(noWordCount.value) || 1, note: undefined }, r.house) }, 'Ask the resident in the app')));
       else if (r.why === 'time') mount(result, h('div', { class: 'answer time' }, h('h2', {}, 'Not valid now'), h('p', {}, r.message)));
       else mount(result, h('div', { class: 'answer invalid' }, h('h2', {}, 'Not valid'), h('p', {}, r.tries_left > 0 ? `${r.tries_left} ${r.tries_left === 1 ? 'try' : 'tries'} left for ${r.house}.` : `${r.house} is now locked for a few minutes. The resident has been told.`)));
       word.value = r.result === 'valid' ? word.value : '';
@@ -121,7 +181,7 @@ async function gateView(ctx) {
   const retry = setInterval(() => { if (!form.isConnected) { clearInterval(retry); return; } flush(estate.id, say).then(paintQueue); }, 10000);
   flush(estate.id, say).then(paintQueue);
   paintQueue();
-  return h('div', { class: 'stack' }, picker || h('p', { class: 'eyebrow' }, 'On duty at ' + estate.name), notice, h('div', { class: 'card pad' }, form));
+  return h('div', { class: 'stack' }, picker || h('p', { class: 'eyebrow' }, 'On duty at ' + estate.name), notice, h('div', { class: 'card pad' }, form, noWord));
 }
 
 async function logView(ctx) {
@@ -132,7 +192,7 @@ async function logView(ctx) {
   const { log } = await get(`/residence/estates/${estate.id}/gate/log`);
   return h('div', { class: 'stack' }, h('p', { class: 'eyebrow' }, estate.name + ' · last 24 hours'),
     log.length ? h('div', { class: 'list' }, log.map((r) => h('div', { class: 'logrow' }, h('span', { class: 't' }, hhmm(r.at)),
-      h('div', { class: 'grow' }, h('b', {}, `${r.text}${r.house ? ' · ' + r.house : ''}`), h('span', { class: 's' }, [r.name || (r.type ? r.type : ''), r.arrived ? `${r.arrived} in` + (r.expected && r.expected !== r.arrived ? ` (expected ${r.expected})` : '') : '', r.confirmed_by ? 'phoned resident' : ''].filter(Boolean).join(' · ')))))) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing at the gate yet today.')));
+      h('div', { class: 'grow' }, h('b', {}, `${r.text}${r.house ? ' · ' + r.house : ''}`), h('span', { class: 's' }, [r.name || (r.type ? r.type : ''), r.arrived ? `${r.arrived} in` + (r.expected && r.expected !== r.arrived ? ` (expected ${r.expected})` : '') : '', r.confirmed_text ? r.confirmed_text : ''].filter(Boolean).join(' · ')))))) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing at the gate yet today.')));
 }
 
 startSide({

@@ -42,11 +42,30 @@ function visitCard(v, place, reload) {
       } }, 'Cancel visit')));
 }
 
+// Someone at the gate that the gate cannot decide on: the first resident to answer decides.
+function requestCard(q, reload) {
+  const box = err();
+  const answer = (verb) => async (e) => {
+    const row = e.target.closest('.card'); row.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try { await post(`/residence/requests/${q.id}/${verb}`, {}); toast(verb === 'approve' ? 'Approved. The gate has been told.' : 'Denied. The gate has been told.'); reload(); }
+    catch (ex) { show(box, ex); row.querySelectorAll('button').forEach((b) => { b.disabled = false; }); if (ex.status === 409 || ex.status === 404) setTimeout(reload, 1500); }
+  };
+  return h('div', { class: 'card pad request', role: 'alertdialog', 'aria-label': 'Someone is at the gate' },
+    h('p', { class: 'eyebrow' }, 'At the gate · ' + q.house), h('h3', {}, q.text),
+    q.visitor && h('p', { class: 'muted' }, `Your visitor: ${q.visitor}`),
+    q.note && h('p', {}, h('b', {}, 'The gate says: '), q.note),
+    h('p', { class: 'hint' }, 'Only approve someone you know. You have a few minutes to answer.'),
+    box, h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn primary grow', type: 'button', onclick: answer('approve') }, 'Approve'), h('button', { class: 'btn ghost grow', type: 'button', onclick: answer('deny') }, 'Deny')));
+}
+
 async function homeView(ctx) {
   const { resident } = ctx.me;
   if (!resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email. Ask them to add the one you signed in with, and your home will appear here.');
   const list = h('div', { class: 'stack' });
+  const asks = h('div', { class: 'stack', 'aria-live': 'assertive' });
   let timer = 0;
+  const drawAsks = async () => { try { const { requests } = await get('/residence/requests'); mount(asks, requests.map((q) => requestCard(q, drawAsks))); } catch { /* keep what is shown */ } };
+  drawAsks();
   const draw = async () => {
     try {
       const { visits } = await get('/residence/visits');
@@ -62,9 +81,12 @@ async function homeView(ctx) {
   await draw();
   // Arrivals show up while the page is open (there is no phone push yet): look again every 15 seconds, only while it is on screen.
   timer = setInterval(() => { if (!list.isConnected) { clearInterval(timer); return; } if (!document.hidden) draw(); }, 15000);
+  // Requests from the gate are time-limited, so they are looked for more often.
+  const askTimer = setInterval(() => { if (!asks.isConnected) { clearInterval(askTimer); return; } if (!document.hidden) drawAsks(); }, 4000);
   const prompts = h('div', { class: 'stack' });
   notifyCard().then((c) => { if (c) prompts.append(c); });
   return h('div', { class: 'stack' },
+    asks,
     prompts,
     resident.map((r) => h('div', { class: 'card pad' }, h('p', { class: 'eyebrow' }, r.estate.name + (r.estate.city ? ' · ' + r.estate.city : '')), h('h2', {}, r.unit.label), h('span', { class: 'chip tag-role' }, r.role))),
     list,
