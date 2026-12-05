@@ -315,5 +315,15 @@ await test('the Office app has its own build workflow and a deep-link template',
   assert.equal(JSON.parse(read('mobile-office/deeplinks/assetlinks.json.template'))[0].target.package_name, 'world.tapin.office');
 });
 
+await test('each app\'s offline fallback page wears its own product colours (Business is navy, not plum)', () => {
+  const base = join(fileURLToPath(import.meta.url), '..', '..', '..');
+  const page = (dir) => readFileSync(join(base, dir, 'www', 'index.html'), 'utf8');
+  const biz = page('mobile-business');
+  assert.match(biz, /#0A2A5E/i);
+  assert.doesNotMatch(biz, /#2B1B2D|#B5A0CC|#C9B8D4/i, 'no plum or lilac from the main app');
+  assert.match(page('mobile-residence'), /#2A1208/i);
+  assert.match(page('mobile'), /#2B1B2D/i);
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) { console.log('Failed: ' + failures.join('; ')); process.exit(1); }

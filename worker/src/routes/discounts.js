@@ -51,6 +51,7 @@ export async function createDiscount({ request, env, user, params }) {
   const maxUses = b.max_uses === undefined || b.max_uses === null || b.max_uses === '' ? null : Number.parseInt(b.max_uses, 10);
   if (maxUses !== null && !(maxUses >= 1 && maxUses <= 100000)) throw new HttpError(400, 'invalid_max_uses', 'Enter how many times the code can be used.');
   const expires = parseWhen(b.expires_at, 'expiry');
+  if (expires !== null && expires <= nowSec()) throw new HttpError(400, 'invalid_expiry', 'The expiry must be in the future.');
   const id = newId(10);
   try {
     await env.DB.prepare(

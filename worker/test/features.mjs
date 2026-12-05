@@ -142,8 +142,13 @@ await test('codes can be limited by uses, ticket type, expiry and revocation; on
   const b = await person(), c = await person();
   assert.equal((await b.post(`/api/public/events/${e.event.id}/checkout`, { tier_id: e.tiers[0].id, discount_code: 'ONCE' })).status, 201);
   assert.equal((await c.post(`/api/public/events/${e.event.id}/checkout`, { tier_id: e.tiers[0].id, discount_code: 'ONCE' })).body.error.code, 'discount_used_up');
-  const old = (await org.post(`/api/events/${e.event.id}/discounts`, { code: 'OLD', percent_off: 20, expires_at: new Date(Date.now() - 1000).toISOString() }));
+  // A code cannot be created already expired; it expires later, so back-date one that was valid when it was made.
+  const past = await org.post(`/api/events/${e.event.id}/discounts`, { code: 'PAST', percent_off: 20, expires_at: new Date(Date.now() - 1000).toISOString() });
+  assert.equal(past.status, 400);
+  assert.equal(past.body.error.code, 'invalid_expiry');
+  const old = (await org.post(`/api/events/${e.event.id}/discounts`, { code: 'OLD', percent_off: 20, expires_at: new Date(Date.now() + 3600_000).toISOString() }));
   assert.equal(old.status, 201);
+  env.DB.raw.prepare('UPDATE discount_codes SET expires_at = ? WHERE code = ?').run(Math.floor(Date.now() / 1000) - 1, 'OLD');
   assert.equal((await anon.post(`/api/public/events/${e.event.id}/quote`, { tier_id: e.tiers[0].id, discount_code: 'OLD' })).body.error.code, 'discount_expired');
   const r = (await org.post(`/api/events/${e.event.id}/discounts`, { code: 'GONE', percent_off: 5 })).body.discount;
   await org.post(`/api/events/${e.event.id}/discounts/${r.id}/revoke`);

@@ -8,6 +8,7 @@ import { client, makeEnv, signIn } from './harness.mjs';
 import { COMMON_WORDS, MIN_WORD_LETTERS, SUGGESTED_WORDS, checkCustomWord, normaliseWord } from '../src/lib/words.js';
 import { WRONG_TRIES_BEFORE_LOCK } from '../src/lib/residence.js';
 import { purge } from '../src/index.js';
+import { releaseWords } from '../src/routes/residence-visits.js';
 
 let passed = 0;
 const failures = [];
@@ -100,17 +101,73 @@ await test('nobody else sees my visits: not my housemate\'s account, not another
   assert.equal((await visit(stranger, A)).status, 404);
   assert.equal((await client(env, freshIp()).get(R + '/visits')).status, 401);
 });
-await test('a resident can type their own word, under the rules, and the same word can live in two houses', async () => {
+await test('a resident can type their own word, under the rules, and no word is ever held by two visits anywhere', async () => {
   const bad = async (word, code) => { const r = await visit(ada, A, { word }); assert.equal(r.status, 400, word); assert.equal(r.body.error.code, code, word); };
   await bad('tiny', 'word_too_short'); await bad('password', 'word_too_common'); await bad('12345678', 'word_invalid');
   const ok = await visit(ada, A, { word: 'Sunflower', name: 'Own word' });
   assert.equal(ok.status, 201); assert.equal(ok.body.visit.word, 'sunflower');
-  const taken = await visit(ada, A, { word: 'SUN flower' });
-  assert.equal(taken.status, 409); assert.equal(taken.body.error.code, 'word_taken', 'already active in this house');
-  assert.equal((await visit(tola, T, { word: 'sunflower' })).status, 201, 'a different house may use it');
+  const same = await visit(ada, A, { word: 'SUN flower' });
+  assert.equal(same.status, 409); assert.equal(same.body.error.code, 'word_taken', 'in use in this house');
+  const other = await visit(tola, T, { word: 'sunflower' });
+  assert.equal(other.status, 409); assert.equal(other.body.error.code, 'word_taken', 'in use in a different house: not allowed either');
+  assert.equal((await visit(tola, T, { word: 'tangerine' })).status, 201); await tola.get(R + '/visits').then(async (r) => { for (const v of r.body.visits) await tola.post(R + `/visits/${v.id}/cancel`, {}); });
   await ada.post(R + `/visits/${ok.body.visit.id}/cancel`, {});
-  assert.equal((await visit(ada, A, { word: 'sunflower' })).status, 201, 'free again once cancelled');
+  assert.equal((await visit(tola, T, { word: 'sunflower' })).body.error.code, 'word_taken', 'a finished visit keeps its word out of use for the cooldown');
+  // after the cooldown the word may be given out again
+  await env.DB.prepare("UPDATE visits SET ended_at = ?1 WHERE id = ?2").bind(now() - 31 * 86400, ok.body.visit.id).run();
+  await releaseWords(env);
+  assert.equal((await one('SELECT word_key FROM visits WHERE id = ?1', ok.body.visit.id)).word_key, null);
+  const again = await visit(tola, T, { word: 'sunflower' });
+  assert.equal(again.status, 201); await tola.post(R + `/visits/${again.body.visit.id}/cancel`, {});
   await ada.get(R + '/visits').then(async (r) => { for (const v of r.body.visits) if (v.name === 'Own word' || v.word === 'sunflower') await ada.post(R + `/visits/${v.id}/cancel`, {}); });
+});
+await test('suggested words are free everywhere, and a word held by one estate is never suggested or generated for another', async () => {
+  const other = await on('mgr3@visits.test', 'Other Mgr');
+  const e2 = (await other.post(R + '/estates', { name: 'Second Court' })).body.estate;
+  await other.post(R + `/estates/${e2.id}/residents/import`, { text: 'bo@visits.test, 9, Bo' });
+  const bo = await on('bo@visits.test', 'Bo'); await bo.get(R + '/me');
+  const u9 = (await other.get(R + `/estates/${e2.id}/units`)).body.units[0].id;
+  // hold nearly every single word in the first estate, then ask the second estate for suggestions
+  const held = SUGGESTED_WORDS.slice(0, SUGGESTED_WORDS.length - 4);
+  const { wordKey, wordHash } = await import('../src/lib/words.js');
+  await env.DB.batch(await Promise.all(held.map(async (w, i) => env.DB.prepare(
+    "INSERT OR IGNORE INTO visits (id, estate_id, unit_id, created_by, type, headcount, entry_mode, valid_from, valid_until, word_hash, status, created_at, word_key) VALUES (?1, ?2, ?3, ?4, 'guest', 1, 'single', ?5, ?6, ?7, 'active', ?5, ?8)"
+  ).bind('FILL' + i, estate.id, A, (await one("SELECT id FROM users WHERE email = 'ada@visits.test'")).id, now(), now() + 86400, await wordHash(env, A, w), await wordKey(env, w)))));
+  for (let i = 0; i < 6; i++) {
+    const r = await bo.get(R + '/words/suggest?unit_id=' + u9);
+    assert.equal(r.body.words.length, 3);
+    for (const w of r.body.words) assert.ok(!held.includes(w), w + ' is held in the other estate');
+  }
+  const mine = await visit(bo, u9, { name: 'Bo guest' });
+  assert.equal(mine.status, 201); assert.ok(!held.includes(mine.body.visit.word));
+  assert.equal((await visit(bo, u9, { word: held[0] })).body.error.code, 'word_taken', 'typing a word that another estate holds is refused too');
+  await bo.post(R + `/visits/${mine.body.visit.id}/cancel`, {});
+  await env.DB.prepare("DELETE FROM visits WHERE id LIKE 'FILL%'").run();
+});
+await test('when every single word is taken, a visit still gets a free word: two suggested words run together', async () => {
+  const bo = await on('bo@visits.test', 'Bo'); const u9 = (await one("SELECT unit_id FROM estate_residents WHERE identifier = 'bo@visits.test'")).unit_id;
+  const { wordKey, wordHash } = await import('../src/lib/words.js');
+  const uid = (await one("SELECT id FROM users WHERE email = 'ada@visits.test'")).id;
+  await env.DB.batch(await Promise.all(SUGGESTED_WORDS.map(async (w, i) => env.DB.prepare(
+    "INSERT OR IGNORE INTO visits (id, estate_id, unit_id, created_by, type, headcount, entry_mode, valid_from, valid_until, word_hash, status, created_at, word_key) VALUES (?1, ?2, ?3, ?4, 'guest', 1, 'single', ?5, ?6, ?7, 'active', ?5, ?8)"
+  ).bind('ALL' + i, estate.id, A, uid, now(), now() + 86400, await wordHash(env, A, w), await wordKey(env, w)))));
+  const sug = (await bo.get(R + '/words/suggest?unit_id=' + u9)).body.words;
+  assert.equal(sug.length, 3);
+  for (const w of sug) { assert.ok(!SUGGESTED_WORDS.includes(w), w + ' is a compound'); assert.ok(SUGGESTED_WORDS.some((x) => w.startsWith(x)) && w.length <= 14); }
+  const v = await visit(bo, u9, { name: 'Compound' });
+  assert.equal(v.status, 201); assert.ok(!SUGGESTED_WORDS.includes(v.body.visit.word));
+  await bo.post(R + `/visits/${v.id ?? v.body.visit.id}/cancel`, {});
+  await env.DB.prepare("DELETE FROM visits WHERE id LIKE 'ALL%'").run();
+});
+await test('across many visits in many houses no two ever share a word, and the database refuses a duplicate even if the code is wrong', async () => {
+  const keys = (await all("SELECT word_key FROM visits WHERE word_key IS NOT NULL")).map((r) => r.word_key);
+  assert.equal(new Set(keys).size, keys.length);
+  const row = await one("SELECT word_key FROM visits WHERE word_key IS NOT NULL LIMIT 1");
+  const dup = (regular) => env.DB.prepare("INSERT INTO visits (id, estate_id, unit_id, created_by, type, headcount, entry_mode, valid_from, word_hash, status, created_at, word_key, regular_id) VALUES (?1, ?2, ?3, ?4, 'guest', 1, 'single', 1, 'h', 'active', 1, ?5, ?6)").bind('DUP' + (regular ? 'R' : 'X'), estate.id, A, (await_uid), row.word_key, regular).run();
+  const await_uid = (await one("SELECT id FROM users WHERE email = 'ada@visits.test'")).id;
+  await assert.rejects(dup(null), /UNIQUE/);
+  await dup('regular-1'); // a regular visitor keeps its own word: the one exception
+  await env.DB.prepare("DELETE FROM visits WHERE id LIKE 'DUP%'").run();
 });
 await test('delivery lasts 12 hours by default; contractors need a company and working days, and only contractors give a plate', async () => {
   const d = (await visit(ada, A, { type: 'delivery', name: 'Parcel' })).body.visit;
@@ -338,8 +395,10 @@ await test('an expired visit gives its word back and loses its sealed copy; old 
   assert.equal((await check(guard, '12 Palm Close', 'kingdoms')).body.result, 'not_valid');
   const row = await one('SELECT status, word_enc FROM visits WHERE id = ?1', v.id);
   assert.equal(row.status, 'ended'); assert.equal(row.word_enc, null);
-  assert.equal((await visit(ada, A, { word: 'kingdoms' })).status, 201, 'the word is free again');
+  assert.equal((await visit(ada, A, { word: 'kingdoms' })).body.error.code, 'word_taken', 'an ended visit\'s word cools down before it can be given out again');
   await env.DB.prepare("UPDATE visits SET ended_at = ?1 WHERE id = ?2").bind(now() - 91 * 86400, v.id).run();
+  await releaseWords(env);
+  assert.equal((await visit(ada, A, { word: 'kingdoms' })).status, 201, 'free again after the cooldown');
   await env.DB.prepare('UPDATE gate_events SET at = ?1 WHERE id = (SELECT id FROM gate_events ORDER BY at LIMIT 1)').bind(now() - 181 * 86400).run();
   const logBefore = (await one('SELECT COUNT(*) AS n FROM gate_events')).n;
   await purge(env);

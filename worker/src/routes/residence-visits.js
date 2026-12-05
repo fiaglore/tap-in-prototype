@@ -8,9 +8,9 @@ import { tell, userIdByIdentifier } from '../lib/inbox.js';
 import { parseSchedule, scheduleOut, withinSchedule } from '../lib/schedule.js';
 import {
   ALERT_REPEAT_SEC, DEFAULT_DELIVERY_HOURS, ENTRY_MODES, ESTATE_FAILS_BEFORE_ALERT, MAX_ACTIVE_VISITS_PER_RESIDENT, MAX_VISIT_ADVANCE_DAYS,
-  MAX_VISIT_DAYS, VISIT_TYPES, WRONG_TRIES_BEFORE_LOCK, WRONG_TRY_ESTATE_WINDOW_SEC, WRONG_TRY_WINDOW_SEC, myIdentifiers, unitKey
+  MAX_VISIT_DAYS, VISIT_TYPES, WORD_COOLDOWN_DAYS, WRONG_TRIES_BEFORE_LOCK, WRONG_TRY_ESTATE_WINDOW_SEC, WRONG_TRY_WINDOW_SEC, myIdentifiers, unitKey
 } from '../lib/residence.js';
-import { TICKET_SEC, checkCustomWord, makeTicket, normaliseWord, openWord, pickSuggestions, readTicket, sealWord, wordHash } from '../lib/words.js';
+import { TICKET_SEC, checkCustomWord, compoundSuggestion, makeTicket, normaliseWord, openWord, pickSuggestions, readTicket, sealWord, wordHash, wordKey } from '../lib/words.js';
 import { residenceOnly } from './residence.js';
 
 const ids = (user) => JSON.stringify(myIdentifiers(user));
@@ -54,7 +54,16 @@ export async function endExpiredVisits(env, unitId = null) {
     `UPDATE visits SET status = 'ended', word_enc = NULL, ended_at = ?1
      WHERE status = 'active' AND valid_until IS NOT NULL AND valid_until < ?1 AND (?2 IS NULL OR unit_id = ?2)`
   ).bind(now, unitId).run();
+  await releaseWords(env, now);
 }
+
+// A word that has been out of use for WORD_COOLDOWN_DAYS may be given out again: only then is its house-free key forgotten.
+export async function releaseWords(env, now = nowSec()) {
+  await env.DB.prepare("UPDATE visits SET word_key = NULL WHERE word_key IS NOT NULL AND status != 'active' AND COALESCE(ended_at, used_at, created_at) < ?1").bind(now - WORD_COOLDOWN_DAYS * 86400).run();
+}
+
+// Is this word held by any visit in any estate, active or still cooling down?
+const wordHeld = async (env, word) => !!(await env.DB.prepare('SELECT 1 AS x FROM visits WHERE word_key = ?1 AND regular_id IS NULL').bind(await wordKey(env, word)).first());
 
 const inWindow = (v, now) => now >= v.valid_from - 0 && (v.valid_until === null || now <= v.valid_until);
 const onSchedule = (v, now, tz) => withinSchedule({ days_mask: v.days_mask, from_min: v.from_min, to_min: v.to_min }, now, tz);
@@ -65,14 +74,14 @@ export async function suggestWords({ request, env, user, url }) {
   residenceOnly(request, env);
   const u = await myUnit(env, user, url.searchParams.get('unit_id'));
   await endExpiredVisits(env, u.unit_id);
-  const used = new Set();
-  // A suggestion must be free in the house. Hashes cannot be reversed, so ask the database about each candidate.
+  // A suggestion must be free everywhere, not just in this house. Hashes cannot be reversed, so ask the database about each candidate.
   const out = [];
-  for (const w of pickSuggestions(12, used)) {
-    const taken = await env.DB.prepare("SELECT 1 AS x FROM visits WHERE unit_id = ?1 AND word_hash = ?2 AND status = 'active'").bind(u.unit_id, await wordHash(env, u.unit_id, w)).first();
-    if (!taken) out.push(w);
+  for (const w of pickSuggestions(40)) {
+    if (!(await wordHeld(env, w))) out.push(w);
     if (out.length === 3) break;
   }
+  // Every single word taken (a busy week): fall back to two words run together, so there is always something free.
+  for (let i = 0; out.length < 3 && i < 30; i++) { const w = compoundSuggestion(); if (!out.includes(w) && !(await wordHeld(env, w))) out.push(w); }
   return json({ words: out });
 }
 
@@ -140,26 +149,25 @@ export async function createVisit({ request, env, user }) {
   if (b.word !== undefined && b.word !== null && String(b.word).trim() !== '') word = checkCustomWord(b.word);
   const id = newId(12);
   for (let attempt = 0; attempt < 6; attempt++) {
-    const w = word || (await pickFree(env, u.unit_id));
+    const w = word || (await pickFree(env));
     try {
       await env.DB.prepare(
-        `INSERT INTO visits (id, estate_id, unit_id, created_by, type, name, headcount, entry_mode, valid_from, valid_until, word_hash, word_enc, status, plate, company, days_mask, from_min, to_min, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'active', ?13, ?14, ?15, ?16, ?17, ?18)`
-      ).bind(id, u.estate_id, u.unit_id, user.id, b.type, name, headcount, mode, from, until, await wordHash(env, u.unit_id, w), await sealWord(env, id, w), plate, company, sched.days_mask, sched.from_min, sched.to_min, now).run();
+        `INSERT INTO visits (id, estate_id, unit_id, created_by, type, name, headcount, entry_mode, valid_from, valid_until, word_hash, word_enc, status, plate, company, days_mask, from_min, to_min, created_at, word_key)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'active', ?13, ?14, ?15, ?16, ?17, ?18, ?19)`
+      ).bind(id, u.estate_id, u.unit_id, user.id, b.type, name, headcount, mode, from, until, await wordHash(env, u.unit_id, w), await sealWord(env, id, w), plate, company, sched.days_mask, sched.from_min, sched.to_min, now, await wordKey(env, w)).run();
       const v = await env.DB.prepare('SELECT v.*, u.label FROM visits v JOIN estate_units u ON u.id = v.unit_id WHERE v.id = ?1').bind(id).first();
       return json({ visit: visitOut(v, w) }, 201);
     } catch (err) {
       if (!/UNIQUE/i.test(String(err?.message))) throw err;
-      if (word) throw new HttpError(409, 'word_taken', 'Someone in your house already uses that word. Choose another.'); // settled by the database
+      if (word) throw new HttpError(409, 'word_taken', 'That word is already in use. Choose another.'); // settled by the database: no word is held by two visits anywhere
     }
   }
   throw new HttpError(503, 'try_again', 'Could not find a free word. Try again.');
 }
-async function pickFree(env, unitId) {
-  for (const w of pickSuggestions(20)) {
-    if (!(await env.DB.prepare("SELECT 1 AS x FROM visits WHERE unit_id = ?1 AND word_hash = ?2 AND status = 'active'").bind(unitId, await wordHash(env, unitId, w)).first())) return w;
-  }
-  return pickSuggestions(1)[0];
+async function pickFree(env) {
+  for (const w of pickSuggestions(30)) if (!(await wordHeld(env, w))) return w;
+  for (let i = 0; i < 30; i++) { const w = compoundSuggestion(); if (!(await wordHeld(env, w))) return w; }
+  throw new HttpError(503, 'try_again', 'Could not find a free word. Try again.');
 }
 
 // GET /api/residence/visits  -> my visits: current and upcoming first, then the last week

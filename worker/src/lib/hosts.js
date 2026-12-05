@@ -8,7 +8,8 @@
 //   old host        LEGACY_OFFICE_HOST (business.tap-in.world, the product's old name): every page redirects (301) to the same
 //                   path on the office host, so old links, bookmarks and installed copies of the app keep working
 // With MAIN_HOST and RESIDENCE_HOST set:
-//   residence host  /, /enter/, /start/ -> the Residence landing page, "Tap to enter" screen and side chooser (served in place)
+//   residence host  /, /enter/, /start/, /join/ -> the Residence landing page, "Tap to enter" screen, side chooser and the page residents
+//                   register from (served in place)
 //                   /residence/        -> redirects to /
 //                   /organiser/, /play/, /e/ -> the main host;  /office/, /offices/ -> the office host (if set)
 //   main and office hosts  /residence/, /resident/, /security/, /manager/ -> redirect to the residence host
@@ -21,7 +22,7 @@ const lower = (v) => String(v || '').trim().toLowerCase();
 
 const OFFICE_PAGE = /^\/(?:business|office|offices)(?:\/index\.html)?\/?$/;   // /business/ is the product's old name
 const EVENT_PAGE = /^\/(?:organisers?|play|e)(?:\/index\.html)?\/?$/;
-const RESIDENCE_PAGE = /^\/(?:residence|resident|security|manager)(?:\/|$)/;
+const RESIDENCE_PAGE = /^\/(?:residence|resident|security|manager|join)(?:\/|$)/;
 const PAGE = (name) => new RegExp('^\\/' + name + '(?:\\/index\\.html)?\\/?$');
 
 function redirect(host, pathname, url) {
@@ -52,6 +53,7 @@ export function routeByHost(request, env, url) {
     if (path === '/' || path === '/index.html') return inPlace('/residence/');
     if (PAGE('enter').test(path)) return inPlace('/residence/enter/');
     if (PAGE('start').test(path)) return inPlace('/residence/start/');
+    if (PAGE('join').test(path)) return inPlace('/residence/join/');
     if (PAGE('residence').test(path)) return redirect(res, '/', url);
     if (EVENT_PAGE.test(path)) return redirect(main, path, url);
     if (biz && OFFICE_PAGE.test(path)) return redirect(biz, path.startsWith('/offices') ? '/offices/' : '/', url);

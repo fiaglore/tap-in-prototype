@@ -44,7 +44,14 @@ function visitCard(v, place, reload) {
 
 async function homeView(ctx) {
   const { resident } = ctx.me;
-  if (!resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email. Ask them to add the one you signed in with, and your home will appear here.');
+  if (!resident.length) {
+    // Someone who registered from a link and is waiting for their manager to approve them.
+    const waiting = (ctx.me.requests || []).filter((r) => r.status === 'pending');
+    if (waiting.length) return h('div', { class: 'card pad' }, h('p', { class: 'eyebrow' }, 'Waiting for approval'), waiting.map((r) => h('h2', {}, `${r.house}, ${r.estate}`)),
+      h('p', { class: 'muted', style: 'margin-top:6px' }, 'Your estate manager has been told. This page opens with your home as soon as they approve you. You will get a notice too.'));
+    const declined = (ctx.me.requests || []).filter((r) => r.status === 'declined');
+    return noAccess(ctx, (declined.length ? `Your request for ${declined[0].house} was not approved. Check with your estate manager. ` : '') + 'Your estate manager adds residents by phone number or email, or you can register from the link they send. Ask them to add the one you signed in with, and your home will appear here.');
+  }
   const list = h('div', { class: 'stack' });
   let timer = 0;
   const draw = async () => {
