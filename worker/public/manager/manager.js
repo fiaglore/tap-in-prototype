@@ -9,6 +9,11 @@ const remember = (id) => { try { sessionStorage.setItem(KEY, id); } catch { /* f
 const field = (label, input, hint) => h('div', { class: 'field' }, h('label', {}, label, input), hint && h('p', { class: 'hint' }, hint));
 const fail = (box, ex) => { box.textContent = ex.message || 'Something went wrong.'; box.hidden = false; };
 
+// The link residents register from. The code after the # never reaches our servers' logs. A link can name a house so it is already chosen.
+const joinUrl = (token, unitId) => `${location.origin}${/^residence\./i.test(location.hostname) ? '/join/' : '/residence/join/'}#${token}${unitId ? '~' + unitId : ''}`;
+const whatsapp = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
+const joinMessage = (estate, link, house) => `Hello! Please register as a resident of ${estate}${house ? ' (' + house + ')' : ''} on Tap In Residence, so you can invite your visitors with a one-word pass. Open this link, sign in and ask to join. Your estate manager will approve you: ${link}`;
+
 // Everything on this side needs an estate. Pick the remembered one, or ask to set one up.
 async function currentEstate(ctx) {
   const { estates } = await get('/residence/estates');
@@ -37,7 +42,7 @@ function createEstateCard(ctx, first) {
 async function estateView(ctx) {
   const est = await currentEstate(ctx);
   if (!est) return createEstateCard(ctx, true);
-  const [{ estate }, { units }, { staff }] = await Promise.all([get('/residence/estates/' + est.id), get('/residence/estates/' + est.id + '/units'), get('/residence/estates/' + est.id + '/staff')]);
+  const [{ estate }, { units }, { staff }, join] = await Promise.all([get('/residence/estates/' + est.id), get('/residence/estates/' + est.id + '/units'), get('/residence/estates/' + est.id + '/staff'), get('/residence/estates/' + est.id + '/join')]);
   const c = estate.counts;
   const reload = () => ctx.rerender();
 
@@ -55,6 +60,7 @@ async function estateView(ctx) {
     const shown = units.filter((u) => !q || u.label.toLowerCase().includes(q));
     mount(list, shown.length ? shown.slice(0, 150).map((u) => h('div', { class: 'item' },
       h('div', { class: 'grow' }, h('b', {}, u.label), h('span', {}, u.residents ? `${u.residents} ${u.residents === 1 ? 'person' : 'people'}, ${u.claimed} signed in` : 'Empty')),
+      join.enabled && h('a', { class: 'btn ghost small', href: whatsapp(joinMessage(estate.name, joinUrl(join.token, u.id), u.label)), target: '_blank', rel: 'noopener', 'aria-label': 'Invite someone to ' + u.label + ' on WhatsApp' }, 'WhatsApp'),
       h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
         const label = prompt('New name for this house', u.label);
         if (label === null || !label.trim() || label.trim() === u.label) return;
@@ -81,6 +87,7 @@ async function estateView(ctx) {
       h('div', { class: 'stat-row' },
         [['Houses', c.units], ['People', c.residents], ['Signed in', c.claimed], ['Security', c.security], ['Managers', c.managers]].map(([k, v]) => h('div', { class: 'stat' }, h('b', {}, v), h('span', {}, k)))),
       steps.some(([d]) => !d) && h('ul', { class: 'steps-todo', 'aria-label': 'Setup' }, steps.map(([d, t]) => h('li', { class: d ? 'done' : '' }, h('span', { class: 'tick', 'aria-hidden': 'true' }, d ? '✓' : ''), h('span', {}, t))))),
+    inviteCard(estate, join, reload, ctx),
     h('div', { class: 'card pad' }, h('h3', {}, 'Houses and flats'),
       h('p', { class: 'muted', style: 'margin:4px 0 10px' }, 'One per line. Houses are also created when you import residents, so you can skip this and go to People.'),
       unitText, unitErr,
@@ -105,6 +112,44 @@ async function estateView(ctx) {
         try { await post(`/residence/estates/${estate.id}/staff`, { contact: sContact.value, name: sName.value, role: sRole.value }); reload(); } catch (ex) { fail(sErr, ex); }
       } }, sContact, sName, sRole, sErr, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Add')))),
     h('details', { class: 'card pad' }, h('summary', {}, 'Set up another estate'), h('div', { style: 'margin-top:10px' }, createEstateCard(ctx, false))));
+}
+
+// The link to share with residents so they register themselves.
+function inviteCard(estate, join, reload, ctx) {
+  const link = joinUrl(join.token);
+  const err = h('div', { class: 'error', role: 'alert', hidden: true });
+  const act = (fn) => async (e) => { e.target.disabled = true; err.hidden = true; try { await fn(); reload(); } catch (ex) { fail(err, ex); e.target.disabled = false; } };
+  return h('div', { class: 'card pad' }, h('h3', {}, 'Invite residents'),
+    h('p', { class: 'muted', style: 'margin:4px 0 10px' }, 'Send residents a link. They sign in, choose their house, and you approve them. The link alone gives no access.'),
+    join.pending > 0 && h('p', { style: 'margin:0 0 10px' }, h('a', { class: 'chip warn', href: '#people' }, `${join.pending} waiting for your approval`)),
+    join.enabled ? [
+      h('input', { class: 'input', readonly: true, value: link, 'aria-label': 'Registration link', onfocus: (e) => e.target.select() }),
+      h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:10px' },
+        h('a', { class: 'btn primary', href: whatsapp(joinMessage(estate.name, link)), target: '_blank', rel: 'noopener' }, 'Share on WhatsApp'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => copy(link, 'Link copied') }, 'Copy link')),
+      h('details', { style: 'margin-top:12px' }, h('summary', {}, 'More'),
+        h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:10px' },
+          h('button', { class: 'btn ghost small', type: 'button', onclick: act(async () => { if (!confirm('Make a new link? The old one stops working at once, wherever it was shared.')) throw new Error('Not changed.'); await post(`/residence/estates/${estate.id}/join/rotate`, {}); }) }, 'Make a new link'),
+          h('button', { class: 'btn ghost small', type: 'button', onclick: act(() => post(`/residence/estates/${estate.id}/join`, { enabled: false })) }, 'Turn the link off')),
+        h('p', { class: 'hint', style: 'margin-top:8px' }, 'Anyone with the link can ask to join, so check each request before you approve it.'))]
+    : [h('p', { class: 'muted' }, 'The link is off.'), h('button', { class: 'btn primary', type: 'button', style: 'margin-top:8px', onclick: act(() => post(`/residence/estates/${estate.id}/join`, { enabled: true })) }, 'Turn it on')],
+    err);
+}
+
+// People who used the link and are waiting for a manager.
+async function requestsCard(est, reload) {
+  const { requests } = await get(`/residence/estates/${est.id}/join/requests`);
+  if (!requests.length) return null;
+  const ago = (t) => { const d = Math.max(0, Math.round(Date.now() / 1000 - t)); return d < 3600 ? Math.max(1, Math.round(d / 60)) + ' min ago' : d < 86400 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago'; };
+  return h('div', { class: 'card pad' }, h('h3', {}, `Waiting for approval (${requests.length})`),
+    h('p', { class: 'muted', style: 'margin:4px 0 10px' }, 'Check you know each person before you approve them. Approving lets them invite visitors to that house.'),
+    h('div', { class: 'list' }, requests.map((r) => {
+      const role = h('select', { class: 'input', 'aria-label': 'Role', style: 'width:auto' }, ['owner', 'tenant', 'member'].map((x) => h('option', { value: x, selected: x === r.role }, x[0].toUpperCase() + x.slice(1))));
+      const decide = (path, body) => async (e) => { e.target.disabled = true; try { await post(`/residence/estates/${est.id}/join/requests/${r.id}/${path}`, body ? body() : {}); toast(path === 'approve' ? 'Approved' : 'Declined'); reload(); } catch (ex) { alert(ex.message); e.target.disabled = false; reload(); } };
+      return h('div', { class: 'item', style: 'flex-wrap:wrap' },
+        h('div', { class: 'grow' }, h('b', {}, r.name || r.contact), h('span', {}, `${r.contact} · ${r.house.label} · ${ago(r.at)}` + (r.already_in_house ? ` · ${r.already_in_house} already there` : ''))),
+        role, h('button', { class: 'btn primary small', type: 'button', onclick: decide('approve', () => ({ role: role.value })) }, 'Approve'), h('button', { class: 'btn ghost small', type: 'button', onclick: decide('decline') }, 'Decline'));
+    })));
 }
 
 async function peopleView(ctx) {
@@ -157,8 +202,10 @@ async function peopleView(ctx) {
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(drawPeople, 250); });
   drawPeople();
 
+  const waiting = await requestsCard(est, () => ctx.rerender());
   return h('div', { class: 'stack' },
     h('p', { class: 'eyebrow' }, est.name),
+    waiting,
     h('div', { class: 'card pad' }, h('h3', {}, 'Import residents'),
       h('p', { class: 'muted', style: 'margin:4px 0 10px' }, 'Paste a list or a CSV. One person per line: phone or email, house, name, and optionally owner, tenant or member. A first line of column names is fine. Houses that do not exist yet are created. Residents sign in with the phone or email you list and see only their own house.'),
       text, err, report,

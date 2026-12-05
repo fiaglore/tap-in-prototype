@@ -1,6 +1,7 @@
 // Landing page for the emailed sign-in link. Trades the one-time code in the URL for a session.
 import { h, mount } from '/js/dom.js';
 import { api, post } from '/js/api.js';
+import { areaFor, returnPath } from '/js/signin-return.js';
 
 const root = document.getElementById('root');
 const query = new URLSearchParams(location.search);
@@ -10,9 +11,9 @@ const appChallenge = /^[A-Za-z0-9_-]{43}$/.test(query.get('ac') || '') ? query.g
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('tapin-signin') || '{}'); } catch {}
 
-const back = () => (typeof saved.ret === 'string' && /^\/(app|organiser|offices)\/$/.test(saved.ret) ? saved.ret : '/app/');
-// The emailed link signs in to whichever area asked for it: the organiser and Business consoles are separate from the app.
-const area = () => (/^\/(organiser|offices)\/$/.test(saved.ret || '') ? 'console' : 'app');
+const back = () => returnPath(saved);
+// The emailed link signs in to whichever area asked for it: the organiser, Business and Residence security/manager consoles are separate from the app.
+const area = () => areaFor(saved);
 const fail = (msg) => mount(root, h('h2', {}, 'That link did not work'), h('p', { class: 'muted', style: 'margin-top:6px' }, msg),
   h('a', { class: 'btn primary block', style: 'margin-top:16px', href: back() }, 'Request a new link'));
 

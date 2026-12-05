@@ -36,11 +36,12 @@ import { remindAbsences, remindEvents, remindExpiring } from './lib/reminders.js
 import { checkoutMode } from './lib/payments/provider.js';
 import { audience, routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
-import { ENTRY_LOG_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
+import { ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
 import * as residence from './routes/residence.js';
 import * as visits from './routes/residence-visits.js';
+import * as join from './routes/residence-join.js';
 
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
 const ROUTES = [
@@ -72,6 +73,16 @@ const ROUTES = [
   ['GET', '/api/residence/estates/:id/staff', 'user', residence.listStaff],
   ['POST', '/api/residence/estates/:id/staff', 'user', residence.addStaff],
   ['POST', '/api/residence/estates/:id/staff/:sid/remove', 'user', residence.removeStaff],
+  // Residents registering themselves from a shared link
+  ['POST', '/api/residence/join/info', 'none', join.joinInfo],
+  ['POST', '/api/residence/join/houses', 'user', join.joinHouses],
+  ['POST', '/api/residence/join/request', 'user', join.joinRequest],
+  ['GET', '/api/residence/estates/:id/join', 'user', join.getJoin],
+  ['POST', '/api/residence/estates/:id/join', 'user', join.setJoin],
+  ['POST', '/api/residence/estates/:id/join/rotate', 'user', join.rotateJoin],
+  ['GET', '/api/residence/estates/:id/join/requests', 'user', join.listJoinRequests],
+  ['POST', '/api/residence/estates/:id/join/requests/:rid/approve', 'user', join.approveJoin],
+  ['POST', '/api/residence/estates/:id/join/requests/:rid/decline', 'user', join.declineJoin],
   // Phase 2: visits and the gate
   ['GET', '/api/residence/words/suggest', 'user', visits.suggestWords],
   ['GET', '/api/residence/visits', 'user', visits.myVisits],
@@ -322,6 +333,8 @@ export async function purge(env) {
     // Tap In Residence: finished visits and the gate's record are erased after their retention periods; an ended visit never keeps its word.
     env.DB.prepare("DELETE FROM visits WHERE status != 'active' AND COALESCE(ended_at, used_at, created_at) < ?1").bind(now - VISIT_KEEP_DAYS * 86400),
     env.DB.prepare('DELETE FROM gate_events WHERE at < ?1').bind(now - ENTRY_LOG_KEEP_DAYS * 86400),
+    // Tap In Residence: join requests are erased a month after they were decided (or, if nobody answered, made).
+    env.DB.prepare("DELETE FROM estate_join_requests WHERE COALESCE(decided_at, created_at) < ?1").bind(now - JOIN_REQUEST_KEEP_DAYS * 86400),
     // Tap In Residence: a removed resident is erased after a month.
     env.DB.prepare("DELETE FROM estate_residents WHERE status = 'removed' AND removed_at < ?1").bind(now - REMOVED_RESIDENT_KEEP_DAYS * 86400)
   ]);

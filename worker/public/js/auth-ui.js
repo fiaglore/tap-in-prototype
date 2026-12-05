@@ -56,7 +56,7 @@ export function signInFlow(root, { title, lede, onDone, nameHint }) {
           if (emailOnly() && inApp()) { try { app = await beginAppLogin(identifier.toLowerCase()); } catch {} }
           const r = await post('/auth/otp/request', app ? { identifier, app_challenge: app.challenge } : { identifier });
           if (r.channel === 'email-link') {
-            try { localStorage.setItem('tapin-signin', JSON.stringify({ email: identifier.toLowerCase(), ret: location.pathname })); } catch {}
+            try { localStorage.setItem('tapin-signin', JSON.stringify({ email: identifier.toLowerCase(), ret: location.pathname + (/^#[A-Za-z0-9~_-]{0,80}$/.test(location.hash) ? location.hash : '') })); } catch {}
             stepLink(r, '', app);
           } else stepCode('', r);
         } catch (ex) {

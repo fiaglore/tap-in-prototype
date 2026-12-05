@@ -30,6 +30,11 @@ export const ALERT_REPEAT_SEC = 1800;              // the same alert is not sent
 export const DEFAULT_DELIVERY_HOURS = 12;
 export const WORD_COOLDOWN_DAYS = 30;             // after a visit ends its word is not given to anyone else for this long (regular visitors excepted)
 
+// ---- Residents registering themselves from a shared link ----
+export const JOIN_REQUEST_KEEP_DAYS = 30;          // decided requests are erased this long afterwards
+export const MAX_PENDING_JOIN_REQUESTS = 300;      // per estate, so a forwarded link cannot flood the manager
+export const JOIN_REQUESTS_PER_PERSON_PER_DAY = 5;
+
 export const RESIDENT_ROLES = ['owner', 'tenant', 'member'];
 export const STAFF_ROLES = ['manager', 'security'];
 

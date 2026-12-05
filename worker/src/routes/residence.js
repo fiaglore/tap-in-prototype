@@ -65,7 +65,12 @@ export async function me({ request, env, user }) {
   ).bind(ids).all()).results;
   const side = (role) => staff.filter((s) => s.role === role).map((s) => ({ id: s.estate_id, name: s.estate_name, city: s.city }));
   const manager = side('manager'), security = side('security');
-  return json({ user: publicUser(user), resident, security, manager, sides: { resident: resident.length > 0, security: security.length > 0, manager: manager.length > 0 } });
+  // Where my own requests to join a house stand (a decline is shown for a week, then forgotten).
+  const requests = (await env.DB.prepare(
+    `SELECT j.status, e.name AS estate_name, u.label FROM estate_join_requests j JOIN estates e ON e.id = j.estate_id JOIN estate_units u ON u.id = j.unit_id
+     WHERE j.user_id = ?1 AND (j.status = 'pending' OR (j.status = 'declined' AND j.decided_at > ?2)) ORDER BY j.created_at DESC LIMIT 10`
+  ).bind(user.id, now - 7 * 86400).all()).results.map((r) => ({ status: r.status, estate: r.estate_name, house: r.label }));
+  return json({ user: publicUser(user), resident, security, manager, requests, sides: { resident: resident.length > 0, security: security.length > 0, manager: manager.length > 0 } });
 }
 
 // ---- Estates (manager) ----------------------------------------------------------------------------------------------------
