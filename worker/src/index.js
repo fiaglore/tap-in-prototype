@@ -164,6 +164,9 @@ const ROUTES = [
   ['GET', '/api/events/:id/checkins', 'user', checkin.listCheckins],
   ['GET', '/api/events/:id/checkins/:checkinId/selfie', 'user', checkin.checkinSelfie],
   ['POST', '/api/checkin', 'user', checkin.checkIn],
+  ['POST', '/api/checkin/out', 'user', checkin.checkOut],
+  ['POST', '/api/checkin/consent', 'user', checkin.giveConsent],
+  ['POST', '/api/checkin/consent/withdraw', 'user', checkin.withdrawConsent],
   ['GET', '/api/events/:id/performance', 'user', perfRoutes.performance],
   ['GET', '/api/events/:id/performance.csv', 'user', perfRoutes.performanceCsv],
   ['GET', '/api/me/notifications', 'user', notifications.list],
@@ -332,7 +335,7 @@ export async function purge(env) {
          SELECT p.user_id FROM passes p JOIN events e ON e.id = p.event_id
          WHERE p.status = 'active' AND (e.kind = 'workplace' OR e.starts_at IS NULL OR e.starts_at > ?2))`
     ).bind(now - 30 * 86400, now - 7 * 86400),
-    checkin.clearOldSelfies(env, now),
+    ...checkin.clearOldSelfies(env, now),
     env.DB.prepare('DELETE FROM notifications WHERE created_at < ?1').bind(now - 60 * 86400),
     // Tap In Residence: finished visits and the gate's record are erased after their retention periods; an ended visit never keeps its word.
     env.DB.prepare("DELETE FROM visits WHERE status != 'active' AND COALESCE(ended_at, used_at, created_at) < ?1").bind(now - VISIT_KEEP_DAYS * 86400),

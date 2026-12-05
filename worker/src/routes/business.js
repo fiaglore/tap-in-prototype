@@ -109,16 +109,16 @@ export async function onSite({ env, user, params, ctx }) {
      ORDER BY arrived_at`
   ).bind(ev.id, now + 86400, startOfToday - 86400).all()).results;
   const staff = (await env.DB.prepare(
-    `SELECT p.id, u.name, COALESCE(u.phone, u.email) AS contact, d.name AS department, i.employee_ref, MIN(s.at) AS first_in, MAX(s.at) AS last_seen
+    `SELECT p.id, u.name, COALESCE(u.phone, u.email) AS contact, d.name AS department, i.employee_ref, MIN(s.at) AS first_in, MAX(s.at) AS last_seen, (SELECT MAX(x.at) FROM exits x WHERE x.pass_id = p.id AND x.at >= ?2) AS last_out
      FROM scans s JOIN passes p ON p.id = s.pass_id JOIN users u ON u.id = p.user_id
      LEFT JOIN invites i ON i.id = p.invite_id LEFT JOIN departments d ON d.id = i.department_id
      WHERE s.event_id = ?1 AND s.result = 'granted' AND s.at >= ?2 AND p.status = 'active'
      GROUP BY p.id ORDER BY d.name, u.name`
-  ).bind(ev.id, startOfToday).all()).results;
+  ).bind(ev.id, startOfToday - 12 * 3600).all()).results.map((r) => ({ ...r, left: !!(r.last_out && r.last_out >= r.last_seen) }));
   return json({
     generated_at: now,
     visitors, staff,
-    note: 'Scans record entries only. Visitors are listed until someone checks them out. Staff are people scanned in today; the list cannot show who has since left.'
+    note: 'Visitors are listed until someone checks them out. Staff are people scanned in since last evening. Anyone with an exit scan or self check-out after their last entry is marked as left; where the office does not scan people out, the list cannot show who has since left.'
   });
 }
 

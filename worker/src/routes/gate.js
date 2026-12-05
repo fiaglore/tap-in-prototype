@@ -122,6 +122,16 @@ export async function gateScan({ request, env }) {
   }
 
   const holder = pass || guest;
+  // Exit scan (offices only): record that this person left. It is never refused for hours, zone or a used ticket, only for a code that is not theirs.
+  if (body.direction === 'out') {
+    if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Exit scans are for Tap In for Business offices.');
+    let why = reason;
+    if (!why && !holder) why = 'invalid_token';
+    else if (!why && holder.event_id !== ev.id) why = 'wrong_event';
+    if (!why) await env.DB.prepare("INSERT INTO exits (id, event_id, pass_id, guest_id, zone_id, at, source, steward_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'door', ?7)").bind(newId(14), ev.id, pass ? pass.id : null, guest ? guest.id : null, zone.id, now, ev.steward_id).run();
+    else if (why === 'invalid_token') await record(env.DB, junkBucket);
+    return json({ direction: 'out', result: why ? 'denied' : 'granted', reason: why, message: why ? MESSAGES[why] : 'Goodbye.', holder: !why ? displayName(holder.holder) : null, zone: zone.name, at: now });
+  }
   if (!reason) {
     if (!holder) reason = 'invalid_token';
     else if (holder.event_id !== ev.id) reason = 'wrong_event';

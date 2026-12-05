@@ -8,27 +8,41 @@ import { HttpError, newId, nowSec } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { take } from '../lib/limits.js';
 import { checkPhoto, photoDataUrl } from '../lib/photo.js';
-import { withinSchedule } from '../lib/schedule.js';
+import { minuteInShift, shiftDay, withinSchedule } from '../lib/schedule.js';
 import { checkChallenge, distanceM, makeChallenge, photoHash, parseRoomToken, rollSelfie, roomToken, roomTokenValid, selfieChance, ROOM_STEP } from '../lib/checkin.js';
 import { tell, officeStaffIds } from '../lib/inbox.js';
 import { accessibleEvent, ownedEvent } from './events.js';
 
 const LATE_GRACE_MIN = 15;
 const HISTORY_DAYS = 30;
-const SELFIE_KEEP_DAYS = 30;
+const COORD_KEEP_DAYS = 30; // where a phone was is cleared after this, whatever the selfie setting
+const MAX_KEEP_DAYS = 30;
 const weekday = (d) => (d + 3) % 7; // 0 = Monday
 const dayOfDate = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? '')); return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : null; };
 const dateOfDay = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
 const localDay = (at, tz) => Math.floor((at + tz * 60) / 86400);
 const office = (ev) => { if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Self check-in is for Tap In for Business offices.'); return ev; };
 
-const COLS = 'absence_alerts, absence_delay_min, checkin_enabled, checkin_lat, checkin_lng, checkin_radius_m, checkin_max_accuracy_m, checkin_selfie_mode, checkin_selfie_max_pct, checkin_selfie_min_pct, tz_offset_min';
+const COLS = 'absence_alerts, absence_delay_min, checkin_enabled, checkin_lat, checkin_lng, checkin_radius_m, checkin_max_accuracy_m, checkin_selfie_mode, checkin_selfie_max_pct, checkin_selfie_min_pct, checkin_selfie_keep_days, checkin_owner_ack_at, tz_offset_min';
 const settingsOut = (e) => ({
   enabled: !!e.checkin_enabled,
   lat: e.checkin_lat, lng: e.checkin_lng, radius_m: e.checkin_radius_m, max_accuracy_m: e.checkin_max_accuracy_m,
   selfie_mode: e.checkin_selfie_mode, selfie_max_pct: e.checkin_selfie_max_pct, selfie_min_pct: e.checkin_selfie_min_pct,
-  selfie_keep_days: SELFIE_KEEP_DAYS,
+  selfie_keep_days: e.checkin_selfie_keep_days,
+  owner_ack: !!e.checkin_owner_ack_at,
   absence_alerts: !!e.absence_alerts, absence_delay_min: e.absence_delay_min
+});
+// What each person is shown and agrees to. The id changes when the retention changes, so people are asked again.
+export const noticeFor = (ev) => ({
+  id: 'v1-k' + ev.checkin_selfie_keep_days,
+  points: [
+    `${ev.name} uses Tap In to record when you arrive. It checks your phone's location once, at check-in, to confirm you are at the office. It does not track you afterwards.`,
+    ev.checkin_selfie_keep_days > 0
+      ? `Now and then you are asked for a live selfie. ${ev.name} can see it and nobody else can. It is deleted after ${ev.checkin_selfie_keep_days} day${ev.checkin_selfie_keep_days === 1 ? '' : 's'}. It is not used for face recognition.`
+      : 'Now and then you are asked for a live selfie. It is checked when you take it and is not kept.',
+    `The place your phone was is deleted after ${COORD_KEEP_DAYS} days. The time you arrived stays on the attendance record.`,
+    'You can withdraw at any time. Your stored selfies and locations for this office are deleted straight away, and you will be asked again before your next check-in.'
+  ]
 });
 const loadSettings = (env, id) => env.DB.prepare(`SELECT ${COLS} FROM events WHERE id = ?1`).bind(id).first();
 
@@ -61,14 +75,18 @@ export async function patchSettings({ request, env, user, params }) {
   if ('selfie_max_pct' in b) next.selfie_max_pct = Math.round(num(b.selfie_max_pct, 'selfie_max_pct', 0, 100));
   if ('selfie_min_pct' in b) next.selfie_min_pct = Math.round(num(b.selfie_min_pct, 'selfie_min_pct', 0, 100));
   if (next.selfie_min_pct > next.selfie_max_pct) throw new HttpError(400, 'invalid_selfie_range', 'The lowest chance cannot be higher than the highest chance.');
+  if ('selfie_keep_days' in b) next.selfie_keep_days = Math.round(num(b.selfie_keep_days, 'selfie_keep_days', 0, MAX_KEEP_DAYS));
   if ('absence_alerts' in b) { if (typeof b.absence_alerts !== 'boolean') throw new HttpError(400, 'invalid_absence_alerts', 'absence_alerts must be true or false.'); next.absence_alerts = b.absence_alerts; }
   if ('absence_delay_min' in b) next.absence_delay_min = Math.round(num(b.absence_delay_min, 'absence_delay_min', 0, 240));
   if ('enabled' in b) { if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid_enabled', 'enabled must be true or false.'); next.enabled = b.enabled; }
+  const acked = cur.owner_ack || b.owner_ack === true;
   if (next.enabled && (next.lat === null || next.lng === null)) throw new HttpError(400, 'location_required', 'Set where the office is before turning self check-in on, so the phone can be checked against it.');
+  if (next.enabled && !acked) throw new HttpError(400, 'owner_ack_required', 'Before turning self check-in on, confirm that your organisation is responsible for this staff data and has told your staff about it.');
   await env.DB.prepare(
     `UPDATE events SET checkin_enabled = ?1, checkin_lat = ?2, checkin_lng = ?3, checkin_radius_m = ?4, checkin_max_accuracy_m = ?5,
-       checkin_selfie_mode = ?6, checkin_selfie_max_pct = ?7, checkin_selfie_min_pct = ?8, absence_alerts = ?10, absence_delay_min = ?11 WHERE id = ?9`
-  ).bind(next.enabled ? 1 : 0, next.lat, next.lng, next.radius_m, next.max_accuracy_m, next.selfie_mode, next.selfie_max_pct, next.selfie_min_pct, ev.id, next.absence_alerts ? 1 : 0, next.absence_delay_min).run();
+       checkin_selfie_mode = ?6, checkin_selfie_max_pct = ?7, checkin_selfie_min_pct = ?8, absence_alerts = ?10, absence_delay_min = ?11, checkin_selfie_keep_days = ?12, checkin_owner_ack_at = COALESCE(checkin_owner_ack_at, ?13) WHERE id = ?9`
+  ).bind(next.enabled ? 1 : 0, next.lat, next.lng, next.radius_m, next.max_accuracy_m, next.selfie_mode, next.selfie_max_pct, next.selfie_min_pct, ev.id, next.absence_alerts ? 1 : 0, next.absence_delay_min, next.selfie_keep_days, acked ? nowSec() : null).run();
+  next.owner_ack = acked;
   return json({ settings: next });
 }
 
@@ -88,7 +106,7 @@ async function history(env, pass, ev, today) {
   const start = from * 86400 - ev.tz_offset_min * 60;
   const scans = (await env.DB.prepare("SELECT at FROM scans WHERE pass_id = ?1 AND result = 'granted' AND at >= ?2 AND at < ?3 ORDER BY at").bind(pass.id, start, today * 86400 - ev.tz_offset_min * 60).all()).results;
   const first = new Map();
-  for (const s of scans) { const d = localDay(s.at, ev.tz_offset_min); if (!first.has(d)) first.set(d, s.at); }
+  for (const s of scans) { const d = shiftDay(pass, s.at, ev.tz_offset_min); if (!first.has(d)) first.set(d, s.at); }
   const always = pass.days_mask === 127 && pass.from_min === 0 && pass.to_min === 1440;
   let expected = 0, present = 0, late = 0;
   for (let d = from; d < today; d++) {
@@ -96,7 +114,7 @@ async function history(env, pass, ev, today) {
     expected++;
     if (first.has(d)) {
       present++;
-      const min = Math.floor((((first.get(d) + ev.tz_offset_min * 60) % 86400) + 86400) % 86400 / 60);
+      const min = minuteInShift(pass, Math.floor((((first.get(d) + ev.tz_offset_min * 60) % 86400) + 86400) % 86400 / 60));
       if (!always && min > pass.from_min + LATE_GRACE_MIN) late++;
     }
   }
@@ -127,7 +145,7 @@ export async function checkIn({ request, env, user, ctx }) {
   const ev = await env.DB.prepare(`SELECT id, name, kind, ${COLS} FROM events WHERE id = ?1`).bind(tok.event).first();
   if (!ev || ev.kind !== 'workplace' || !ev.checkin_enabled) throw new HttpError(403, 'checkin_off', 'Self check-in is not turned on for this office.');
   const now = nowSec();
-  const today = localDay(now, ev.tz_offset_min);
+  let today = localDay(now, ev.tz_offset_min);
 
   const pass = await env.DB.prepare(
     `SELECT p.id, p.user_id, p.created_at, p.expires_at, u.name AS holder, t.days_mask, t.from_min, t.to_min, d.name AS department, i.employee_ref
@@ -135,11 +153,17 @@ export async function checkIn({ request, env, user, ctx }) {
      LEFT JOIN invites i ON i.id = p.invite_id LEFT JOIN departments d ON d.id = i.department_id
      WHERE p.event_id = ?1 AND p.user_id = ?2 AND p.status = 'active' ORDER BY p.created_at LIMIT 1`
   ).bind(ev.id, user.id).first();
+  if (pass) today = shiftDay(pass, now, ev.tz_offset_min); // an overnight shift's early-morning check-in counts towards the day it began
   if (!pass || (pass.expires_at && pass.expires_at <= now)) throw new HttpError(403, 'no_pass', 'You do not have an active pass at this office. Ask your office admin.');
 
   // Already checked in today: show the same receipt again.
   const done = await env.DB.prepare("SELECT * FROM checkins WHERE pass_id = ?1 AND day = ?2 AND status = 'ok'").bind(pass.id, today).first();
   if (done) return json({ ...receipt(ev, pass, done, done.selfie_b64), already: true });
+
+  // Agreed to the notice for this office? (Not asked again once agreed, unless the retention changes.)
+  const notice = noticeFor(ev);
+  const agreed = await env.DB.prepare('SELECT notice_id FROM checkin_consents WHERE user_id = ?1 AND event_id = ?2').bind(user.id, ev.id).first();
+  if (!agreed || agreed.notice_id !== notice.id) return json({ needs_consent: true, office: ev.name, notice });
 
   if (!withinSchedule(pass, now, ev.tz_offset_min)) throw new HttpError(403, 'outside_hours', 'Your pass is not valid at this time.');
 
@@ -192,7 +216,7 @@ export async function checkIn({ request, env, user, ctx }) {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO checkins (id, event_id, pass_id, user_id, day, at, status, lat, lng, accuracy_m, distance_m, selfie_chance, selfie_required, selfie_b64, selfie_hash, flags) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'ok', ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`
-      ).bind(row.id, ev.id, pass.id, user.id, today, now, lat, lng, accuracy, distance, chance, row.selfie_required, selfie, selfieHash, flags),
+      ).bind(row.id, ev.id, pass.id, user.id, today, now, lat, lng, accuracy, distance, chance, row.selfie_required, ev.checkin_selfie_keep_days > 0 ? selfie : null, selfieHash, flags),
       // Counts as an entry, so attendance, lateness and "on site now" include it. No door: it is the office as a whole.
       env.DB.prepare("INSERT INTO scans (id, event_id, pass_id, zone_id, result, reason, once, at) VALUES (?1, ?2, ?3, NULL, 'granted', NULL, 0, ?4)").bind(newId(14), ev.id, pass.id, now)
     ]);
@@ -235,6 +259,61 @@ export async function checkinSelfie({ env, user, params }) {
   return new Response(bin, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
 
-// Called from the daily purge: check-in selfies are cleared after SELFIE_KEEP_DAYS. The check-in itself stays on record.
-export const clearOldSelfies = (env, now) =>
-  env.DB.prepare('UPDATE checkins SET selfie_b64 = NULL WHERE selfie_b64 IS NOT NULL AND at < ?1').bind(now - SELFIE_KEEP_DAYS * 86400);
+// POST /api/checkin/out { token, lat, lng, accuracy }   (signed in): leaving the office. Same rotating code and location check as arriving,
+// no selfie, and the place is not stored.
+export async function checkOut({ request, env, user }) {
+  if (!(await take(env.DB, 'checkin:u:' + user.id, 30, 600))) throw new HttpError(429, 'rate_limited', 'Too many tries. Wait a few minutes.');
+  const b = await readJson(request);
+  const tok = parseRoomToken(b.token);
+  if (!tok || !(await roomTokenValid(env.SECRET_PEPPER, tok, nowSec()))) throw new HttpError(400, 'stale_code', tok ? 'That code has expired. Scan the screen at the office again.' : 'That is not a Tap In check-in code.');
+  const ev = await env.DB.prepare(`SELECT id, name, kind, ${COLS} FROM events WHERE id = ?1`).bind(tok.event).first();
+  if (!ev || ev.kind !== 'workplace' || !ev.checkin_enabled) throw new HttpError(403, 'checkin_off', 'Self check-in is not turned on for this office.');
+  const pass = await env.DB.prepare("SELECT id, expires_at FROM passes WHERE event_id = ?1 AND user_id = ?2 AND status = 'active' ORDER BY created_at LIMIT 1").bind(ev.id, user.id).first();
+  if (!pass) throw new HttpError(403, 'no_pass', 'You do not have an active pass at this office. Ask your office admin.');
+  const lat = Number(b.lat), lng = Number(b.lng), acc = Number(b.accuracy);
+  if (b.lat === undefined || b.lat === null || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new HttpError(422, 'no_location', 'Allow location so Tap In can confirm you are at the office.');
+  if (!Number.isFinite(acc) || acc < 0 || acc > ev.checkin_max_accuracy_m) throw new HttpError(422, 'poor_accuracy', `Your location is not precise enough (needs to be within ${ev.checkin_max_accuracy_m} m). Try again near a window or outside.`);
+  const distance = distanceM(lat, lng, ev.checkin_lat, ev.checkin_lng);
+  if (distance > ev.checkin_radius_m + Math.min(Math.round(acc), 50)) throw new HttpError(403, 'outside_location', `You are about ${distance} m from the office. Check out when you leave the building, from the office.`);
+  const now = nowSec();
+  // They must be checked in: the latest entry in the last 36 hours has no exit after it.
+  const entry = await env.DB.prepare("SELECT MAX(at) AS at FROM scans WHERE pass_id = ?1 AND result = 'granted' AND at > ?2").bind(pass.id, now - 36 * 3600).first();
+  const lastOut = entry?.at ? await env.DB.prepare('SELECT MAX(at) AS at FROM exits WHERE pass_id = ?1 AND at >= ?2').bind(pass.id, entry.at).first() : null;
+  if (!entry?.at || lastOut?.at) throw new HttpError(409, 'not_checked_in', entry?.at ? 'You have already checked out.' : 'You have not checked in yet.');
+  await env.DB.prepare("INSERT INTO exits (id, event_id, pass_id, zone_id, at, source) VALUES (?1, ?2, ?3, NULL, ?4, 'self')").bind(newId(14), ev.id, pass.id, now).run();
+  return json({ recorded: true, direction: 'out', office: ev.name, at: now }, 201);
+}
+
+// POST /api/checkin/consent { token, notice_id }   (signed in): the person agrees to this office's notice.
+export async function giveConsent({ request, env, user }) {
+  if (!(await take(env.DB, 'checkin-consent:u:' + user.id, 20, 600))) throw new HttpError(429, 'rate_limited', 'Too many tries. Wait a few minutes.');
+  const b = await readJson(request);
+  const tok = parseRoomToken(b.token);
+  if (!tok || !(await roomTokenValid(env.SECRET_PEPPER, tok, nowSec()))) throw new HttpError(400, 'stale_code', 'That code has expired. Scan the screen at the office again.');
+  const ev = await env.DB.prepare(`SELECT id, name, kind, ${COLS} FROM events WHERE id = ?1`).bind(tok.event).first();
+  if (!ev || ev.kind !== 'workplace' || !ev.checkin_enabled) throw new HttpError(403, 'checkin_off', 'Self check-in is not turned on for this office.');
+  const pass = await env.DB.prepare("SELECT 1 AS x FROM passes WHERE event_id = ?1 AND user_id = ?2 AND status = 'active'").bind(ev.id, user.id).first();
+  if (!pass) throw new HttpError(403, 'no_pass', 'You do not have an active pass at this office. Ask your office admin.');
+  if (b.notice_id !== noticeFor(ev).id) throw new HttpError(409, 'notice_changed', 'The notice has changed. Read it again.');
+  await env.DB.prepare('INSERT INTO checkin_consents (user_id, event_id, notice_id, accepted_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (user_id, event_id) DO UPDATE SET notice_id = ?3, accepted_at = ?4').bind(user.id, ev.id, b.notice_id, nowSec()).run();
+  return json({ ok: true });
+}
+
+// POST /api/checkin/consent/withdraw { event_id }   (signed in): stored selfies and locations for this office are deleted now.
+export async function withdrawConsent({ request, env, user }) {
+  const b = await readJson(request);
+  const eventId = String(b.event_id ?? '').slice(0, 30);
+  const [, , c] = await env.DB.batch([
+    env.DB.prepare('UPDATE checkins SET selfie_b64 = NULL, lat = NULL, lng = NULL WHERE user_id = ?1 AND event_id = ?2').bind(user.id, eventId),
+    env.DB.prepare('DELETE FROM checkin_consents WHERE user_id = ?1 AND event_id = ?2').bind(user.id, eventId),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM checkins WHERE user_id = ?1 AND event_id = ?2').bind(user.id, eventId)
+  ]);
+  return json({ ok: true, withdrawn: true, checkins_kept: c.results[0].n });
+}
+
+// Called from the daily purge. Selfies go after the office's own keep-days (default 7); where a phone was goes after COORD_KEEP_DAYS.
+// The check-in itself (who and when) stays on record.
+export const clearOldSelfies = (env, now) => [
+  env.DB.prepare('UPDATE checkins SET selfie_b64 = NULL WHERE selfie_b64 IS NOT NULL AND at < ?1 - 86400 * COALESCE((SELECT checkin_selfie_keep_days FROM events e WHERE e.id = checkins.event_id), 0)').bind(now),
+  env.DB.prepare('UPDATE checkins SET lat = NULL, lng = NULL WHERE lat IS NOT NULL AND at < ?1').bind(now - COORD_KEEP_DAYS * 86400)
+];

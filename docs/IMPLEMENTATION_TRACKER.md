@@ -55,7 +55,7 @@ Open business decisions: who bears the provider's processing fee (currently reco
 | API key and webhook screens (console: Developers) | Done, browser-checked |
 | Hosted OpenAPI file, per-key limits UI, creating orders via API | Todo |
 | Business: departments and employee IDs (set when adding people or later), attendance filtered and rolled up by department, CSV with both | Done, tested |
-| Business: visitor check-out and an "On site now" emergency list (printable) | Done, tested. Scans record entries only, so staff are "scanned in today" and the page says so; there are no exit scans |
+| Business: visitor check-out and an "On site now" emergency list (printable) | Done, tested. Exit scans now exist (door scanner toggle and self check-out; see launch plan item 15); where an office does not scan people out, staff are only "scanned in today" and the page says so |
 | Business: incident log (security, access, safety, other) with resolve and CSV | Done, tested |
 | Business: team access roles (viewer, security) so colleagues see only what they need; owner-only for changes, gate key and money | Done, tested, browser-checked |
 | Business subscriptions (Starter / Professional / Enterprise) | Blocked: needs the payment provider for billing and decisions on plan limits and prices |
@@ -75,3 +75,13 @@ Phases 2 to 4 are listed in `docs/TECHNICAL_AUDIT.md` section 7 and are not star
 
 ## Launch plan
 The 17 priority actions, what is built and what each needs from the owner, are in `docs/LAUNCH_PLAN.md`.
+
+### Phase 4 (Business), see `docs/LAUNCH_PLAN.md` items 14 to 17
+| Item | Status |
+|---|---|
+| Positioning (visitor management and attendance, not access control) | Recommendation written; owner's decision |
+| Overnight shifts (hours that end before they start; the shift counts towards the day it began) | Done, tested |
+| Exit scans: scanner toggle, self check-out, `exits` table, hours in attendance and CSV, "left" on the on-site list | Done, tested. Online only; no forgot-to-scan-out handling; not timekeeping for pay |
+| Selfie retention per office (0 to 30 days, default 7), location cleared after 30 days | Done, tested |
+| Staff consent notice before first check-in, withdrawal that deletes selfies and locations, owner acknowledgement before turning on | Done, tested. Wording is a draft for the lawyer; consent as a lawful basis for employees is a legal question |
+| Pricing | Framework only; blocked on the payment provider and the pilot |

@@ -1115,7 +1115,8 @@ function tabEdit(body, data) {
     return {
       value: () => ({ days: [...days].sort(), from: from.value, to: to.value === '23:59' ? '24:00' : to.value }),
       el: h('div', {}, h('div', { class: 'checks', style: 'margin-top:6px' }, DAY_NAMES.map((n, di) => h('label', {}, h('input', { type: 'checkbox', checked: days.has(di), onchange: (e) => { e.target.checked ? days.add(di) : days.delete(di); } }), n))),
-        h('div', { class: 'row', style: 'margin-top:6px' }, h('span', { class: 'hint' }, 'From'), from, h('span', { class: 'hint' }, 'to'), to))
+        h('div', { class: 'row', style: 'margin-top:6px' }, h('span', { class: 'hint' }, 'From'), from, h('span', { class: 'hint' }, 'to'), to),
+        h('p', { class: 'hint' }, 'A night shift can end earlier than it starts (for example 22:00 to 06:00). It counts towards the day it begins.'))
     };
   };
   const types = h('div', { class: 'card' }, h('h3', {}, W.type),

@@ -222,10 +222,13 @@ await test('a walk-in visitor tells the owner', async () => {
 });
 
 group('Check-in alerts');
+// Staff agree to the office's notice before their first check-in.
+const agree = async (c, token) => { const r = await c.post('/api/checkin', { token, lat: 0, lng: 0, accuracy: 10 }); if (r.body.notice) await c.post('/api/checkin/consent', { token, notice_id: r.body.notice.id }); };
 await test('self check-in: the person gets a confirmation; the owner is told about an out-of-office attempt', async () => {
   const L = { lat: 6.5244, lng: 3.3792 };
-  assert.equal((await org.patch(`/api/events/${id}/checkin/settings`, { lat: L.lat, lng: L.lng, radius_m: 150, selfie_mode: 'off', enabled: true })).status, 200);
+  assert.equal((await org.patch(`/api/events/${id}/checkin/settings`, { lat: L.lat, lng: L.lng, radius_m: 150, selfie_mode: 'off', enabled: true, owner_ack: true })).status, 200);
   const code = async () => (await org.get(`/api/events/${id}/checkin/code`)).body.token;
+  await agree(ada, await code());
   const far = await ada.post('/api/checkin', { token: await code(), lat: L.lat + 0.02, lng: L.lng, accuracy: 10 });
   assert.equal(far.body.error.code, 'outside_location');
   assert.ok((await titles(ownerC, 'console')).includes('Check-in from outside the office'));
@@ -236,6 +239,7 @@ await test('the same person trying again within half an hour does not flood the 
   const L = { lat: 6.5244, lng: 3.3792 };
   const bob2 = await person('cy@notify.test', 'Cy Eze');
   const t = (await org.get(`/api/events/${id}/checkin/code`)).body.token;
+  await agree(bob2, t);
   const before = (await list(ownerC, 'console')).notifications.filter((n) => n.kind === 'checkin.outside').length;
   for (let i = 0; i < 3; i++) await bob2.post('/api/checkin', { token: t, lat: L.lat + 0.03, lng: L.lng, accuracy: 10 });
   assert.equal((await list(ownerC, 'console')).notifications.filter((n) => n.kind === 'checkin.outside').length, before + 1);

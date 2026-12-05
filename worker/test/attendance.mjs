@@ -61,7 +61,7 @@ await test('the report counts days in, expected days, attendance, late days and 
   assert.equal(a.attendance_pct, 60);
   assert.equal(a.late_days, 1);
   assert.equal(a.avg_arrival, '07:08');
-  assert.deepEqual(a.days['2026-10-12'], { first: '06:55', last: '12:30', scans: 2, late: false, door: 'Front door', scheduled: true });
+  assert.deepEqual(a.days['2026-10-12'], { first: '06:55', last: '12:30', left: null, hours: null, scans: 2, late: false, door: 'Front door', scheduled: true });
   assert.equal(a.days['2026-10-13'].late, true);
   assert.equal(a.days['2026-10-14'].late, false);
   assert.equal(a.contact, 'ada@attend.test');
@@ -109,9 +109,9 @@ await test('CSV exports: daily rows, one row per person, and the visitor log', a
   assert.equal(daily.status, 200);
   assert.match(daily.headers.get('content-disposition'), /attachment; filename="tap-in-.*-daily-2026-10-12-to-2026-10-18\.csv"/);
   const lines = daily.body.trim().split('\r\n');
-  assert.equal(lines[0], 'Date,Day,Name,Phone or email,Group,First scan,Last seen,Scans,Late,First door,Employee ID,Department');
+  assert.equal(lines[0], 'Date,Day,Name,Phone or email,Group,First scan,Last seen,Scans,Late,First door,Employee ID,Department,Last exit scan,Hours');
   assert.equal(lines.length, 1 + 5, 'Ada 3 days, Bola 1, Sam 1');
-  assert.ok(lines.includes('2026-10-13,Tue,Ada Obi,ada@attend.test,Staff,07:20,07:20,1,Yes,Front door,,'));
+  assert.ok(lines.includes('2026-10-13,Tue,Ada Obi,ada@attend.test,Staff,07:20,07:20,1,Yes,Front door,,,,'));
   const summary = (await get('summary')).body.trim().split('\r\n');
   assert.equal(summary[0], 'Name,Phone or email,Group,Group starts,Days in,Days expected,Attendance %,Late days,Average arrival,Access,Employee ID,Department');
   assert.ok(summary.includes('Ada Obi,ada@attend.test,Staff,07:00,3,5,60,1,07:08,Active,,'));

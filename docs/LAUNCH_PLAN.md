@@ -122,3 +122,48 @@ What it does not cover: live rotating QR codes (secure-QR events) and the browse
 - Day of: gate staff use the scanner app with the offline list downloaded beforehand; a printed backup list at the door.
 - After: reconcile `/api/events/:id/finance` against Paystack's settlement report to the kobo; review every order in `review`, `refund_due` or disputed; ask the organiser and 10 buyers what confused them.
 - Stop rule: any order paid but without tickets, or tickets without payment, pauses checkout (`TICKET_CHECKOUT=off`) until explained.
+
+
+---
+
+## Phase 4: Business last
+
+Decide positioning first (item 14), then build only what that decision needs.
+
+### 14. Positioning: visitor and attendance management, not access control (recommendation: your call)
+**Recommendation: stay in lightweight visitor management and attendance. Do not sell Business as door access control yet.**
+- *Why.* Access control means doors that open: readers, controllers, locks, fail-safe behaviour in a fire, installers and maintenance contracts. None of that exists (the NFC and hardware work has not started), a phone-and-QR system is not accepted as a lock, and a failure mode (a door that stays shut in an emergency, or opens for a screenshot) is a safety and liability problem a small team should not take on. The product that is built and tested is: staff pass, rotating QR at a door scanner or self check-in, visitor invites and walk-ins, who is on site (emergency list), attendance and punctuality, incident log.
+- *What to say.* "Know who is in your building and who turned up," not "control your doors." Keep the word "security" for the visitor and incident side.
+- *What to stay away from selling:* automatic opening of doors or gates, anything that says it replaces a guard, and anything that implies a staff-monitoring or surveillance product. Selfie checks are an attendance-integrity measure, not a replacement for a supervisor.
+- *When to revisit access control.* Only with a hardware partner who owns installation and support, a pilot customer who asks for it and will pay for it, and the rotating-code design (already built) shown to be sound on their readers.
+- *Who this is for first.* Offices and sites of 20 to 300 people with a reception or gate, that today run a paper visitor book and a staff sign-in sheet. Estates and event venues are already served by Residence and Events.
+
+If you choose the access-control route instead, items 15 and 16 are not enough: the plan changes to hardware, certification, and a long pilot, and this document would need a new Phase.
+
+### 15. Overnight shifts and exit scans (built, because attendance stays in scope)
+- **Overnight groups.** A group's hours can now end earlier than they start (22:00 to 06:00). The evening part is valid on the shift day and the morning part belongs to the previous day's shift. Attendance, performance, self check-in and absence alerts count the early-morning hours towards the day the shift began, and lateness is measured against the start (arriving 00:10 for a 22:00 shift is late; arriving 21:55 is not). Start equal to end is refused.
+- **Exit scans.** `POST /api/gate/scan` with `direction: "out"` (a checkbox on the scanner for offices: "Scanning people out (exit)") and `POST /api/checkin/out` (a "Leaving the office? Check out" button after check-in; same rotating code and location check, no selfie, no location stored). They go to their own `exits` table, so entry counts are unchanged. Exit scans are never refused for hours, area or a used pass, only for a code that is not a pass. They need a signal: the offline path does not carry exits.
+- **Reports.** The on-site list marks staff as left once an exit follows their last entry. The daily attendance report and CSV add "Last exit scan" and "Hours" (first entry to last exit of the shift day). People never scanned out show no hours; nothing is guessed.
+- **What to check on real hardware.** Run one real night shift in a pilot: the person arrives before midnight, leaves after 06:00, and the report shows one shift on the day it began with sensible hours. Check an office in a time zone other than Lagos only if you actually have one; offsets are read from the office, but only Lagos has been tried.
+- **Not built:** automatic exit when a shift ends, "forgot to scan out" reminders, break and lunch scans, overtime rules, payroll export. Hours here are presence at the door, not paid time, and the page should not be sold as timekeeping for pay.
+
+### 16. Selfie retention and consent before self check-in goes to customers (built; legal wording is yours)
+- **Retention is the office's choice, short by default.** Selfies are kept 7 days by default (0 to 30). `0` checks the live selfie when taken and does not keep the picture. The daily purge deletes each office's selfies at its own number of days. Where a phone was at check-in is deleted after 30 days whatever the setting; the time of arrival stays on the attendance record. Exit scans store no place and no picture.
+- **Staff must agree first.** Before a person's first check-in at an office (and again whenever the office changes its keep-days) they are shown a plain notice: what is collected, when the location is used, who can see the selfie, how long it is kept, that it is not used for face recognition, and that they can withdraw. Nothing is recorded until they agree (`needs_consent`). The page offers "Withdraw my consent and delete my selfies and locations", which deletes those for that office at once and asks again next time (their attendance times stay).
+- **The organisation takes responsibility.** Self check-in cannot be switched on until the office owner ticks that their organisation is responsible for this staff data under the NDPA and has told staff (`owner_ack_required`). Offices that already had it on were treated as having confirmed. The words of that sentence and of the staff notice (`noticeFor` in `src/routes/checkin.js`) are drafts: **give both to the lawyer in item 4**, including whether staff consent is a valid basis at all for an employee (employment relationships make "freely given" doubtful; you may need legitimate interest with a notice instead, which changes the wording and whether withdrawal deletes).
+- **Open decisions for you:** whether 7 days is the right default; whether any customer may be allowed more than 30; whether a customer who refuses must be offered another way to record attendance (the notice says to ask the admin: they must have an answer); whether to offer location-only check-in with no selfie at all (set the selfie mode to Never, already possible).
+- **Not built:** a data-subject request page (access and correction), a processor agreement template for customers (Tap In is the processor, the office is the controller; the lawyer should produce this), and an admin view of who has agreed.
+
+### 17. Pricing (framework only, blocked until the payment provider is live)
+No code: prices need the provider's real fees and the legal review first. Use this to decide.
+- **What costs money:** Resend/SMS per sign-in code, Cloudflare Workers and D1 (flat at this size), push, support time, and for Business the selfie storage (small at 7 days).
+- **Suggested shape to test:** per office per month, tiered by number of people with a pass (for example up to 25, 100, 300), all features included; visitor management and attendance in every tier; a free tier of 5 people so a trial needs no sales call. Charge monthly in naira by card or bank transfer; annual at a discount once you have three paying customers who stay.
+- **Check before publishing prices:** your cost per active person per month (sign-in codes dominate, so measure it from the pilot), the payment provider's fee on a N-priced card payment, VAT treatment, and what happens when someone does not pay (the site must not lock a gate or a fire list: reduce to read-only, never to "cannot sign in").
+- **Do not do yet:** usage-based pricing per scan (staff will resent it and it punishes busy doors), or setup fees that need a contract before the product is proven.
+- **Next step:** after the pilot, write down what each pilot customer said they would pay and compare with your cost per person. Only then fix numbers.
+
+### Phase 4 owner checklist
+- [ ] Confirm the positioning in item 14 (or choose access control and re-plan).
+- [ ] Lawyer reviews the staff notice and the owner acknowledgement (item 16), plus a processor agreement for customers.
+- [ ] Pilot one office for four weeks: self check-in on, seven-day selfies, one overnight group if they have one, exit scans at the main gate; compare against their paper sign-in sheet weekly.
+- [ ] Decide pricing after the pilot (item 17).

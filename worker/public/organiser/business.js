@@ -70,8 +70,8 @@ export async function tabOnSite(body, data) {
             h('td', { class: 'noprint' }, h('button', { class: 'btn small primary', type: 'button', onclick: async () => { try { await post(`/events/${id}/visitors/${v.id}/checkout`); toast(v.name + ' checked out'); load(); } catch (ex) { toast(ex.message); } } }, 'Check out')))))))
           : h('p', { class: 'muted', style: 'margin-top:6px' }, 'No visitors are checked in.')),
       h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, `Staff scanned in today (${r.staff.length})`),
-        r.staff.length ? h('div', { class: 'scroll-x' }, h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Department', 'First in', 'Last seen', 'Phone or email'].map((c) => h('th', {}, c)))),
-          h('tbody', {}, r.staff.map((s) => h('tr', {}, h('td', {}, h('strong', {}, s.name || '—'), s.employee_ref && h('div', { class: 'hint' }, s.employee_ref)), h('td', {}, s.department || '—'), h('td', {}, clock(s.first_in)), h('td', {}, clock(s.last_seen)), h('td', { class: 'mono' }, s.contact || '')))))) : h('p', { class: 'muted', style: 'margin-top:6px' }, 'Nobody has scanned in today.')));
+        r.staff.length ? h('div', { class: 'scroll-x' }, h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Department', 'First in', 'Last seen', 'Now', 'Phone or email'].map((c) => h('th', {}, c)))),
+          h('tbody', {}, r.staff.map((s) => h('tr', {}, h('td', {}, h('strong', {}, s.name || '—'), s.employee_ref && h('div', { class: 'hint' }, s.employee_ref)), h('td', {}, s.department || '—'), h('td', {}, clock(s.first_in)), h('td', {}, clock(s.last_seen)), h('td', {}, s.left ? 'Left ' + clock(s.last_out) : s.last_out ? 'In' : 'Not scanned out'), h('td', { class: 'mono' }, s.contact || '')))))) : h('p', { class: 'muted', style: 'margin-top:6px' }, 'Nobody has scanned in today.')));
   }
   load();
 }
@@ -203,6 +203,8 @@ export async function tabCheckin(body, data) {
   const mode = h('select', { class: 'input', id: 'ci-m' }, [['random', 'At random (recommended)'], ['always', 'Every check-in'], ['off', 'Never']].map(([v, l]) => h('option', { value: v, selected: s.selfie_mode === v }, l)));
   const lo = h('input', { class: 'input', id: 'ci-lo', type: 'number', min: '0', max: '100', value: s.selfie_min_pct });
   const hi = h('input', { class: 'input', id: 'ci-hi', type: 'number', min: '0', max: '100', value: s.selfie_max_pct });
+  const keep = h('input', { class: 'input', id: 'ci-keep', type: 'number', min: '0', max: '30', value: s.selfie_keep_days, style: 'max-width:120px' });
+  const ack = h('input', { type: 'checkbox', checked: s.owner_ack, id: 'ci-ack', disabled: s.owner_ack });
   const absOn = h('input', { type: 'checkbox', checked: s.absence_alerts, id: 'ci-abs' });
   const absMin = h('input', { class: 'input', id: 'ci-absm', type: 'number', min: '0', max: '240', value: s.absence_delay_min, style: 'max-width:120px' });
   const here = h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
@@ -212,7 +214,7 @@ export async function tabCheckin(body, data) {
   const settings = h('form', { class: 'card', onsubmit: async (e) => {
     e.preventDefault();
     try {
-      await patch(`/events/${id}/checkin/settings`, { lat: lat.value === '' ? null : Number(lat.value), lng: lng.value === '' ? null : Number(lng.value), radius_m: Number(radius.value), max_accuracy_m: Number(acc.value), selfie_mode: mode.value, selfie_min_pct: Number(lo.value), selfie_max_pct: Number(hi.value), absence_alerts: absOn.checked, absence_delay_min: Number(absMin.value), enabled: on.checked });
+      await patch(`/events/${id}/checkin/settings`, { lat: lat.value === '' ? null : Number(lat.value), lng: lng.value === '' ? null : Number(lng.value), radius_m: Number(radius.value), max_accuracy_m: Number(acc.value), selfie_mode: mode.value, selfie_min_pct: Number(lo.value), selfie_max_pct: Number(hi.value), absence_alerts: absOn.checked, absence_delay_min: Number(absMin.value), selfie_keep_days: Number(keep.value), owner_ack: ack.checked || undefined, enabled: on.checked });
       toast('Saved'); location.reload();
     } catch (ex) { toast(ex.message); }
   } },
@@ -230,7 +232,9 @@ export async function tabCheckin(body, data) {
     h('div', { class: 'grid two' },
       h('div', { class: 'field' }, h('label', { for: 'ci-lo' }, 'Chance for reliable people (%)'), lo, h('p', { class: 'hint' }, 'People who are punctual and rarely miss a day get this chance.')),
       h('div', { class: 'field' }, h('label', { for: 'ci-hi' }, 'Chance for everyone else (%)'), hi, h('p', { class: 'hint' }, 'New people, people who are often late or absent. Anyone refused for being outside the office is asked every time for two weeks.'))),
-    h('p', { class: 'hint' }, `The chance is worked out from the last 30 working days: days in against days expected, and days arrived late. It is rolled once per person per day, so trying again does not change it. Selfies are kept ${s.selfie_keep_days} days.`),
+    h('p', { class: 'hint' }, `The chance is worked out from the last 30 working days: days in against days expected, and days arrived late. It is rolled once per person per day, so trying again does not change it.`),
+    h('div', { class: 'field' }, h('label', { for: 'ci-keep' }, 'Keep selfies for (days)'), keep, h('p', { class: 'hint' }, '0 means the selfie is checked when taken but the picture is not kept. 7 is enough to review last week. The longest allowed is 30. Where a phone was is deleted after 30 days. Staff see a plain-language notice and must agree before their first check-in, and can withdraw at any time.')),
+    h('label', { class: 'row', for: 'ci-ack', style: 'gap:8px;margin-top:10px' }, ack, h('span', {}, 'My organisation is responsible for this staff data under the Nigeria Data Protection Act, and has told staff about self check-in.')),
     h('h4', { style: 'margin-top:14px' }, 'Absence alerts'),
     h('label', { class: 'row', for: 'ci-abs', style: 'gap:8px' }, absOn, h('span', {}, 'Tell me when people have not arrived')),
     h('div', { class: 'field', style: 'margin-top:8px' }, h('label', { for: 'ci-absm' }, 'Wait this many minutes after the start time and grace period'), absMin,
