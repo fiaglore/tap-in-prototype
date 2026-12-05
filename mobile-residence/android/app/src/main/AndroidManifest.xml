@@ -30,6 +30,7 @@
                 <data android:pathPrefix="/manager/" />
                 <data android:pathPrefix="/start/" />
                 <data android:pathPrefix="/enter/" />
+                <data android:pathPrefix="/join/" />
                 <data android:pathPrefix="/signin/" />
             </intent-filter>
         </activity>

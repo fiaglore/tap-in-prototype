@@ -30,6 +30,10 @@ export async function joinHouses({ request, env, user }) {
   if (!(await take(env.DB, 'res:joinhouses:' + user.id, 200, 3600))) throw new HttpError(429, 'rate_limited', 'Too many searches. Wait a few minutes.');
   const e = await estateForToken(env, b.token);
   if (!e) throw BAD_LINK();
+  if (b.unit_id) { // one named house (a link made for a particular house)
+    const one = await env.DB.prepare('SELECT id, label FROM estate_units WHERE id = ?1 AND estate_id = ?2').bind(String(b.unit_id).slice(0, 40), e.id).first();
+    return json({ houses: one ? [one] : [] });
+  }
   const q = unitKey(b.q || '').slice(0, 40);
   const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
   const rows = (await env.DB.prepare("SELECT id, label FROM estate_units WHERE estate_id = ?1 AND (?2 = '' OR label_key LIKE ?3 ESCAPE '\\') ORDER BY (label_key = ?2) DESC, label_key LIMIT 20").bind(e.id, q, like).all()).results;
@@ -40,7 +44,8 @@ export async function joinHouses({ request, env, user }) {
 export async function joinRequest({ request, env, user }) {
   residenceOnly(request, env);
   const b = await readJson(request);
-  if (!(await take(env.DB, 'res:joinreq:' + user.id, JOIN_REQUESTS_PER_PERSON_PER_DAY, 86400))) throw new HttpError(429, 'rate_limited', 'You have asked to join several houses today. Try again tomorrow, or ask your manager to add you.');
+  // Any call is limited (so a link cannot be probed), but only a real request counts against the five a day.
+  if (!(await take(env.DB, 'res:joinany:' + user.id, 60, 3600))) throw new HttpError(429, 'rate_limited', 'Too many tries. Wait a few minutes.');
   const e = await estateForToken(env, b.token);
   if (!e) throw BAD_LINK();
   const role = b.role === undefined ? 'owner' : b.role;
@@ -52,6 +57,7 @@ export async function joinRequest({ request, env, user }) {
   if (already) throw new HttpError(409, 'already_there', 'You are already registered at this house. Open the Resident page.');
   const pending = (await env.DB.prepare("SELECT COUNT(*) AS n FROM estate_join_requests WHERE estate_id = ?1 AND status = 'pending'").bind(e.id).first()).n;
   if (pending >= MAX_PENDING_JOIN_REQUESTS) throw new HttpError(429, 'too_many_requests', 'This estate has many requests waiting. Ask your manager to clear them, then try again.');
+  if (!(await take(env.DB, 'res:joinreq:' + user.id, JOIN_REQUESTS_PER_PERSON_PER_DAY, 86400))) throw new HttpError(429, 'rate_limited', 'You have asked to join several houses today. Try again tomorrow, or ask your manager to add you.');
   const id = newId(12), now = nowSec();
   try {
     await env.DB.prepare('INSERT INTO estate_join_requests (id, estate_id, unit_id, user_id, identifier, name, role, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(id, e.id, unit.id, user.id, who(user), user.name, role, now).run();
