@@ -35,7 +35,7 @@ await test('ticketing still works: an organiser can create an event', async () =
 });
 await test('the vendor and till pages are served as missing pages; other pages are untouched', async () => {
   for (const p of ['/vendor/', '/vendor', '/till/', '/till/index.html']) assert.equal(await page(p), '/__payments_off__', p);
-  for (const p of ['/', '/play/', '/business/', '/js/vendor/qrcode.js', '/vendors-guide']) assert.equal(await page(p), p, p);
+  for (const p of ['/', '/play/', '/office/', '/js/vendor/qrcode.js', '/vendors-guide']) assert.equal(await page(p), p, p);
 });
 await test('with payments on (demo) the wallet still answers', async () => {
   const env2 = makeEnv();

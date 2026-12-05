@@ -4,7 +4,7 @@ import { signInFlow } from '/js/auth-ui.js?v=2';
 import { qrSvg } from '/js/qr.js';
 import { mfaVerify } from '/js/mfa-ui.js';
 import { tabPerformance } from './performance.js';
-import { developersPage, tabDepartments, tabCheckin, tabIncidents, tabOnSite, tabPeopleReadOnly, tabTeamAccess } from './business.js';
+import { developersPage, tabDepartments, tabCheckin, tabIncidents, tabOnSite, tabPeopleReadOnly, tabTeamAccess } from './office.js';
 
 const OFFICE = document.body.dataset.console === 'office';
 const CONSOLE = OFFICE ? 'Offices' : 'Organiser';
@@ -41,14 +41,14 @@ async function boot() {
   // The console has its own sign-in. If this browser is signed in to the Tap In app, ask before reusing that account.
   let appUser = null;
   try { appUser = (await get('/me', { 'X-Tap-In-Area': 'app' })).user; } catch { appUser = null; }
-  if (appUser) return OFFICE && (await businessHost()) && !optedOut() ? linkFromStaff(appUser) : viewLinkApp(appUser);
+  if (appUser) return OFFICE && (await officeHost()) && !optedOut() ? linkFromStaff(appUser) : viewLinkApp(appUser);
   viewSignIn();
 }
 
-// Tap In for Business: a person who is both Staff and Admin does not sign in twice. The account already signed in on the Staff side is
+// Tap In Office: a person who is both Staff and Admin does not sign in twice. The account already signed in on the Staff side is
 // reused here, and a strip says so with a way to use a different email. Signing out on purpose turns this off until the app is reopened.
 const optedOut = () => { try { return sessionStorage.getItem('tapin-no-autolink') === '1'; } catch { return false; } };
-async function businessHost() { try { return (await get('/config')).audience === 'business'; } catch { return false; } }
+async function officeHost() { try { return (await get('/config')).audience === 'office'; } catch { return false; } }
 async function linkFromStaff(appUser) {
   try { user = (await post('/auth/console/link')).user; } catch { return viewLinkApp(appUser); }
   header(); route();
@@ -63,9 +63,9 @@ function viewLinkApp(appUser) {
   const err = h('div', { class: 'error', role: 'alert', hidden: true });
   mount(main, h('div', { class: 'narrow' }, box));
   mount(box,
-    h('p', { class: 'eyebrow' }, OFFICE ? 'Tap In for Business' : 'Organiser'),
+    h('p', { class: 'eyebrow' }, OFFICE ? 'Tap In Office' : 'Organiser'),
     h('h2', { style: 'margin:4px 0 8px' }, 'Use your app account here?'),
-    h('p', { class: 'lede' }, `You are signed in to the Tap In app as ${who}. The ${OFFICE ? 'Business' : 'organiser'} console is a separate sign-in. Do you want to use ${who} here too?`),
+    h('p', { class: 'lede' }, `You are signed in to the Tap In app as ${who}. The ${OFFICE ? 'Office' : 'organiser'} console is a separate sign-in. Do you want to use ${who} here too?`),
     h('p', { class: 'hint', style: 'margin-top:8px' }, 'If you choose a different email, your app stays signed in as it is and the two accounts stay apart.'),
     err,
     h('div', { class: 'row', style: 'margin-top:16px;gap:10px;flex-wrap:wrap' },
@@ -85,7 +85,7 @@ function viewSignIn(appUser = null) {
     : [['Sell tickets', 'Limits that cannot oversell, sales windows, and a public page for each event.'], ['Live QR', 'The pass code changes every 30 seconds, so screenshots stop working.'], ['Scan at the gate', 'Staff see a clear admit or refuse, with the face on file.']];
   mount(main, h('div', { class: 'narrow' }, appUser && h('p', { style: 'margin-bottom:10px' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => viewLinkApp(appUser) }, '← Use my app account instead')), box,
     h('div', { class: 'grid three', style: 'margin-top:18px' }, perks.map(([t, d]) => h('div', { class: 'card' }, h('h3', {}, t), h('p', { class: 'muted', style: 'margin-top:4px;font-size:14px' }, d))))));
-  signInFlow(box, { title: OFFICE ? 'Tap In for Business sign in' : 'Organiser sign in', lede: OFFICE ? 'Sign in with the phone number or email you will manage your office from.' : 'Sign in with the phone number or email you will run events from.', onDone: (u) => { user = u; header(); location.hash = '#/'; route(); } });
+  signInFlow(box, { title: OFFICE ? 'Tap In Office sign in' : 'Organiser sign in', lede: OFFICE ? 'Sign in with the phone number or email you will manage your office from.' : 'Sign in with the phone number or email you will run events from.', onDone: (u) => { user = u; header(); location.hash = '#/'; route(); } });
 }
 
 function route() {
@@ -126,7 +126,7 @@ const fail = (ex) => {
 async function viewEvents() {
   try {
     const { events } = await get('/events?kind=' + (OFFICE ? 'workplace' : 'event'));
-    document.title = (OFFICE ? 'Offices' : 'Events') + (OFFICE ? ' · Tap In for Business' : ' · Tap In');
+    document.title = (OFFICE ? 'Offices' : 'Events') + (OFFICE ? ' · Tap In Office' : ' · Tap In');
     mount(main, layout(listNav('list'), h('div', {},
       h('div', { class: 'spread' }, h('h1', { style: 'font-size:34px' }, OFFICE ? 'Your offices' : 'Your events'), h('a', { class: 'btn primary', href: '#/new' }, OFFICE ? 'New office' : 'New event')),
       events.length
@@ -157,7 +157,7 @@ function viewNew(err = '', draft, office = false) {
   const T = office
     ? { page: 'New office', title: 'Name of the company or office', area: 'Doors', areaOne: 'door', group: 'Access groups', groupOne: 'access group', create: 'Create office', lede: 'Doors are the entrances you scan at. Access groups decide which doors people can open, and when.' }
     : { page: 'New event', title: 'Event name', area: 'Areas', areaOne: 'area', group: 'Ticket types', groupOne: 'ticket type', create: 'Create event', lede: 'Areas are the doors or zones you scan at. Ticket types decide which areas a pass can enter.' };
-  document.title = T.page + (OFFICE ? ' · Tap In for Business' : ' · Tap In');
+  document.title = T.page + (OFFICE ? ' · Tap In Office' : ' · Tap In');
   const d = draft || (office
     ? { name: '', venue: '', city: 'Lagos', starts_at: '', zones: ['Front door'], tiers: [{ name: 'Staff', zones: ['Front door'], days: [0, 1, 2, 3, 4], from: '07:00', to: '19:00' }], reentry: true }
     : { name: '', venue: '', city: 'Lagos', starts_at: '', zones: ['Main entrance'], tiers: [{ name: 'General', zones: ['Main entrance'], price: '', capacity: '' }], reentry: false, sales_start: '', sales_end: '', secure_qr: false, require_photo: false, listed: true });
@@ -275,7 +275,7 @@ function showGateKey(event, key, next) {
 async function viewEvent(id, tab) {
   try {
     const data = await get('/events/' + id);
-    document.title = data.event.name + (OFFICE ? ' · Tap In for Business' : ' · Tap In');
+    document.title = data.event.name + (OFFICE ? ' · Tap In Office' : ' · Tap In');
     const office = data.event.kind === 'workplace';
     if (office !== OFFICE) { location.replace((office ? '/offices/' : '/organiser/') + '#/e/' + id); return; }
     const owner = !data.role || data.role === 'owner';
@@ -1136,7 +1136,7 @@ function tabEdit(body, data) {
   body.append(basics, h('div', { class: 'grid two', style: 'margin-top:14px' }, zones, add), h('div', { style: 'margin-top:14px' }, types));
 }
 
-// ---- Visitors (Tap In for Business): one-tap visitor links, and everyone who came, invited or walk-in ------
+// ---- Visitors (Tap In Office): one-tap visitor links, and everyone who came, invited or walk-in ------
 async function tabVisitors(body, data) {
   const id = data.event.id;
   const guess = data.tiers.find((t) => /visit|guest/i.test(t.name)) || data.tiers[0];

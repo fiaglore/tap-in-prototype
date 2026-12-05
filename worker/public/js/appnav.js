@@ -6,10 +6,10 @@
   var root = document.documentElement;
   if (!root.classList.contains('is-native')) return;
   var path = location.pathname;
-  var biz = root.classList.contains('is-biz');                  // the Tap In Business app: office console and scanner only
+  var biz = root.classList.contains('is-office');                  // the Tap In Office app: office console and scanner only
   var res = root.classList.contains('is-res');                  // the Tap In Residence app: Resident, Security and Manager sides
   var resSide = res ? (/^\/security\//.test(path) ? 'security' : /^\/manager\//.test(path) ? 'manager' : /^\/resident\//.test(path) ? 'resident' : null) : null;
-  // Business has two sides. Admin: the office console and the scanner. Staff: their office pass, check in, and account.
+  // Tap In Office has two sides. Admin: the office console and the scanner. Staff: their office pass, check in, and account.
   var staff = biz && /^\/(app|checkin)\//.test(path);
   var area = res ? (resSide ? (location.hash.slice(1) || (resSide === 'security' ? 'gate' : resSide === 'manager' ? 'estate' : 'home')) : null) : biz ? (/^\/offices\/(index\.html)?$/.test(path) ? 'office' : /^\/gate\/(index\.html)?$/.test(path) ? 'gate' : /^\/checkin\//.test(path) ? 'checkin' : /^\/app\/(index\.html)?$/.test(path) ? (/^#(me|custom|delete)$/.test(location.hash) ? 'account' : 'passes') : null)
     : /^\/(play|e)\/(index\.html)?$/.test(path) ? 'events'

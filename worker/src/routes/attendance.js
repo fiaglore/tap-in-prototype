@@ -1,4 +1,4 @@
-// Attendance for Tap In for Business offices: who came in on which days, when they first arrived, who was late
+// Attendance for Tap In Office offices: who came in on which days, when they first arrived, who was late
 // against their group's start time, and visitors. Scans record entries only (there is no exit scan), so the last
 // scan of a day is "last seen at a door", not a leaving time. Days are in the office's time zone.
 
@@ -99,7 +99,7 @@ export function buildAttendance({ fromDay, toDay, tz, grace, people, visitors, s
 
 async function load(env, user, params, url) {
   const ev = await accessibleEvent(env, user, params.id);
-  if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Attendance is for Tap In for Business offices.');
+  if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Attendance is for Tap In Office offices.');
   const { tz_offset_min: tz } = await env.DB.prepare('SELECT tz_offset_min FROM events WHERE id = ?1').bind(ev.id).first();
   const today = Math.floor((Date.now() / 1000 + tz * 60) / 86400);
   const toDay = dayOfDate(url.searchParams.get('to')) ?? today;

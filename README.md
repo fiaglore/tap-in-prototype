@@ -10,7 +10,7 @@ Tap In replaces attendance wristbands, paper tickets and access cards with the p
 
 This repo holds the clickable first-run prototype, the logo files, and a working website and server in [`worker/`](worker/) (register with a phone number or email, organisers generate invite codes, attendees claim them, gate staff scan passes). The prototype at the repo root is a design prototype with simulated data.
 
-The phone app (a Capacitor shell around the web app, for Android and iPhone) is in [`mobile/`](mobile/); see its README to build it. The **Tap In for Business** Android app (office console and gate scanner) is in [`mobile-business/`](mobile-business/).
+The phone app (a Capacitor shell around the web app, for Android and iPhone) is in [`mobile/`](mobile/); see its README to build it. The **Tap In Office** Android app (office console and gate scanner) is in [`mobile-office/`](mobile-office/).
 
 **Live prototype:** https://fiaglore.github.io/tap-in-prototype/ (once GitHub Pages is on, see below)
 
@@ -43,7 +43,7 @@ All files are in [`logo/`](logo/) as SVG.
 | File | Use |
 |------|-----|
 | `tap-in-app-icon.svg` | App icon: rounded plum tile |
-| `tap-in-business-app-icon.svg` | Tap In for Business app icon: the logo with FOR BUSINESS under it |
+| `tap-in-office-app-icon.svg` | Tap In Office app icon: the logo with OFFICE under it |
 | `tap-in-animated.svg` | Animated logo (2.4 s loop) for splash screens and readers |
 | `tap-in-mark-on-plum.svg` | Square mark on plum, for social profile pictures |
 | `tap-in-mark-one-colour.svg` | All-plum mark on white, for print and stamps |

@@ -8,7 +8,7 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     // The pages that change by hostname must reach the Worker instead of being answered from assets.
-    "run_worker_first": ["/api/*", "/vendor*", "/till*", "/e/*", "/", "/business*", "/offices*", "/organiser*", "/play*", "/residence*", "/resident*", "/security*", "/manager*", "/enter*", "/start*", "/join*"]
+    "run_worker_first": ["/api/*", "/vendor*", "/till*", "/e/*", "/", "/business*", "/office*", "/offices*", "/organiser*", "/play*", "/residence*", "/resident*", "/security*", "/manager*", "/enter*", "/start*", "/join*"]
   },
   "d1_databases": [
     {
@@ -38,15 +38,18 @@
     "FIREBASE_API_KEY": "AIzaSyDDz7HRknsyGwJ_x0pX1iCUjZwUn4aSc_4",
     // Comma-separated phone numbers or emails allowed to create events. Empty = anyone who signs in.
     "ORGANISER_IDENTIFIERS": "",
-    // Tap In for Business lives on its own hostname (see src/lib/hosts.js). The business host must be attached to this
-    // Worker as a custom domain before these are deployed, or the /business/ and /offices/ links on the main site break.
+    // Tap In Office lives on its own hostname (see src/lib/hosts.js). The office host must be attached to this
+    // Worker as a custom domain BEFORE this is deployed, or the /office/ and /offices/ links on the main site point at a host that
+    // does not exist yet (see worker/README.md, "Office subdomain"). LEGACY_OFFICE_HOST is the product's old hostname, kept
+    // attached so every old link, bookmark and installed copy of the app redirects to the new one.
     // Browser push (notifications). The public half of the VAPID key pair; the private half is the secret VAPID_PRIVATE_KEY.
     "VAPID_PUBLIC_KEY": "BAQuPMIIg-BUnRmTqXhw_KQuBC1mj0tm1T2s4ktVW3muIvldcgrEurm4L0tK-FzN0WkO2Hv9AZYalRJmQ379AGo",
     "VAPID_SUBJECT": "mailto:hello@tap-in.world",
     // Sign-in emails sent by us through Resend (src/lib/otp-delivery.js). The sender must be an address on a domain verified in Resend; it does
     // nothing until the secret RESEND_API_KEY is set (`npx wrangler secret put RESEND_API_KEY`). It then takes over when Firebase's daily email cap is used up.
     "EMAIL_FROM": "Tap In <signin@tap-in.world>",
-    "BUSINESS_HOST": "business.tap-in.world",
+    "OFFICE_HOST": "office.tap-in.world",
+    "LEGACY_OFFICE_HOST": "business.tap-in.world",
     // Tap In Residence (gated estates) lives on its own hostname too. Attach it to this Worker as a custom domain BEFORE
     // deploying, or the /residence/ links redirect to a host that does not exist yet (see worker/README.md, "Residence subdomain").
     "RESIDENCE_HOST": "residence.tap-in.world",

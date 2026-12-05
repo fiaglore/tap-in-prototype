@@ -9,11 +9,11 @@
   root.classList.add('is-native', 'is-' + (C.getPlatform ? C.getPlatform() : 'native'));
   var call = function (plugin, method, arg) { try { var p = P[plugin]; if (p && p[method]) return p[method](arg); } catch (e) {} };
 
-  // The Tap In Business app (mobile-business/) opens the site with ?source=bizapp. Remember it for this host, so every page
-  // after the first (the office console, the scanner) knows it is inside that app and shows the Business tabs.
+  // The Tap In Office app (mobile-office/) opens the site with ?source=officeapp. Remember it for this host, so every page
+  // after the first (the office console, the scanner) knows it is inside that app and shows the Office tabs.
   try {
-    if (/[?&]source=bizapp\b/.test(location.search)) localStorage.setItem('tapin.bizapp', '1');
-    if (localStorage.getItem('tapin.bizapp') === '1') root.classList.add('is-biz');
+    if (/[?&]source=(?:office|biz)app\b/.test(location.search)) localStorage.setItem('tapin.officeapp', '1');   // bizapp: the first builds' name, still recognised
+    if (localStorage.getItem('tapin.officeapp') === '1' || localStorage.getItem('tapin.bizapp') === '1') root.classList.add('is-office');
   } catch (e) {}
 
   // The Tap In Residence app (mobile-residence/) opens the site with ?source=residenceapp: same idea, its own marker.
@@ -23,7 +23,7 @@
   } catch (e) {}
 
   call('StatusBar', 'setStyle', { style: 'DARK' });                      // light icons on the plum bar
-  call('StatusBar', 'setBackgroundColor', { color: (root.getAttribute && root.getAttribute('data-brand') === 'residence') ? '#2A1208' : (root.getAttribute && root.getAttribute('data-brand') === 'business') ? '#0A2A5E' : '#2B1B2D' });
+  call('StatusBar', 'setBackgroundColor', { color: (root.getAttribute && root.getAttribute('data-brand') === 'residence') ? '#2A1208' : (root.getAttribute && root.getAttribute('data-brand') === 'office') ? '#0A2A5E' : '#2B1B2D' });
   // The splash goes as soon as the page has drawn its first frame, not after every font and image has arrived. A timer
   // makes sure it can never stay up if a page is slow.
   var hidden = false;
@@ -52,12 +52,12 @@
   }, { passive: true });
 
   // links to our own site that open the app (App Links on Android, Universal Links on iPhone) stay in the app
-  var HOSTS = /^(www\.|business\.|residence\.)?tap-in\.world$/;
+  var HOSTS = /^(www\.|office\.|business\.|residence\.)?tap-in\.world$/;
   var app = P.App;
-  // Tap In for Business on Android: the phone's Back button goes one step up inside the app, never back through the opening or the
+  // Tap In Office on Android: the phone's Back button goes one step up inside the app, never back through the opening or the
   // Staff / Admin choice. Check in goes back to the pass; a side tab goes to the pass; the scanner goes to the office console; and
   // at the top of either side, Back puts the app away like any other app.
-  var inBiz = !!(root.classList && root.classList.contains && root.classList.contains('is-biz'));
+  var inBiz = !!(root.classList && root.classList.contains && root.classList.contains('is-office'));
   if (app && app.addListener && inBiz) {
     app.addListener('backButton', function (ev) {
       var p = location.pathname, hash = location.hash;

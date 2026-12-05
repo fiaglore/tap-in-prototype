@@ -123,7 +123,7 @@ await test('the tabs and the app styles are on every app page, and nowhere on th
     const html = read(`worker/public/${f}/index.html`);
     assert.match(html, /\/js\/native\.js\?v=3/, f); assert.match(html, /\/js\/appnav\.js/, f); assert.match(html, /\/css\/appshell\.css/, f);
   }
-  for (const f of ['index.html', 'organisers/index.html', 'business/index.html']) assert.doesNotMatch(read('worker/public/' + f), /appnav|appshell/, f);
+  for (const f of ['index.html', 'organisers/index.html', 'office/index.html']) assert.doesNotMatch(read('worker/public/' + f), /appnav|appshell/, f);
   const css = read('worker/public/css/appshell.css');
   for (const rule of css.split('}').map((r) => r.trim()).filter((r) => r && !r.startsWith('/*') && !r.startsWith('@'))) {
     assert.match(rule, /(\.apptabs|\.has-apptabs|\.is-native|\.evtools|\.evcount|\.sharebtn)/, 'every rule is for the app only: ' + rule.slice(0, 50));
@@ -159,7 +159,7 @@ await test('the app id is valid for both stores and the shell loads the live app
   assert.equal(u.hostname, 'www.tap-in.world');
   assert.equal(u.pathname, '/enter/', 'the app opens on its front door, then the events home');
   assert.equal(c.server.cleartext, false);
-  for (const h of ['www.tap-in.world', 'tap-in.world', 'business.tap-in.world']) assert.ok(c.server.allowNavigation.includes(h), h);
+  for (const h of ['www.tap-in.world', 'tap-in.world', 'office.tap-in.world']) assert.ok(c.server.allowNavigation.includes(h), h);
   assert.ok(existsSync(join(root, 'mobile', c.webDir, 'index.html')), 'webDir needs an index.html');
 });
 await test('Android opens tap-in.world links in the app, may use the camera, and does not back up its data', () => {
@@ -187,47 +187,47 @@ await test('icons and splash screens were generated for both platforms', () => {
   for (const f of ['mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', 'mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', 'mobile/ios/App/App/Assets.xcassets/Splash.imageset/Default@2x~universal~anyany.png']) assert.ok(existsSync(join(root, f)), f);
 });
 
-console.log('\nThe Tap In Business app (/mobile-business)');
-await test('the Business app has its own id and opens on the Tap to enter screen of the business host', () => {
-  const c = JSON.parse(read('mobile-business/capacitor.config.json'));
-  assert.equal(c.appId, 'world.tapin.business');
+console.log('\nThe Tap In Office app (/mobile-office)');
+await test('the Office app has its own id and opens on the Tap to enter screen of the office host', () => {
+  const c = JSON.parse(read('mobile-office/capacitor.config.json'));
+  assert.equal(c.appId, 'world.tapin.office');
   assert.notEqual(c.appId, JSON.parse(read('mobile/capacitor.config.json')).appId, 'both apps on one phone need different ids');
-  assert.match(c.server.url, /^https:\/\/business\.tap-in\.world\/enter\/\?source=bizapp$/);
+  assert.match(c.server.url, /^https:\/\/office\.tap-in\.world\/enter\/\?source=officeapp$/);
   assert.equal(c.server.cleartext, false);
-  const gradle = read('mobile-business/android/app/build.gradle');
-  assert.match(gradle, /applicationId "world\.tapin\.business"/);
-  assert.match(read('mobile-business/android/app/src/main/java/world/tapin/business/MainActivity.java'), /^package world\.tapin\.business;/);
-  assert.equal(existsSync(join(root, 'mobile-business/android/app/src/main/java/world/tapin/app')), false);
+  const gradle = read('mobile-office/android/app/build.gradle');
+  assert.match(gradle, /applicationId "world\.tapin\.office"/);
+  assert.match(read('mobile-office/android/app/src/main/java/world/tapin/office/MainActivity.java'), /^package world\.tapin\.office;/);
+  assert.equal(existsSync(join(root, 'mobile-office/android/app/src/main/java/world/tapin/app')), false);
 });
-await test('the Business app may use the camera for scanning, opens business links, and does not back up its data', () => {
-  const m = read('mobile-business/android/app/src/main/AndroidManifest.xml');
+await test('the Office app may use the camera for scanning, opens business links, and does not back up its data', () => {
+  const m = read('mobile-office/android/app/src/main/AndroidManifest.xml');
   assert.match(m, /android\.permission\.CAMERA/);
   assert.match(m, /android:allowBackup="false"/);
-  assert.match(m, /android:host="business\.tap-in\.world"/);
+  assert.match(m, /android:host="office\.tap-in\.world"/);
   assert.match(m, /pathPrefix="\/offices\/"/);
   assert.match(m, /pathPrefix="\/gate\/"/);
-  assert.match(read('mobile-business/android/app/src/main/res/values/strings.xml'), /<string name="app_name">Tap In Business<\/string>/);
+  assert.match(read('mobile-office/android/app/src/main/res/values/strings.xml'), /<string name="app_name">Tap In Office<\/string>/);
 });
 await test('the office console loads the app shell; Business has Admin tabs (Office, Scan) and Staff tabs (Pass, Check in, Account), each with Switch', () => {
   const html = read('worker/public/offices/index.html');
   assert.match(html, /\/js\/native\.js/); assert.match(html, /\/js\/appnav\.js/); assert.match(html, /\/css\/appshell\.css/);
   const nav = read('worker/public/js/appnav.js');
-  assert.match(nav, /is-biz/); assert.match(nav, /href: '\/offices\/'/); assert.match(nav, /label: 'Scan'/);
+  assert.match(nav, /is-office/); assert.match(nav, /href: '\/offices\/'/); assert.match(nav, /label: 'Scan'/);
   assert.match(nav, /label: 'Check in'/); assert.match(nav, /label: 'Switch', href: '\/start\/'/);
-  const m = read('mobile-business/android/app/src/main/AndroidManifest.xml');
+  const m = read('mobile-office/android/app/src/main/AndroidManifest.xml');
   for (const p of ['/offices/', '/start/', '/app/', '/checkin/']) assert.ok(m.includes(`android:pathPrefix="${p}"`), 'App Links cover ' + p);
   const nat = read('worker/public/js/native.js');
-  assert.match(nat, /source=bizapp/); assert.match(nat, /is-biz/);
+  assert.match(nat, /source=officeapp/); assert.match(nat, /is-office/);
 });
-await test('the Business app asks for location (self check-in), and the phone Back button never lands on the Staff / Admin choice', () => {
-  const m = read('mobile-business/android/app/src/main/AndroidManifest.xml');
+await test('the Office app asks for location (self check-in), and the phone Back button never lands on the Staff / Admin choice', () => {
+  const m = read('mobile-office/android/app/src/main/AndroidManifest.xml');
   assert.match(m, /android\.permission\.ACCESS_FINE_LOCATION/); assert.match(m, /android\.permission\.ACCESS_COARSE_LOCATION/);
   assert.match(m, /android\.hardware\.location\.gps" android:required="false"/, 'phones without GPS are not excluded');
   const nat = read('worker/public/js/native.js');
   assert.match(nat, /addListener\('backButton'/);
   assert.match(nat, /\/\^\\\/checkin\\\//); assert.match(nat, /location\.replace\('\/app\/#passes'\)/);
   const chk = read('worker/public/checkin/checkin.js');
-  assert.match(chk, /const BACK = '\/app\/#passes'/); assert.match(chk, /Settings, then Apps, Tap In Business, Permissions, Location/);
+  assert.match(chk, /const BACK = '\/app\/#passes'/); assert.match(chk, /Settings, then Apps, Tap In Office, Permissions, Location/);
   assert.doesNotMatch(chk.split('const BACK')[1].slice(0, 2500), /\/start\//, 'Back on the check-in page does not go through /start/');
 });
 await test('Staff and Admin reuse each other\'s sign-in, with a way to use a different email', () => {
@@ -237,35 +237,35 @@ await test('Staff and Admin reuse each other\'s sign-in, with a way to use a dif
   assert.match(bar, /Use a different email/); assert.match(bar, /Keep it/);
   assert.match(app + con, /tapin-no-autolink/, 'signing out on purpose is respected');
 });
-await test('Tap In for Business has its own logo: the wordmark with FOR BUSINESS, on every Business page, and the main app keeps its own', () => {
+await test('Tap In Office has its own logo: the wordmark with OFFICE, on every Office page, and the main app keeps its own', () => {
   const brand = read('worker/public/js/brand.js');
-  assert.match(brand, /aria-label="Tap In for Business"/); assert.match(brand, /wm-biz-text/); assert.match(brand, /localStorage\.getItem\('tapin\.bizapp'\)/);
-  assert.match(read('worker/public/js/dom.js'), /if \(isBusinessContext\(\)\) return businessWordmark\(\)/, 'every header drawn by script follows the context');
-  for (const f of ['start', 'checkin', 'business']) {
+  assert.match(brand, /aria-label="Tap In Office"/); assert.match(brand, /wm-biz-text/); assert.match(brand, /localStorage\.getItem\('tapin\.officeapp'\)/);
+  assert.match(read('worker/public/js/dom.js'), /if \(isOfficeContext\(\)\) return officeWordmark\(\)/, 'every header drawn by script follows the context');
+  for (const f of ['start', 'checkin', 'office']) {
     const html = read(`worker/public/${f}/index.html`);
-    assert.match(html, /class="wordmark" data-brand="business"/, f + ' is always Business');
-    assert.match(html, /\/js\/brand\.js/); assert.match(html, /tap-in-business-app-icon\.svg/);
+    assert.match(html, /class="wordmark" data-brand="office"/, f + ' is always Business');
+    assert.match(html, /\/js\/brand\.js/); assert.match(html, /tap-in-office-app-icon\.svg/);
   }
   assert.match(read('worker/public/gate/index.html'), /\/js\/brand\.js/, 'the shared scanner page brands itself in a Business context');
   for (const f of ['index.html', 'play/index.html', 'e/index.html']) assert.doesNotMatch(read(`worker/public/${f}`), /brand\.js|data-brand/, f + ' stays Tap In');
-  for (const f of ['tap-in-business-app-icon.svg', 'tap-in-business-wordmark.svg']) assert.ok(existsSync(join(root, 'worker/public/logo/' + f)) && existsSync(join(root, 'logo/' + f)), f + ' is in the logo folder and is served');
+  for (const f of ['tap-in-office-app-icon.svg', 'tap-in-office-wordmark.svg']) assert.ok(existsSync(join(root, 'worker/public/logo/' + f)) && existsSync(join(root, 'logo/' + f)), f + ' is in the logo folder and is served');
   assert.match(read('worker/public/css/tapin.css'), /svg\.wm\.wm-biz\{height:38px/);
 });
-await test('each brand has its own colours: Tap In for Business is white and navy, Tap In stays plum, and the font and layout are shared', () => {
+await test('each brand has its own colours: Tap In Office is white and navy, Tap In stays plum, and the font and layout are shared', () => {
   const css = read('worker/public/css/tapin.css');
-  assert.match(css, /:root\[data-brand="business"\]\{[^}]*--primary:#FFFFFF;[^}]*--primary-ink:#0A2A5E/s, 'dark: white buttons with navy text on navy');
-  assert.match(css, /:root\[data-brand="business"\]\[data-mode="light"\]\{[^}]*--fg:#0A2A5E;[^}]*--primary:#0A2A5E/s, 'light: navy on white');
+  assert.match(css, /:root\[data-brand="office"\]\{[^}]*--primary:#FFFFFF;[^}]*--primary-ink:#0A2A5E/s, 'dark: white buttons with navy text on navy');
+  assert.match(css, /:root\[data-brand="office"\]\[data-mode="light"\]\{[^}]*--fg:#0A2A5E;[^}]*--primary:#0A2A5E/s, 'light: navy on white');
   assert.match(css, /:root\{\s*--ink:#2B1B2D;/, 'the default palette is still plum');
-  assert.doesNotMatch(css.split('*{box-sizing')[0].split('data-brand="business"')[1] || '', /font-family/, 'a palette changes colours only');
+  assert.doesNotMatch(css.split('*{box-sizing')[0].split('data-brand="office"')[1] || '', /font-family/, 'a palette changes colours only');
   const theme = read('worker/public/js/theme.js');
-  assert.match(theme, /\^business\\\./); assert.match(theme, /source=bizapp/); assert.match(theme, /setAttribute\('data-brand'/);
+  assert.match(theme, /\^office\\\./); assert.match(theme, /source=officeapp/); assert.match(theme, /setAttribute\('data-brand'/);
   assert.match(theme, /#071E47/, 'the browser bar follows the brand');
-  assert.match(read('worker/public/js/liquid.js'), /data-brand'\) === 'business'/); assert.match(read('worker/public/js/rave.js'), /\[214, 218, 222, 226, 210\]/);
+  assert.match(read('worker/public/js/liquid.js'), /data-brand'\) === 'office'/); assert.match(read('worker/public/js/rave.js'), /\[214, 218, 222, 226, 210\]/);
   assert.match(read('worker/public/js/card.js'), /Navy:/);
-  for (const f of ['logo/tap-in-business-app-icon.svg', 'logo/tap-in-business-wordmark.svg', 'worker/public/logo/tap-in-business-app-icon.svg']) {
+  for (const f of ['logo/tap-in-office-app-icon.svg', 'logo/tap-in-office-wordmark.svg', 'worker/public/logo/tap-in-office-app-icon.svg']) {
     const svg = read(f); assert.match(svg, /#0A2A5E/i); assert.doesNotMatch(svg, /#6C4A6C|#B5A0CC/i, f + ' has no plum');
   }
-  const cfg = read('mobile-business/capacitor.config.json');
+  const cfg = read('mobile-office/capacitor.config.json');
   assert.match(cfg, /#0A2A5E/); assert.doesNotMatch(cfg, /#2B1B2D/, 'the phone app starts navy, not plum');
   assert.match(read('worker/public/js/native.js'), /'#0A2A5E' : '#2B1B2D'/, 'the Android status bar follows the brand');
 });
@@ -290,7 +290,7 @@ function pngFootprint(file) {
   return { w, widthOfIcon: ((x1 - x0) / w) * (72 / 108), safeRadiusDp: rmax * (72 / w) };   // the foreground is drawn into the middle 72dp of the 108dp icon
 }
 await test('the app icons fill Android\'s icon area like other apps do: big enough, and inside the safe circle', () => {
-  for (const app of ['mobile', 'mobile-business']) {
+  for (const app of ['mobile', 'mobile-office']) {
     const f = pngFootprint(`${app}/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png`);
     assert.ok(f.widthOfIcon >= 0.36, `${app}: the logo is ${(f.widthOfIcon * 100).toFixed(0)}% of the icon, it should be at least 36%`);
     assert.ok(f.safeRadiusDp <= 33, `${app}: the logo reaches ${f.safeRadiusDp.toFixed(1)}dp from the centre; the safe circle is 33dp`);
@@ -298,15 +298,27 @@ await test('the app icons fill Android\'s icon area like other apps do: big enou
   const src = pngFootprint('mobile/assets/icon-foreground.png');
   assert.ok(src.widthOfIcon >= 0.42, 'the Tap In logo was 32% of the icon and looked small next to other apps');
 });
-await test('the Business app has its own build workflow and a deep-link template', () => {
-  assert.match(read('.github/workflows/mobile-business.yml'), /mobile-business/);
-  assert.equal(JSON.parse(read('mobile-business/deeplinks/assetlinks.json.template'))[0].target.package_name, 'world.tapin.business');
+await test('Tap In Office: the new name everywhere, and the first builds\' names (bizapp) still work', () => {
+  const cfg = JSON.parse(read('mobile-office/capacitor.config.json'));
+  assert.equal(cfg.appId, 'world.tapin.office'); assert.equal(cfg.appName, 'Tap In Office');
+  assert.match(cfg.server.url, /^https:\/\/office\.tap-in\.world\/enter\/\?source=officeapp$/);
+  assert.ok(cfg.server.allowNavigation.includes('office.tap-in.world'));
+  assert.match(read('mobile-office/android/app/src/main/res/values/strings.xml'), /<string name="app_name">Tap In Office<\/string>/);
+  assert.equal(JSON.parse(read('mobile-office/deeplinks/assetlinks.json.template'))[0].target.package_name, 'world.tapin.office');
+  assert.match(read('.github/workflows/mobile-office.yml'), /name: Office app build/);
+  for (const f of ['worker/public/js/theme.js', 'worker/public/js/native.js', 'worker/public/js/enter.js']) assert.match(read(f), /source=\(\?:office\|biz\)app/, f + ' still recognises ?source=bizapp');
+  assert.match(read('worker/public/js/native.js'), /tapin\.bizapp/); assert.match(read('worker/public/js/brand.js'), /tapin\.bizapp/);
+  assert.match(read('worker/public/download/../office/index.html'), /tap-in-office\.apk/);
+});
+await test('the Office app has its own build workflow and a deep-link template', () => {
+  assert.match(read('.github/workflows/mobile-office.yml'), /mobile-office/);
+  assert.equal(JSON.parse(read('mobile-office/deeplinks/assetlinks.json.template'))[0].target.package_name, 'world.tapin.office');
 });
 
-await test('each app\'s offline fallback page wears its own product colours (Business is navy, not plum)', () => {
+await test('each app\'s offline fallback page wears its own product colours (Office is navy, not plum)', () => {
   const base = join(fileURLToPath(import.meta.url), '..', '..', '..');
   const page = (dir) => readFileSync(join(base, dir, 'www', 'index.html'), 'utf8');
-  const biz = page('mobile-business');
+  const biz = page('mobile-office');
   assert.match(biz, /#0A2A5E/i);
   assert.doesNotMatch(biz, /#2B1B2D|#B5A0CC|#C9B8D4/i, 'no plum or lilac from the main app');
   assert.match(page('mobile-residence'), /#2A1208/i);

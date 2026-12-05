@@ -5,7 +5,7 @@ export class ApiError extends Error {
     this.code = code;
   }
 }
-// The app and the organiser/Business consoles are separate sign-ins (separate cookies). Console pages say so on every call.
+// The app and the organiser/Office consoles are separate sign-ins (separate cookies). Console pages say so on every call.
 const AREA = /^\/(organiser|offices|security|manager)(\/|$)/.test(location.pathname) ? 'console' : 'app';
 export async function api(method, path, body, headers = {}) {
   let res;

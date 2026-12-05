@@ -1,4 +1,4 @@
-// Secure self check-in for Tap In for Business offices.
+// Secure self check-in for Tap In Office offices.
 //   1. A screen at the office shows a QR that changes every 30 seconds (GET /api/events/:id/checkin/code).
 //   2. A person scans it with their phone and the page sends the code and the phone's location (POST /api/checkin).
 //   3. The server checks the code is fresh, the person has an active pass here, and the phone is inside the office.
@@ -20,7 +20,7 @@ const weekday = (d) => (d + 3) % 7; // 0 = Monday
 const dayOfDate = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? '')); return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : null; };
 const dateOfDay = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
 const localDay = (at, tz) => Math.floor((at + tz * 60) / 86400);
-const office = (ev) => { if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Self check-in is for Tap In for Business offices.'); return ev; };
+const office = (ev) => { if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Self check-in is for Tap In Office offices.'); return ev; };
 
 const COLS = 'absence_alerts, absence_delay_min, checkin_enabled, checkin_lat, checkin_lng, checkin_radius_m, checkin_max_accuracy_m, checkin_selfie_mode, checkin_selfie_max_pct, checkin_selfie_min_pct, tz_offset_min';
 const settingsOut = (e) => ({

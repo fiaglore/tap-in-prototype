@@ -1,4 +1,4 @@
-// Staff performance (Tap In for Business): attendance and punctuality over time, by weekday, arrival time, team and person.
+// Staff performance (Tap In Office): attendance and punctuality over time, by weekday, arrival time, team and person.
 // Charts are plain SVG/HTML with a legend, a hover and keyboard readout, and a table view for every one of them.
 import { h, mount } from '/js/dom.js';
 import { get } from '/js/api.js';

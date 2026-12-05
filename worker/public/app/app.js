@@ -48,7 +48,7 @@ function useData(r) {
   state.user = r.user;
   state.passes = r.passes;
   state.waiting = r.waiting || [];
-  state.officeMoved = r.office_moved || 0;                  // office access that now lives in Tap In Business (main app only)
+  state.officeMoved = r.office_moved || 0;                  // office access that now lives in Tap In Office (main app only)
   // How far this phone's clock is from the server's, so codes made offline match the gate's time.
   if (r.server_time && r.fetched_at) state.clockOffset = r.server_time - r.fetched_at / 1000;
 }
@@ -82,12 +82,12 @@ function shell(content, { tabs = true, title } = {}) {
   if (state.user) import('/js/notify.js').then((m) => m.mountBell(bellSlot)).catch(() => {});
   const offline = state.offline && h('div', { class: 'notice warn', role: 'status', style: 'margin-bottom:12px' }, 'No connection. Your saved passes still work at the gate; everything else updates when you are back online.');
   const moved = state.officeMoved > 0 && ['passes', 'add', 'around'].includes(state.tab)
-    ? h('div', { class: 'notice', role: 'status', style: 'margin-bottom:12px' }, h('strong', {}, 'Your office access has moved. '), 'Office passes now live in the Tap In Business app, which is separate from this one. ', state.config.business_url ? h('a', { href: state.config.business_url }, 'Open Tap In Business') : null) : null;
+    ? h('div', { class: 'notice', role: 'status', style: 'margin-bottom:12px' }, h('strong', {}, 'Your office access has moved. '), 'Office passes now live in the Tap In Office app, which is separate from this one. ', state.config.office_url ? h('a', { href: state.config.office_url }, 'Open Tap In Office') : null) : null;
   mount(root, head, h('main', { class: 'page' }, offline, moved, NATIVE && subTabs(), content), !NATIVE && tabs && tabBar());
-  if (title) document.title = title + (isBiz() ? ' · Tap In for Business' : ' · Tap In');
+  if (title) document.title = title + (isBiz() ? ' · Tap In Office' : ' · Tap In');
   window.scrollTo(0, 0);
 }
-// Tap In for Business has no "Around me" or wallet: those belong to the events app.
+// Tap In Office has no "Around me" or wallet: those belong to the events app.
 const bizHides = (k) => isBiz() && (k === 'around' || k === 'wallet');
 const homeTab = () => (isBiz() ? 'passes' : 'around');
 // The phone app's Passes tab: its four views as pills at the top of the page.
@@ -120,9 +120,9 @@ function render() {
 }
 
 // ---- Onboarding ----------------------------------------------------------------------------------
-// Tap In and Tap In for Business are separate products. On the Business host this is the staff app: offices only, no choice of
+// Tap In and Tap In Office are separate products. On the Office host this is the staff app: offices only, no choice of
 // festivals and clubs. On the main app, offices are not offered.
-const isBiz = () => state.config.audience === 'business';
+const isBiz = () => state.config.audience === 'office';
 const CONTEXTS = ['Festivals', 'Concerts', 'Clubs', 'Offices & doors', 'Conferences', 'Art & culture'];
 const contexts = () => (state.config.audience === 'main' ? CONTEXTS.filter((c) => c !== 'Offices & doors') : CONTEXTS);
 const STEPS = ['ctx', 'signin', 'passes', 'protect', 'practice'];
@@ -180,12 +180,12 @@ function stepWelcome() {
         h('p', { class: 'hint', style: 'text-align:center' }, 'Running an event? ', h('a', { href: '/organiser/' }, 'Open the organiser console')))));
 }
 
-// Tap In for Business, staff side: the same sign-in and pass, with nothing about tickets or festivals.
+// Tap In Office, staff side: the same sign-in and pass, with nothing about tickets or festivals.
 function stepWelcomeBiz() {
   mount(root,
     h('div', { class: 'head' }, h('a', { class: 'wordmark', href: '/start/' }, wordmarkText()), window.TapTheme.button()),
     h('main', { class: 'page hero' },
-      h('p', { class: 'eyebrow' }, 'Tap In for Business'),
+      h('p', { class: 'eyebrow' }, 'Tap In Office'),
       h('h1', {}, 'Your office pass,', h('br'), 'on your phone.'),
       h('p', {}, 'Check in when you arrive, show your pass at the door, and see your office notifications here.'),
       h('div', { class: 'obc' }, cardEl(loadCard(), { name: 'Your name', num: 'TI •••• 0173', status: 'Ready' })),
@@ -609,7 +609,7 @@ function viewMe() {
     state.config.otp_mode === 'demo' && h('div', { class: 'notice warn' }, 'Demo mode: sign-in codes are shown on screen instead of being texted. This is for trying Tap In out.'),
     h('div', { class: 'row' },
       !NATIVE && h('a', { class: 'btn ghost', href: '/organiser/' }, 'Organiser console'),
-      isBiz() ? h('a', { class: 'btn ghost', href: '/start/' }, 'Switch Staff / Admin') : h('a', { class: 'btn ghost', href: state.config.business_url || '/business/' }, 'Tap In for Business'),
+      isBiz() ? h('a', { class: 'btn ghost', href: '/start/' }, 'Switch Staff / Admin') : h('a', { class: 'btn ghost', href: state.config.office_url || '/office/' }, 'Tap In Office'),
       h('button', { class: 'btn ghost', type: 'button', onclick: () => { flag(false); onboarding(isBiz() ? 'welcome' : 'ctx'); } }, 'Replay intro'),
       h('a', { class: 'btn ghost', href: '/privacy/' }, 'Privacy'),
       h('a', { class: 'btn ghost', href: '/terms/' }, 'Terms'),
@@ -737,7 +737,7 @@ function viewCustom() {
     if (t && state.user && t !== state.tab && !(t === 'me' && ACCOUNT_GROUP.includes(state.tab))) go(t);
   });
   state.config = await get('/config').catch(() => ({}));
-  if (isBiz()) document.title = document.title.replace(/^Tap In(?! for Business)/, 'Tap In for Business');
+  if (isBiz()) document.title = document.title.replace(/^Tap In(?! Office)/, 'Tap In Office');
   if (state.config.configured === false) {
     mount(root, h('main', { class: 'page hero' }, h('h1', {}, 'Almost there'), h('p', { class: 'muted', style: 'margin-top:12px' }, 'The server is running but its SECRET_PEPPER secret is not set yet. See the README, "Set the secret".')));
     return;
@@ -750,7 +750,7 @@ function viewCustom() {
   try {
     await enter();
   } catch {
-    // Tap In for Business: someone already signed in on the Admin side is the same person. Reuse that account, no email link.
+    // Tap In Office: someone already signed in on the Admin side is the same person. Reuse that account, no email link.
     const linked = isBiz() ? await linkFromAdmin() : null;
     if (linked) {
       try {

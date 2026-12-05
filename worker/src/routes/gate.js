@@ -304,7 +304,7 @@ export async function gateSync({ request, env }) {
 // record. Their pass lasts until the end of the day, so if they leave and come back the same link works.
 export async function gateWalkin({ request, env, url, ctx }) {
   const ev = await gateEvent(request, env);
-  if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Walk-in check-in is for Tap In for Business offices.');
+  if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Walk-in check-in is for Tap In Office offices.');
   const b = await readJson(request);
   const tier = await env.DB.prepare('SELECT id, name FROM tiers WHERE id = ?1 AND event_id = ?2').bind(String(b.tier_id ?? '').slice(0, 40), ev.id).first();
   if (!tier) throw new HttpError(400, 'invalid_tier', 'Choose which group the visitor is in.');

@@ -11,7 +11,7 @@ let token = decodeURIComponent(location.hash.slice(1));
 const BACK = '/app/#passes';
 const back = () => h('a', { class: 'btn ghost small', href: BACK, style: 'margin-bottom:10px', onclick: (e) => { e.preventDefault(); stopScanner(); location.replace(BACK); } }, '\u2190 Back');
 let stopScanner = () => {};
-const head = (title, sub) => [back(), h('div', { class: 'inv-head' }, h('p', { class: 'eyebrow' }, 'Tap In for Business'), h('h1', {}, title), sub && h('p', { class: 'muted' }, sub))];
+const head = (title, sub) => [back(), h('div', { class: 'inv-head' }, h('p', { class: 'eyebrow' }, 'Tap In Office'), h('h1', {}, title), sub && h('p', { class: 'muted' }, sub))];
 const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const fail = (title, msg, retry) => mount(root, ...head(title), h('div', { class: 'card' }, h('p', {}, msg), retry && h('button', { class: 'btn primary block', style: 'margin-top:14px', type: 'button', onclick: retry }, 'Try again')));
 
@@ -22,7 +22,7 @@ function where() {
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
       (e) => reject(new Error(e.code === 1
-        ? (isNative() ? 'Tap In Business does not have permission to use your location. Open your phone Settings, then Apps, Tap In Business, Permissions, Location, and choose "Allow only while using the app". Then come back and try again.' : 'Location is switched off for this page. Allow it in your browser settings, then try again.')
+        ? (isNative() ? 'Tap In Office does not have permission to use your location. Open your phone Settings, then Apps, Tap In Office, Permissions, Location, and choose "Allow only while using the app". Then come back and try again.' : 'Location is switched off for this page. Allow it in your browser settings, then try again.')
         : (isNative() ? 'Your phone could not find your location. Make sure Location (GPS) is switched on in your phone settings, then try again near a window.' : 'Your location could not be found. Try again near a window.'))),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );

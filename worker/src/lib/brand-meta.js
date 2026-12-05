@@ -1,15 +1,15 @@
 // What a link looks like when it is shared. WhatsApp, Slack, iMessage and search results read the page's HTML without running its scripts,
 // so the preview picture, name, tab icons and browser-bar colour must already be right in the HTML. The pages are shared between the
 // products (sign-in, visitor invitations, the scanner, privacy and terms), so this fixes them per hostname as they are served:
-// a link on business.tap-in.world previews as Tap In for Business (navy), on residence.tap-in.world as Tap In Residence (burnt orange),
+// a link on office.tap-in.world previews as Tap In Office (navy), on residence.tap-in.world as Tap In Residence (burnt orange),
 // and www.tap-in.world is left exactly as it is.
 import { audience } from './hosts.js';
 
 export const BRAND_META = {
-  business: {
-    name: 'Tap In for Business', theme: '#071E47', og: '/business/og.png',
-    alt: 'Tap In for Business: staff and visitor check-in for offices',
-    icons: { favicon: '/business/icons/favicon-32.png', apple: '/business/icons/apple-touch-icon.png', manifest: '/business/site.webmanifest', svg: '/logo/tap-in-business-app-icon.svg' }
+  office: {
+    name: 'Tap In Office', theme: '#071E47', og: '/office/og.png',
+    alt: 'Tap In Office: staff and visitor check-in for offices',
+    icons: { favicon: '/office/icons/favicon-32.png', apple: '/office/icons/apple-touch-icon.png', manifest: '/office/site.webmanifest', svg: '/logo/tap-in-office-app-icon.svg' }
   },
   residence: {
     name: 'Tap In Residence', theme: '#2A1208', og: '/residence/og.png',

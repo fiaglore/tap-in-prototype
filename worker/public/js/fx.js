@@ -19,7 +19,7 @@
   body.insertBefore(aurora, body.firstChild);
   body.insertBefore(cv, body.firstChild);
 
-  var col = { sig: document.documentElement.getAttribute('data-brand') === 'business' ? '#C3D1F0' : '#B5A0CC', ok: '#7FE0B4' };
+  var col = { sig: document.documentElement.getAttribute('data-brand') === 'office' ? '#C3D1F0' : '#B5A0CC', ok: '#7FE0B4' };
   function readColours() {
     var cs = getComputedStyle(document.documentElement);
     col.sig = cs.getPropertyValue('--signal').trim() || col.sig;

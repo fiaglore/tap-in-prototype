@@ -428,9 +428,9 @@ await test('limits: checks per minute for a guard, and visits per hour for a res
   assert.equal((await visit(ada, A)).status, 429);
 });
 
-group('Kept apart from Tap In and Business');
+group('Kept apart from Tap In and Office');
 await test('visit and gate routes answer only on the Residence host when the hosts are set up', async () => {
-  const sep = makeEnv({ MAIN_HOST: 'www.v.test', BUSINESS_HOST: 'business.v.test', RESIDENCE_HOST: 'residence.v.test' });
+  const sep = makeEnv({ MAIN_HOST: 'www.v.test', OFFICE_HOST: 'office.v.test', RESIDENCE_HOST: 'residence.v.test' });
   const c = await signIn(sep, 'x@v.test', freshIp(), 'X', 'www.v.test');
   for (const [m, p] of [['get', '/api/residence/visits'], ['get', '/api/residence/words/suggest?unit_id=1'], ['post', '/api/residence/visits'], ['post', '/api/residence/estates/abc/gate/check'], ['get', '/api/residence/estates/abc/log']]) {
     const r = await c[m](p, m === 'post' ? {} : undefined);
