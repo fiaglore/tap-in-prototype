@@ -4,6 +4,7 @@
 // Reading a person's page is logged. Changing anything needs a written reason, and is logged with who did it, to whom and why.
 // The team cannot suspend or delete each other. Nothing here can sign in as someone else or change what email an account uses.
 
+import { readiness } from '../lib/readiness.js';
 import { HttpError, cleanText, nowSec, normaliseCode } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { hashInvite } from '../lib/codes.js';
@@ -38,6 +39,11 @@ const needQuery = (url) => {
 // GET /api/admin/me
 export async function adminMe({ env, user }) {
   return json({ staff: { id: user.id, name: user.name || null, identifier: user.email || user.phone }, session_started: user.session_at, session_expires: user.session_at + STAFF_SESSION_MAX, team_size: staffList(env).length });
+}
+
+// GET /api/admin/readiness  what must be true before real people use the site (names only, never values)
+export async function readinessReport({ env }) {
+  return json(readiness(env));
 }
 
 // GET /api/admin/overview

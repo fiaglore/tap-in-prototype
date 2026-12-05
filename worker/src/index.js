@@ -3,7 +3,7 @@
 import { HttpError, nowSec } from './lib/util.js';
 import { checkOrigin, json } from './lib/http.js';
 import { currentUser } from './lib/session.js';
-import { otpMode } from './lib/otp-delivery.js';
+import { emailConfigured, otpMode, smsConfigured } from './lib/otp-delivery.js';
 import * as auth from './routes/auth.js';
 import * as me from './routes/me.js';
 import * as events from './routes/events.js';
@@ -44,7 +44,7 @@ import * as visits from './routes/residence-visits.js';
 
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
 const ROUTES = [
-  ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), business_url: env.BUSINESS_HOST ? `https://${String(env.BUSINESS_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
+  ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), business_url: env.BUSINESS_HOST ? `https://${String(env.BUSINESS_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), sms: smsConfigured(env), email: emailConfigured(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
   ['POST', '/api/auth/otp/request', 'none', auth.otpRequest],
   ['POST', '/api/auth/otp/verify', 'none', auth.otpVerify],
   ['POST', '/api/auth/email-link/complete', 'none', auth.emailLinkComplete],
@@ -223,6 +223,7 @@ const ROUTES = [
   // The team's support console. 'staff' means: on the STAFF_IDENTIFIERS list, signed in within 8 hours, otherwise "not found".
   ['GET', '/api/admin/me', 'staff', admin.adminMe],
   ['GET', '/api/admin/overview', 'staff', admin.overview],
+  ['GET', '/api/admin/readiness', 'staff', admin.readinessReport],
   ['GET', '/api/admin/users', 'staff', admin.searchUsers],
   ['GET', '/api/admin/users/:id', 'staff', admin.getUser],
   ['PATCH', '/api/admin/users/:id', 'staff', admin.renameUser],

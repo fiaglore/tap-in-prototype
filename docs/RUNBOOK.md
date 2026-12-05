@@ -51,7 +51,7 @@ Rollback of code only: `npx wrangler rollback` (Cloudflare keeps recent versions
 
 **C. Cloudflare outage:** nothing to do on our side; passes already on phones keep working offline for secure-QR events, and the gate scanner works from its cached list. Tell organisers to use the gate app's offline mode.
 
-**D. Practice it.** Restore into staging at least once a quarter and record the date here: _last tested: never_ (**not yet done**).
+**D. Practice it.** Restore into an empty staging database at least once a quarter with `worker/scripts/restore-drill.sh` (it exports, loads, and compares every table's row count), and log it in `docs/RESTORE_LOG.md`: _last tested: never_ (**not yet done**). The drill copies production data, so do the first one before real users sign up, or use a scratch database and delete it afterwards.
 
 ## 5. After any outage or restore: reconcile payments
 
