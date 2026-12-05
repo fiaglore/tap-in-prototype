@@ -8,7 +8,8 @@ import {
   newId,
   nowSec,
   parseIdentifier,
-  parseWhen
+  parseWhen,
+  strictInt
 } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { tell, userIdByIdentifier } from '../lib/inbox.js';
@@ -223,7 +224,7 @@ export async function createEvent({ request, env, user }) {
   assertSalesOpenBeforeEvent(salesStart, startsAt);
   const tierPrices = b.tiers.map((t, ti) => {
     if (t?.price_kobo === undefined || t?.price_kobo === null || t?.price_kobo === '') return 0;
-    const p = Number.parseInt(t.price_kobo, 10);
+    const p = strictInt(t.price_kobo);
     if (!Number.isInteger(p) || p < 0 || p > MAX_PRICE_KOBO) {
       throw new HttpError(400, 'invalid_price', `Enter a valid price for "${tierNames[ti]}".`);
     }
@@ -462,7 +463,7 @@ export async function patchTier({ request, env, user, params }) {
     }
   }
   if ('price_kobo' in b) {
-    price = Number.parseInt(b.price_kobo, 10);
+    price = strictInt(b.price_kobo);
     if (!Number.isInteger(price) || price < 0 || price > MAX_PRICE_KOBO) throw new HttpError(400, 'invalid_price', `Enter a valid price for "${tier.name}".`);
   }
   stmts.push(env.DB.prepare('UPDATE tiers SET capacity = ?1, price_kobo = ?2 WHERE id = ?3').bind(capacity, price, tier.id));
@@ -519,7 +520,7 @@ export async function addTier({ request, env, user, params }) {
   const capacity = parseCapacity(b.capacity, name);
   let price = 0;
   if (b.price_kobo !== undefined && b.price_kobo !== null && b.price_kobo !== '') {
-    price = Number.parseInt(b.price_kobo, 10);
+    price = strictInt(b.price_kobo);
     if (!Number.isInteger(price) || price < 0 || price > MAX_PRICE_KOBO) throw new HttpError(400, 'invalid_price', `Enter a valid price for "${name}".`);
   }
   const sc = ev.kind === 'workplace' ? parseSchedule(b, name) : parseSchedule({}, name);

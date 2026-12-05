@@ -1,6 +1,6 @@
 // Paid ticket orders: checkout, the payment webhook, order status, refunds and event finance.
 // Rule: a paid ticket exists only after a verified provider webhook marks its order paid. Never from a redirect or screenshot.
-import { HttpError, newId, nowSec } from '../lib/util.js';
+import { HttpError, newId, nowSec, strictInt } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { checkoutMode, getProvider } from '../lib/payments/provider.js';
 import { quote } from './discounts.js';
@@ -41,7 +41,7 @@ export async function checkout({ request, env, user, params }) {
   const tier = await env.DB.prepare('SELECT id, name, capacity, price_kobo, max_per_buyer, opens_at, closes_at, opens_after_tier_id FROM tiers WHERE id = ?1 AND event_id = ?2').bind(b.tier_id, ev.id).first();
   if (!tier) throw new HttpError(400, 'invalid_tier', 'Choose a ticket type.');
   if (!(tier.price_kobo > 0)) throw new HttpError(400, 'free_ticket', 'This ticket is free. Use the free ticket button.');
-  const qty = b.qty === undefined ? 1 : Number.parseInt(b.qty, 10);
+  const qty = b.qty === undefined ? 1 : strictInt(b.qty);
   if (!Number.isInteger(qty) || qty < 1) throw new HttpError(400, 'invalid_qty', 'Choose how many tickets you want.');
   // Sold out is the more useful answer, so say it before the per-person limit.
   if (tier.capacity !== null) {
