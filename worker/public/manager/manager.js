@@ -1,7 +1,8 @@
 // Manager side: set up an estate (houses, residents, security) and see how many people have signed in.
-import { h, mount, toast, download } from '/js/dom.js';
+import { h, mount, toast, download, copy } from '/js/dom.js';
 import { get, patch, post, del } from '/js/api.js';
 import { startSide } from '/residence/side.js';
+import { inviteMessage, currentIndex, advance } from '/residence/invite-messages.js';
 
 const KEY = 'res-estate';
 const remembered = () => { try { return sessionStorage.getItem(KEY); } catch { return null; } };
@@ -12,7 +13,8 @@ const fail = (box, ex) => { box.textContent = ex.message || 'Something went wron
 // The link residents register from. The code after the # never reaches our servers' logs. A link can name a house so it is already chosen.
 const joinUrl = (token, unitId) => `${location.origin}${/^residence\./i.test(location.hostname) ? '/join/' : '/residence/join/'}#${token}${unitId ? '~' + unitId : ''}`;
 const whatsapp = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-const joinMessage = (estate, link, house) => `Hello! Please register as a resident of ${estate}${house ? ' (' + house + ')' : ''} on Tap In Residence, so you can invite your visitors with a one-word pass. Open this link, sign in and ask to join. Your estate manager will approve you: ${link}`;
+// A friendly message, a different one each time it is shared. A house-specific share adds the house name in front.
+const joinMessage = (estate, link, house, index) => (house ? `${house}: ` : '') + inviteMessage({ estate, link }, index);
 
 // Everything on this side needs an estate. Pick the remembered one, or ask to set one up.
 async function currentEstate(ctx) {
@@ -60,7 +62,7 @@ async function estateView(ctx) {
     const shown = units.filter((u) => !q || u.label.toLowerCase().includes(q));
     mount(list, shown.length ? shown.slice(0, 150).map((u) => h('div', { class: 'item' },
       h('div', { class: 'grow' }, h('b', {}, u.label), h('span', {}, u.residents ? `${u.residents} ${u.residents === 1 ? 'person' : 'people'}, ${u.claimed} signed in` : 'Empty')),
-      join.enabled && h('a', { class: 'btn ghost small', href: whatsapp(joinMessage(estate.name, joinUrl(join.token, u.id), u.label)), target: '_blank', rel: 'noopener', 'aria-label': 'Invite someone to ' + u.label + ' on WhatsApp' }, 'WhatsApp'),
+      join.enabled && h('a', { class: 'btn ghost small', href: whatsapp(joinMessage(estate.name, joinUrl(join.token, u.id), u.label)), target: '_blank', rel: 'noopener', 'aria-label': 'Invite someone to ' + u.label + ' on WhatsApp', onclick: () => setTimeout(advance, 0) }, 'WhatsApp'),
       h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
         const label = prompt('New name for this house', u.label);
         if (label === null || !label.trim() || label.trim() === u.label) return;
@@ -119,14 +121,25 @@ function inviteCard(estate, join, reload, ctx) {
   const link = joinUrl(join.token);
   const err = h('div', { class: 'error', role: 'alert', hidden: true });
   const act = (fn) => async (e) => { e.target.disabled = true; err.hidden = true; try { await fn(); reload(); } catch (ex) { fail(err, ex); e.target.disabled = false; } };
+  // The message that will go out. Sharing it, or asking for another, moves to the next of the rotation.
+  let index = currentIndex();
+  const text = () => inviteMessage({ estate: estate.name, link }, index);
+  const preview = h('p', { class: 'invite-preview', 'aria-live': 'polite' });
+  const wa = h('a', { class: 'btn primary', target: '_blank', rel: 'noopener', onclick: () => setTimeout(next, 0) }, 'Share on WhatsApp');
+  const paint = () => { preview.textContent = text(); wa.href = whatsapp(text()); };
+  const next = () => { index = advance(); paint(); };
+  paint();
   return h('div', { class: 'card pad' }, h('h3', {}, 'Invite residents'),
     h('p', { class: 'muted', style: 'margin:4px 0 10px' }, 'Send residents a link. They sign in, choose their house, and you approve them. The link alone gives no access.'),
     join.pending > 0 && h('p', { style: 'margin:0 0 10px' }, h('a', { class: 'chip warn', href: '#people' }, `${join.pending} waiting for your approval`)),
     join.enabled ? [
       h('input', { class: 'input', readonly: true, value: link, 'aria-label': 'Registration link', onfocus: (e) => e.target.select() }),
+      preview,
       h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:10px' },
-        h('a', { class: 'btn primary', href: whatsapp(joinMessage(estate.name, link)), target: '_blank', rel: 'noopener' }, 'Share on WhatsApp'),
-        h('button', { class: 'btn ghost', type: 'button', onclick: () => copy(link, 'Link copied') }, 'Copy link')),
+        wa,
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => { copy(text(), 'Message copied'); next(); } }, 'Copy message'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => copy(link, 'Link copied') }, 'Copy link'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: next }, 'Different message')),
       h('details', { style: 'margin-top:12px' }, h('summary', {}, 'More'),
         h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:10px' },
           h('button', { class: 'btn ghost small', type: 'button', onclick: act(async () => { if (!confirm('Make a new link? The old one stops working at once, wherever it was shared.')) throw new Error('Not changed.'); await post(`/residence/estates/${estate.id}/join/rotate`, {}); }) }, 'Make a new link'),

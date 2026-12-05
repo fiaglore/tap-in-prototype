@@ -3,6 +3,7 @@
 import { h, mount } from '/js/dom.js';
 import { get, post } from '/js/api.js';
 import { signInFlow } from '/js/auth-ui.js';
+import { housePicker } from '/residence/picker.js';
 
 const root = document.getElementById('root');
 const KEY = 'res-join';
@@ -47,25 +48,11 @@ async function form(info, me) {
   if (waiting.length) return done(info, waiting[0].house, true);
   const err = h('div', { class: 'error', role: 'alert', hidden: true });
   let unit = null, role = 'owner';
-  const q = h('input', { class: 'input', id: 'jn-house', placeholder: 'Your house number or name', autocomplete: 'off', 'aria-label': 'Your house' });
-  const list = h('div', { class: 'house-list', role: 'listbox', 'aria-label': 'Matching houses' });
-  const roles = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Your place in the house' });
   const submit = h('button', { class: 'btn primary', type: 'submit', disabled: true }, 'Ask to join');
+  // The houses are the ones the manager set up. Open the list and choose, or type to narrow it.
+  const picker = housePicker({ id: 'jn-house', label: 'Your house', placeholder: 'Choose your house', load: (q) => post('/residence/join/houses', { token, q }), onChange: (x) => { unit = x; submit.disabled = !x; } });
+  const roles = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Your place in the house' });
   const paintRoles = () => mount(roles, ROLES.map(([id, label]) => h('button', { type: 'button', class: 'segbtn', role: 'radio', 'aria-checked': String(role === id), onclick: () => { role = id; paintRoles(); } }, label)));
-  const pick = (x) => { unit = x; q.value = x.label; submit.disabled = false; mount(list); };
-  let timer = 0;
-  const search = async () => {
-    unit = null; submit.disabled = true;
-    const text = q.value.trim();
-    if (!text) return mount(list);
-    try {
-      const { houses } = await post('/residence/join/houses', { token, q: text });
-      const exact = houses.find((x) => x.label.toLowerCase() === text.toLowerCase());
-      if (exact) unit = exact; submit.disabled = !unit;
-      mount(list, houses.length ? houses.map((x) => h('button', { type: 'button', class: 'chip pick', role: 'option', 'aria-pressed': String(unit && unit.id === x.id), onclick: () => pick(x) }, x.label)) : h('p', { class: 'hint' }, 'No house with that name. Check it, or ask your manager.'));
-    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
-  };
-  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 200); });
   paintRoles();
   mount(root, intro(info,
     here.length > 0 && h('div', { class: 'card pad' }, h('p', {}, `You are already registered at ${here.map((r) => r.unit.label).join(', ')}.`), h('a', { class: 'btn primary', style: 'margin-top:10px', href: '/resident/' }, 'Open Resident')),
@@ -74,10 +61,10 @@ async function form(info, me) {
       try { await post('/residence/join/request', { token, unit_id: unit.id, role }); done(info, unit.label, false); } catch (ex) { err.textContent = ex.message; err.hidden = false; submit.disabled = !unit; }
     } },
     h('p', { class: 'hint' }, `Signed in as ${me.user.name || me.user.identifier}.`),
-    h('div', { class: 'field' }, h('label', { for: 'jn-house' }, 'Which house?'), q, list),
+    h('div', { class: 'field' }, h('label', { for: 'jn-house' }, 'Which house?'), picker.el),
     h('div', { class: 'field' }, h('label', {}, 'You are'), roles), err, h('div', {}, submit))));
   if (presetUnit) {
-    try { const { houses } = await post('/residence/join/houses', { token, unit_id: presetUnit }); if (houses[0]) pick(houses[0]); } catch { /* they can type it */ }
+    try { const { houses } = await post('/residence/join/houses', { token, unit_id: presetUnit }); if (houses[0]) picker.select(houses[0]); } catch { /* they can type it */ }
   }
 }
 

@@ -7,7 +7,7 @@ import { clientIp, json, readJson } from '../lib/http.js';
 import { take } from '../lib/limits.js';
 import { tell, userIdByIdentifier } from '../lib/inbox.js';
 import { estateForToken, joinToken } from '../lib/joinlink.js';
-import { JOIN_REQUESTS_PER_PERSON_PER_DAY, MAX_PENDING_JOIN_REQUESTS, MAX_RESIDENTS_PER_UNIT, RESIDENT_ROLES, myIdentifiers, unitKey } from '../lib/residence.js';
+import { JOIN_REQUESTS_PER_PERSON_PER_DAY, listHouses, MAX_PENDING_JOIN_REQUESTS, MAX_RESIDENTS_PER_UNIT, RESIDENT_ROLES, myIdentifiers } from '../lib/residence.js';
 import { managedEstate, residenceOnly } from './residence.js';
 
 const BAD_LINK = () => new HttpError(404, 'join_invalid', 'This link is not working. Ask your estate manager for a new one.');
@@ -23,7 +23,7 @@ export async function joinInfo({ request, env }) {
   return json({ estate: { name: e.name, city: e.city } });
 }
 
-// POST /api/residence/join/houses { token, q }  (signed in) -> up to 20 house names matching what they typed. Names only.
+// POST /api/residence/join/houses { token, q? }  (signed in) -> the estate's house names for the picker: the whole list (up to 400) when nothing is typed, the best 50 when it is. Names only.
 export async function joinHouses({ request, env, user }) {
   residenceOnly(request, env);
   const b = await readJson(request);
@@ -34,10 +34,7 @@ export async function joinHouses({ request, env, user }) {
     const one = await env.DB.prepare('SELECT id, label FROM estate_units WHERE id = ?1 AND estate_id = ?2').bind(String(b.unit_id).slice(0, 40), e.id).first();
     return json({ houses: one ? [one] : [] });
   }
-  const q = unitKey(b.q || '').slice(0, 40);
-  const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
-  const rows = (await env.DB.prepare("SELECT id, label FROM estate_units WHERE estate_id = ?1 AND (?2 = '' OR label_key LIKE ?3 ESCAPE '\\') ORDER BY (label_key = ?2) DESC, label_key LIMIT 20").bind(e.id, q, like).all()).results;
-  return json({ houses: rows });
+  return json(await listHouses(env, e.id, b.q));
 }
 
 // POST /api/residence/join/request { token, unit_id, role? }  (signed in)
