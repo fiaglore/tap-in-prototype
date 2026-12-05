@@ -8,7 +8,7 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     // The pages that change by hostname must reach the Worker instead of being answered from assets.
-    "run_worker_first": ["/api/*", "/vendor*", "/till*", "/e/*", "/", "/business*", "/office*", "/offices*", "/organiser*", "/play*", "/residence*", "/resident*", "/security*", "/manager*", "/enter*", "/start*", "/join*"]
+    "run_worker_first": ["/api/*", "/vendor*", "/till*", "/e/*", "/", "/business*", "/office*", "/organiser*", "/play*", "/residence*", "/resident*", "/security*", "/manager*", "/enter*", "/start*", "/join*"]
   },
   "d1_databases": [
     {
