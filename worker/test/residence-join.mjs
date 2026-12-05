@@ -187,7 +187,7 @@ await test('old requests are erased by the daily clean-up, and deleting an accou
   assert.equal((await one("SELECT COUNT(*) AS n FROM estate_join_requests WHERE identifier = 'fi@join.test'")).n, 0);
 });
 await test('join routes answer only on the Residence host, and /join/ is a Residence page', async () => {
-  const sep = makeEnv({ MAIN_HOST: 'www.j.test', BUSINESS_HOST: 'business.j.test', RESIDENCE_HOST: 'residence.j.test', ASSETS: { fetch: async (r) => new Response('asset:' + new URL(r.url).pathname) } });
+  const sep = makeEnv({ MAIN_HOST: 'www.j.test', OFFICE_HOST: 'office.j.test', RESIDENCE_HOST: 'residence.j.test', ASSETS: { fetch: async (r) => new Response('asset:' + new URL(r.url).pathname) } });
   const c = client(sep, freshIp(), 'www.j.test');
   const x = await c.post(R + '/join/info', { token: 'AAAAAAAAAAAAAAAAAAAAAA' });
   assert.equal(x.status, 404); assert.equal(x.body.error.code, 'use_residence_app');
