@@ -125,5 +125,13 @@ await test('when mandatory, an organiser with no two-step cannot refund', async 
   assert.equal((await org.post(`/api/events/${e.event.id}/orders/nope/refund`)).body.error.code, 'mfa_setup_required');
 });
 
+// The two-step screen draws a QR code, which needs the QR library on the page. The support console once lacked it and showed a blank card.
+await test('every page that can show the two-step setup loads the QR library, and the setup survives a missing one', async () => {
+  const { readFileSync } = await import('node:fs');
+  const page = (p) => readFileSync(new URL('../public/' + p, import.meta.url), 'utf8');
+  for (const p of ['admin/index.html', 'app/index.html', 'organiser/index.html', 'offices/index.html']) assert.match(page(p), /<script src="\/js\/vendor\/qrcode\.js"><\/script>/, p);
+  assert.match(page('js/mfa-ui.js'), /function drawQr[\s\S]*try \{[\s\S]*catch/);
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) { console.log('Failed: ' + failures.join('; ')); process.exit(1); }
