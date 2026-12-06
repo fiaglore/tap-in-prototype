@@ -263,7 +263,10 @@ const ROUTES = [
   ['POST', '/api/admin/residences/:id/units/:uid/unlock', 'staff', adminProducts.unlockHouse],
   ['POST', '/api/admin/residences/:id/visits/:vid/cancel', 'staff', adminProducts.cancelVisit],
   ['POST', '/api/admin/residences/:id/staff/:sid/status', 'staff', adminProducts.setResidenceStaff],
-  ['GET', '/api/admin/audit', 'staff', admin.auditLog]
+  ['GET', '/api/admin/audit', 'staff', admin.auditLog],
+  ['GET', '/api/admin/team', 'staff', admin.listTeam],
+  ['POST', '/api/admin/team', 'staff', admin.addSupport],
+  ['POST', '/api/admin/team/:id/remove', 'staff', admin.removeSupport]
 ];
 
 const isConfigured = (env) => !!env.SECRET_PEPPER && env.SECRET_PEPPER.length >= 32;

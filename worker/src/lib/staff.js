@@ -27,15 +27,29 @@ export function isStaffUser(env, u) {
   return [u.email, u.phone].filter(Boolean).some((x) => list.includes(String(x).toLowerCase()));
 }
 
-// Returns the signed-in staff member, or throws "not found".
+// 'owner' = on the STAFF_IDENTIFIERS secret (can manage the team and delete accounts); 'support' = added in the console; otherwise null.
+// Support members live in the staff_members table and take effect at once, both when added and when removed.
+export async function teamRole(env, u) {
+  if (!u) return null;
+  if (isStaffUser(env, u)) return 'owner';
+  if (!u.email) return null;
+  try {
+    const row = await env.DB.prepare('SELECT 1 AS x FROM staff_members WHERE identifier = ?1 AND removed_at IS NULL').bind(String(u.email).toLowerCase()).first();
+    return row ? 'support' : null;
+  } catch { return null; } // the table is not there yet (migration not applied): only owners get in
+}
+
+// Returns the signed-in staff member, or throws "not found". `staff_role` is on the result.
 export async function requireStaff(env, request) {
   const nope = new HttpError(404, 'not_found', 'Not found.');
-  if (!env.SECRET_PEPPER || !staffList(env).length) throw nope;
+  if (!env.SECRET_PEPPER) throw nope;
   // An email or phone number is only proven to belong to its owner when sign-in is verified (an emailed link or a delivered code).
   // In demo mode the code is shown on screen, so anyone could claim any address: staff access stays off.
   if (otpMode(env) === 'demo') throw nope;
   const s = await currentSession(env, request);
-  if (!s || !isStaffUser(env, s)) throw nope;
+  const role = s ? await teamRole(env, s) : null;
+  if (!role) throw nope;
+  s.staff_role = role;
   if (nowSec() - s.session_at > STAFF_SESSION_MAX) throw nope;
   // Two-step sign-in is mandatory for staff. They are already on the allow-list here, so telling them why is not a leak.
   if (staffMfaRequired(env)) await requireSecondStep(env, request, s.id, { mandatory: true });

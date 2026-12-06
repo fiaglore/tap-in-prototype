@@ -14,6 +14,7 @@ const ACTIONS = {
   'user.view': 'Opened a person’s page', 'user.export': 'Exported a person’s data', 'user.sign_out': 'Signed a person out everywhere', 'user.send_link': 'Emailed a sign-in link',
   'user.clear_limits': 'Cleared sign-in limits', 'user.rename': 'Fixed a name', 'user.suspend': 'Suspended an account', 'user.restore': 'Restored an account', 'user.delete': 'Deleted an account',
   'pass.revoke': 'Revoked a pass', 'pass.restore': 'Restored a pass', 'invite.lookup': 'Looked up an invite', 'invite.revoke': 'Revoked an invite',
+  'team.add': 'Added a support person', 'team.remove': 'Removed a support person',
   'event.unlist': 'Took an event off the public list', 'event.relist': 'Put an event back on the public list',
   'office.checkin_on': 'Switched an office’s self check-in on', 'office.checkin_off': 'Switched an office’s self check-in off', 'office.clear_checkin': 'Cleared a check-in so the person can try again',
   'residence.join_on': 'Opened an estate’s join link', 'residence.join_off': 'Closed an estate’s join link', 'residence.unlock': 'Unlocked a house at the gate',
@@ -72,7 +73,7 @@ async function signOut() { await post('/auth/logout').catch(() => {}); me = null
 
 // ---- the frame --------------------------------------------------------------------------------------------------------
 function shell(active, ...content) {
-  const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['audit', 'Audit log']];
+  const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['team', 'Team'], ['audit', 'Audit log']];
   mount(root, h('div', { class: 'adm' },
     h('aside', { class: 'side' },
       h('div', { class: 'brand' }, wordmarkText(), h('small', {}, 'Support')),
@@ -86,7 +87,7 @@ function shell(active, ...content) {
 }
 function route() {
   const [, area, id] = location.hash.replace(/^#/, '').split('/');
-  const views = { overview: viewOverview, people: viewPeople, invites: viewInvites, events: viewEvents, offices: viewOffices, residences: viewResidences, audit: viewAudit };
+  const views = { overview: viewOverview, people: viewPeople, invites: viewInvites, events: viewEvents, offices: viewOffices, residences: viewResidences, team: viewTeam, audit: viewAudit };
   (views[area] || viewOverview)(id ? decodeURIComponent(id) : null);
 }
 window.addEventListener('hashchange', () => me && route());
@@ -210,7 +211,7 @@ async function viewProfile(id) {
     can && !protect && !u.suspended_at ? act('Suspend', { title: 'Suspend this account', text: 'They are signed out everywhere and cannot sign back in until you restore them. Their passes stay as they are.', confirmLabel: 'Suspend', danger: true }, '/suspend', null, 'Suspended', 'btn danger small') : null,
     u.suspended_at ? act('Restore', { title: 'Restore this account', text: 'They can sign in again.', confirmLabel: 'Restore' }, '/restore', null, 'Restored', 'btn primary small') : null,
     h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { const data = await adm('GET', '/users/' + encodeURIComponent(id) + '/export'); download('tap-in-export-' + id + '.json', JSON.stringify(data, null, 2), 'application/json'); toast('Exported. The export is in the audit log.'); } catch (ex) { toast(friendly(ex)); } } }, 'Export their data'),
-    can && !protect ? act('Delete account', { title: 'Delete this account', text: 'Removes their name, email, phone and photo, cancels their passes, and signs them out. This cannot be undone. It is what a person’s own “Delete my account” does.', confirmLabel: 'Delete the account', danger: true, word: 'DELETE' }, '/delete', null, (r) => 'Deleted. ' + r.passes_cancelled + ' pass' + (r.passes_cancelled === 1 ? '' : 'es') + ' cancelled', 'btn danger small') : null);
+    can && !protect && me.staff.role === 'owner' ? act('Delete account', { title: 'Delete this account', text: 'Removes their name, email, phone and photo, cancels their passes, and signs them out. This cannot be undone. It is what a person’s own “Delete my account” does.', confirmLabel: 'Delete the account', danger: true, word: 'DELETE' }, '/delete', null, (r) => 'Deleted. ' + r.passes_cancelled + ' pass' + (r.passes_cancelled === 1 ? '' : 'es') + ' cancelled', 'btn danger small') : null);
 
   const passRows = d.passes.map((p) => h('tr', {},
     h('td', {}, h('div', {}, p.event_name), h('div', { class: 'hint' }, p.starts_at ? when(p.starts_at, { dateStyle: 'medium' }) : 'Date to be announced')),
@@ -422,6 +423,30 @@ async function viewAudit() {
   shell('audit', h('h1', {}, 'Audit log'), h('p', { class: 'lede' }, 'Everything the team does, who did it, to whom and why, newest first. Entries can only be added, never changed or removed. Opening a person’s page is recorded too.'),
     h('div', { class: 'card' }, table(['When', 'Who', 'What', 'About', 'Reason'], body), note), h('div', { style: 'margin-top:12px' }, more));
   load(true);
+}
+
+// ---- the team ---------------------------------------------------------------------------------------------------------
+async function viewTeam() {
+  const out = h('div', {});
+  async function draw() {
+    let t;
+    try { t = await adm('GET', '/team'); } catch (ex) { return mount(out, h('div', { class: 'error' }, ex.message)); }
+    const email = h('input', { class: 'input', type: 'email', id: 'tm-email', placeholder: 'name@company.com', autocomplete: 'off', autocapitalize: 'none', 'aria-label': 'Email address' });
+    const add = t.can_manage && h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); change({ title: 'Add a support person', text: 'They can sign in at this page with ' + (email.value.trim() || 'that address') + ' once they have set up two-step sign-in. They can do everything here except change the team and delete accounts.', confirmLabel: 'Add them' },
+      (v) => adm('POST', '/team', { email: email.value, reason: v.reason }), draw, 'Added. Tell them to sign in at this page.'); } }, email, h('button', { class: 'btn primary', type: 'submit' }, 'Add by email'));
+    mount(out,
+      h('div', { class: 'card' }, h('h2', {}, 'Owners'), h('p', { class: 'hint' }, 'Set by an engineer. Owners manage this list and can delete accounts.'),
+        table(['Email'], t.owners.map((o) => h('tr', {}, h('td', {}, o.identifier))))),
+      h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', {}, 'Support people (' + t.support.length + ' of ' + t.max_support + ')'),
+        h('p', { class: 'hint' }, 'They can find people, passes, invites and events and fix problems, and everything they do is in the audit log. They cannot change this list or delete accounts. Removing someone ends their access on their next click.'),
+        add,
+        t.support.length ? table(['Email', 'Added', 'By', ''], t.support.map((m) => h('tr', {}, h('td', {}, m.identifier), h('td', {}, when(m.added_at, { dateStyle: 'medium' })), h('td', {}, m.added_by),
+          h('td', {}, t.can_manage ? h('button', { class: 'btn danger small', type: 'button', onclick: () => change({ title: 'Remove ' + m.identifier, text: 'They are signed out and lose access to the support console straight away.', confirmLabel: 'Remove them', danger: true }, (v) => adm('POST', '/team/' + m.id + '/remove', { reason: v.reason }), draw, 'Removed') }, 'Remove') : '')))) : empty('No support people yet.'),
+        !t.can_manage ? h('p', { class: 'hint' }, 'Only an owner can add or remove people.') : null),
+      t.removed.length ? h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', {}, 'Recently removed'), table(['Email', 'Removed', 'By'], t.removed.map((m) => h('tr', {}, h('td', {}, m.identifier), h('td', {}, when(m.removed_at, { dateStyle: 'medium' })), h('td', {}, m.removed_by))))) : null);
+  }
+  shell('team', h('h1', {}, 'Team'), h('p', { class: 'lede' }, 'Who can open this console. Everyone signs in with a verified email and a second step.'), out);
+  draw();
 }
 
 boot();
