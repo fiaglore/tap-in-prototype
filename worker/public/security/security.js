@@ -6,6 +6,7 @@ import { get, post } from '/js/api.js';
 import { noAccess, startSide } from '/residence/side.js';
 import { housePicker } from '/residence/picker.js';
 import { noticesView } from '/residence/notices.js';
+import { chatPanel } from '/residence/chat.js';
 
 const QUEUE = 'res-gate-queue';
 const queue = () => { try { return JSON.parse(localStorage.getItem(QUEUE) || '[]'); } catch { return []; } };
@@ -123,8 +124,39 @@ async function logView(ctx) {
       h('div', { class: 'grow' }, h('b', {}, `${r.text}${r.house ? ' · ' + r.house : ''}`), h('span', { class: 's' }, [r.name || (r.type ? r.type : ''), r.arrived ? `${r.arrived} in` + (r.expected && r.expected !== r.arrived ? ` (expected ${r.expected})` : '') : '', r.confirmed_by ? 'phoned resident' : ''].filter(Boolean).join(' · ')))))) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing at the gate yet today.')));
 }
 
+// Messages from residents. The list of conversations, then one conversation. Any guard of the estate can answer; names are not shown.
+async function messagesView(ctx) {
+  const { security } = ctx.me;
+  if (!security.length) return noAccess(ctx, 'An estate manager adds security staff by phone number or email.');
+  let estate = security[0];
+  try { estate = security.find((e) => e.id === sessionStorage.getItem(KEY)) || estate; } catch { /* fine */ }
+  const base = `/residence/estates/${estate.id}/chat`;
+  const root = h('div', { class: 'stack' });
+  const ago = (t) => { const d = Math.max(0, Math.round(Date.now() / 1000 - t)); return d < 3600 ? Math.max(1, Math.round(d / 60)) + ' min' : d < 86400 ? Math.round(d / 3600) + ' h' : Math.round(d / 86400) + ' d'; };
+  async function showList() {
+    const { threads } = await get(base);
+    mount(root, h('p', { class: 'eyebrow' }, estate.name), h('h2', {}, 'Messages'),
+      threads.length ? h('div', { class: 'card pad' }, threads.map((t) => h('button', { type: 'button', class: 'thread-item', onclick: () => showThread(t) },
+        h('div', { class: 'grow' }, h('b', {}, [t.house, t.name].filter(Boolean).join(' · ')), h('span', { class: 's' }, (t.last_from === 'security' ? 'You: ' : '') + (t.last || ''))),
+        h('span', { class: 'muted small' }, ago(t.at)), t.unread && h('span', { class: 'chip warn' }, 'New'))))
+        : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No messages. When a resident writes to the gate, it shows here and you get an alert.')));
+  }
+  function showThread(t) {
+    mount(root, h('button', { class: 'btn ghost small', type: 'button', onclick: showList }, '← All messages'), h('h2', {}, [t.house, t.name].filter(Boolean).join(' · ')),
+      chatPanel({
+        theirs: 'Other guard', placeholder: 'Reply to ' + (t.name || 'the resident'),
+        quick: ['Visitor is at the gate', 'Your visitor has been let in', 'Delivery rider is here'],
+        load: async () => (await get(`${base}/${t.id}`)).messages,
+        send: (body) => post(`${base}/${t.id}`, { body })
+      }));
+  }
+  await showList();
+  const timer = setInterval(() => { if (!root.isConnected) { clearInterval(timer); return; } if (!document.hidden && root.querySelector('.thread-item, .coming')) showList().catch(() => {}); }, 10000);
+  return root;
+}
+
 startSide({
   side: 'security', title: 'The gate', defaultTab: 'gate',
-  tabs: [{ id: 'gate', label: 'Gate' }, { id: 'log', label: 'Log' }, { id: 'notices', label: 'Notices' }],
-  build: (ctx, id) => (id === 'log' ? logView(ctx) : id === 'notices' ? noticesView() : gateView(ctx))
+  tabs: [{ id: 'gate', label: 'Gate' }, { id: 'log', label: 'Log' }, { id: 'messages', label: 'Messages' }, { id: 'notices', label: 'Notices' }],
+  build: (ctx, id) => (id === 'log' ? logView(ctx) : id === 'notices' ? noticesView() : id === 'messages' ? messagesView(ctx) : gateView(ctx))
 });

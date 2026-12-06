@@ -290,6 +290,25 @@ async function logView(ctx) {
     h('p', { class: 'hint' }, 'Wrong words are logged without the word that was said. Entries are kept for 180 days.'));
 }
 
+// Edit a notice in place: the card turns into a form. Saving does not alert anyone again.
+function editNotice(ctx, est, n, card) {
+  const title = h('input', { class: 'input', maxlength: '100', required: true, value: n.title, 'aria-label': 'Title' });
+  const body = h('textarea', { class: 'input', rows: '4', maxlength: '1500', 'aria-label': 'Message' }, n.body || '');
+  const audience = h('select', { class: 'input', 'aria-label': 'Who sees it' }, [['all', 'Residents and security'], ['residents', 'Residents only']].map(([v, l]) => h('option', { value: v, selected: n.audience === v }, l)));
+  const days = h('select', { class: 'input', 'aria-label': 'How long it stays up' }, [['keep', n.expires_at ? 'Keep the current end date' : 'Keep it up until I remove it'], ['', 'Until I remove it'], ['1', '1 day from now'], ['7', '1 week from now'], ['30', '1 month from now']].map(([v, l]) => h('option', { value: v }, l)));
+  const pinned = h('input', { type: 'checkbox', checked: n.pinned });
+  const err = h('div', { class: 'error', role: 'alert', hidden: true });
+  mount(card, h('form', { style: 'display:grid;gap:8px', onsubmit: async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    const change = { title: title.value, body: body.value, audience: audience.value, pinned: pinned.checked };
+    if (days.value !== 'keep') change.days = days.value || null;
+    try { await patch(`/residence/estates/${est.id}/notices/${n.id}`, change); toast('Saved. Nobody was alerted again.'); ctx.rerender(); } catch (ex) { fail(err, ex); btn.disabled = false; }
+  } }, h('h3', {}, 'Edit notice'), title, body, audience, days,
+  h('label', { class: 'row', style: 'gap:8px;align-items:center' }, pinned, 'Pin to the top'), err,
+  h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn primary', type: 'submit' }, 'Save'), h('button', { class: 'btn ghost', type: 'button', onclick: () => ctx.rerender() }, 'Cancel'))));
+}
+
 // The notice board: post to every resident (and the gate), pin, and take down.
 async function noticesView(ctx) {
   const est = await currentEstate(ctx);
@@ -311,6 +330,7 @@ async function noticesView(ctx) {
     h('label', { class: 'row', style: 'gap:8px;align-items:center' }, pinned, 'Pin to the top'), err,
     h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Post and alert residents'))),
     notices.length ? notices.map((n) => noticeCard(n, h('div', { class: 'row', style: 'gap:8px;margin-top:10px' },
+      h('button', { class: 'btn ghost small', type: 'button', onclick: (e) => editNotice(ctx, est, n, e.target.closest('.notice')) }, 'Edit'),
       h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { await post(`/residence/estates/${est.id}/notices/${n.id}/pin`, { pinned: !n.pinned }); ctx.rerender(); } catch (ex) { alert(ex.message); } } }, n.pinned ? 'Unpin' : 'Pin'),
       h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { if (!confirm('Take this notice down?')) return; try { await del(`/residence/estates/${est.id}/notices/${n.id}`); ctx.rerender(); } catch (ex) { alert(ex.message); } } }, 'Delete'))))
       : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing posted yet.')));

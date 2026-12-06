@@ -89,6 +89,21 @@ await test('strangers see nothing, only managers post, and bad input is refused'
   assert.equal((await mgr.post(E + '/notices', { title: '' })).status, 400);
   assert.equal((await mgr.post(E + '/notices', { title: 'Fine', days: 9999 })).status, 400);
 });
+await test('a manager edits a notice in place without alerting anyone again', async () => {
+  const before = (await inbox(ada)).filter((n) => n.kind === 'notice.posted').length;
+  const r = await mgr.patch(E + '/notices/' + notice.id, { title: 'Water off Sunday', body: '10am to 2pm', audience: 'residents', days: 7 });
+  assert.equal(r.status, 200); assert.equal(r.body.notice.title, 'Water off Sunday'); assert.ok(r.body.notice.expires_at > Date.now() / 1000);
+  assert.equal((await ada.get(R + '/notices')).body.notices.find((n) => n.id === notice.id).body, '10am to 2pm');
+  assert.ok(!(await guard.get(R + '/notices')).body.notices.some((n) => n.id === notice.id), 'now residents-only');
+  assert.equal((await mgr.patch(E + '/notices/' + notice.id, { days: null })).body.notice.expires_at, null, 'days: null clears the end date');
+  assert.equal((await mgr.patch(E + '/notices/' + notice.id, { pinned: true })).body.notice.title, 'Water off Sunday', 'omitted fields stay');
+  assert.equal((await inbox(ada)).filter((n) => n.kind === 'notice.posted').length, before);
+  assert.equal((await mgr.patch(E + '/notices/' + notice.id, { title: '' })).status, 400);
+  assert.equal((await mgr.patch(E + '/notices/' + notice.id, { days: 999 })).status, 400);
+  assert.equal((await ada.patch(E + '/notices/' + notice.id, { title: 'Hijack' })).status, 404);
+  assert.equal((await mgr.patch(E + '/notices/nope', { title: 'Hello' })).status, 404);
+  await mgr.patch(E + '/notices/' + notice.id, { audience: 'all', pinned: false, title: 'Water off Saturday' });
+});
 await test('a notice can be unpinned, expires, and is deleted by the manager only', async () => {
   assert.equal((await mgr.post(E + '/notices/' + notice.id + '/pin', { pinned: false })).status, 200);
   assert.equal((await ada.get(R + '/notices')).body.notices.find((n) => n.id === notice.id).pinned, false);
@@ -105,7 +120,7 @@ await test('a notice can be unpinned, expires, and is deleted by the manager onl
 group('The pages');
 await test('the manager page has the edit form, notices and move; resident and security have a Notices tab', () => {
   const m = readFileSync(new URL('../public/manager/manager.js', import.meta.url), 'utf8');
-  for (const w of ['Edit estate details', 'Post and alert residents', "label: 'Notices'", "{ house }", '/notices']) assert.ok(m.includes(w), w);
+  for (const w of ['Edit estate details', 'Post and alert residents', "label: 'Notices'", "{ house }", '/notices', 'Edit notice']) assert.ok(m.includes(w), w);
   assert.match(readFileSync(new URL('../public/resident/resident.js', import.meta.url), 'utf8'), /label: 'Notices'/);
   assert.match(readFileSync(new URL('../public/security/security.js', import.meta.url), 'utf8'), /label: 'Notices'/);
 });

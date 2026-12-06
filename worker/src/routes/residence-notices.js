@@ -46,6 +46,28 @@ export async function post({ request, env, user, params, ctx }) {
   return json({ notice: out({ id, estate_id: e.id, estate_name: e.name, title, body, audience, pinned: b.pinned ? 1 : 0, created_at: now, expires_at: days ? now + days * 86400 : null }) }, 201);
 }
 
+// PATCH /api/residence/estates/:id/notices/:nid { title?, body?, audience?, pinned?, days? }
+// Fixes a notice in place. Nobody is alerted again; `days` restarts the clock (null = until removed).
+export async function patch({ request, env, user, params }) {
+  residenceOnly(request, env);
+  const e = await managedEstate(env, user, params.id);
+  const n = await env.DB.prepare('SELECT * FROM estate_notices WHERE id = ?1 AND estate_id = ?2').bind(String(params.nid).slice(0, 40), e.id).first();
+  if (!n) throw new HttpError(404, 'not_found', 'Notice not found.');
+  const b = await readJson(request);
+  const title = b.title === undefined ? n.title : cleanText(b.title, 'title', { min: 2, max: 100 });
+  const body = b.body === undefined ? n.body : cleanText(b.body, 'message', { optional: true, max: 1500 });
+  const audience = b.audience === undefined ? n.audience : b.audience === 'residents' ? 'residents' : 'all';
+  const pinned = b.pinned === undefined ? n.pinned : b.pinned ? 1 : 0;
+  let expires = n.expires_at;
+  if (b.days !== undefined) {
+    const days = b.days === null || b.days === '' ? null : Number(b.days);
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 365)) throw new HttpError(400, 'invalid_days', 'A notice can stay up for 1 to 365 days.');
+    expires = days ? nowSec() + days * 86400 : null;
+  }
+  await env.DB.prepare('UPDATE estate_notices SET title = ?3, body = ?4, audience = ?5, pinned = ?6, expires_at = ?7 WHERE id = ?1 AND estate_id = ?2').bind(n.id, e.id, title, body, audience, pinned, expires).run();
+  return json({ notice: out({ ...n, estate_name: e.name, title, body, audience, pinned, expires_at: expires }) });
+}
+
 // POST /api/residence/estates/:id/notices/:nid/pin { pinned }
 export async function pin({ request, env, user, params }) {
   residenceOnly(request, env);
