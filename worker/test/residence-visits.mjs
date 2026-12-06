@@ -44,7 +44,7 @@ const guard = await on('guard@visits.test', 'Gate Guard');
 const guard2 = await on('guard2@visits.test', 'Night Guard');
 await ada.get(R + '/me'); await tola.get(R + '/me'); // claim their places
 const A = units['12 Palm Close'], T = units['Flat 3B'];
-const issued = new Set(['sunflower', 'lighthouse', 'kingdoms']);   // every word ever handed to a resident in this run
+const issued = new Set(['harborbeacon', 'kingdoms']);   // every word ever handed to a resident in this run
 const visit = async (who, unit, extra = {}) => { const r = await who.post(R + '/visits', { unit_id: unit, type: 'guest', ...extra }); if (r.body?.visit?.word) issued.add(r.body.visit.word); return r; };
 const check = (g, house, word, extra = {}) => g.post(E + '/gate/check', { house, word, ...extra });
 const admit = (g, ticket, headcount, extra = {}) => g.post(E + '/gate/admit', { ticket, headcount, ...extra });
@@ -104,22 +104,22 @@ await test('nobody else sees my visits: not my housemate\'s account, not another
 await test('a resident can type their own word, under the rules, and no word is ever held by two visits anywhere', async () => {
   const bad = async (word, code) => { const r = await visit(ada, A, { word }); assert.equal(r.status, 400, word); assert.equal(r.body.error.code, code, word); };
   await bad('tiny', 'word_too_short'); await bad('password', 'word_too_common'); await bad('12345678', 'word_invalid');
-  const ok = await visit(ada, A, { word: 'Sunflower', name: 'Own word' });
-  assert.equal(ok.status, 201); assert.equal(ok.body.visit.word, 'sunflower');
-  const same = await visit(ada, A, { word: 'SUN flower' });
+  const ok = await visit(ada, A, { word: 'Quillfeather', name: 'Own word' });
+  assert.equal(ok.status, 201); assert.equal(ok.body.visit.word, 'quillfeather');
+  const same = await visit(ada, A, { word: 'QUILL feather' });
   assert.equal(same.status, 409); assert.equal(same.body.error.code, 'word_taken', 'in use in this house');
-  const other = await visit(tola, T, { word: 'sunflower' });
+  const other = await visit(tola, T, { word: 'quillfeather' });
   assert.equal(other.status, 409); assert.equal(other.body.error.code, 'word_taken', 'in use in a different house: not allowed either');
-  assert.equal((await visit(tola, T, { word: 'tangerine' })).status, 201); await tola.get(R + '/visits').then(async (r) => { for (const v of r.body.visits) await tola.post(R + `/visits/${v.id}/cancel`, {}); });
+  assert.equal((await visit(tola, T, { word: 'marzipanlake' })).status, 201); await tola.get(R + '/visits').then(async (r) => { for (const v of r.body.visits) await tola.post(R + `/visits/${v.id}/cancel`, {}); });
   await ada.post(R + `/visits/${ok.body.visit.id}/cancel`, {});
-  assert.equal((await visit(tola, T, { word: 'sunflower' })).body.error.code, 'word_taken', 'a finished visit keeps its word out of use for the cooldown');
+  assert.equal((await visit(tola, T, { word: 'quillfeather' })).body.error.code, 'word_taken', 'a finished visit keeps its word out of use for the cooldown');
   // after the cooldown the word may be given out again
   await env.DB.prepare("UPDATE visits SET ended_at = ?1 WHERE id = ?2").bind(now() - 31 * 86400, ok.body.visit.id).run();
   await releaseWords(env);
   assert.equal((await one('SELECT word_key FROM visits WHERE id = ?1', ok.body.visit.id)).word_key, null);
-  const again = await visit(tola, T, { word: 'sunflower' });
+  const again = await visit(tola, T, { word: 'quillfeather' });
   assert.equal(again.status, 201); await tola.post(R + `/visits/${again.body.visit.id}/cancel`, {});
-  await ada.get(R + '/visits').then(async (r) => { for (const v of r.body.visits) if (v.name === 'Own word' || v.word === 'sunflower') await ada.post(R + `/visits/${v.id}/cancel`, {}); });
+  await ada.get(R + '/visits').then(async (r) => { for (const v of r.body.visits) if (v.name === 'Own word' || v.word === 'quillfeather') await ada.post(R + `/visits/${v.id}/cancel`, {}); });
 });
 await test('suggested words are free everywhere, and a word held by one estate is never suggested or generated for another', async () => {
   const other = await on('mgr3@visits.test', 'Other Mgr');
@@ -226,8 +226,8 @@ await test('three wrong words lock the house\'s word checks, even for the right 
   assert.equal(third.body.tries_left, 0);
   const locked = await check(guard, 'Flat 3B', 'anything');
   assert.equal(locked.body.result, 'locked'); assert.match(locked.body.message, /resident/);
-  const mine = await visit(tola, T, { word: 'lighthouse' });
-  const still = await check(guard, 'Flat 3B', 'lighthouse');
+  const mine = await visit(tola, T, { word: 'harborbeacon' });
+  const still = await check(guard, 'Flat 3B', 'harborbeacon');
   assert.equal(still.body.result, 'locked', 'a locked house cannot be probed, not even with the right word');
   assert.ok((await inbox(tola)).some((n) => n.kind === 'gate.locked'));
   assert.ok((await inbox(mgr, 'console')).some((n) => n.kind === 'gate.locked' && /Flat 3B/.test(n.title)));
@@ -235,7 +235,7 @@ await test('three wrong words lock the house\'s word checks, even for the right 
   await ada.get('/api/me'); void mine;
   // the lock ends with the window
   await env.DB.prepare("UPDATE gate_events SET at = at - 700 WHERE unit_id = ?1").bind(T).run();
-  assert.equal((await check(guard, 'Flat 3B', 'lighthouse')).body.result, 'valid');
+  assert.equal((await check(guard, 'Flat 3B', 'harborbeacon')).body.result, 'valid');
 });
 await test('what a visitor said wrongly is never stored', async () => {
   const dump = JSON.stringify(await all('SELECT * FROM gate_events'));
@@ -452,6 +452,13 @@ await test('migration 0025 keeps every existing notification and widens the topi
   db.exec("INSERT INTO notifications (id, user_id, area, topic, kind, title, created_at) VALUES ('n3', 'u1', 'app', 'residence', 'k', 'New', 8)");
   assert.throws(() => db.exec("INSERT INTO notifications (id, user_id, area, topic, kind, title, created_at) VALUES ('n4', 'u1', 'app', 'nonsense', 'k', 'Bad', 9)"));
   assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'idx_notifications_user'").get(), 'its indexes are back');
+});
+
+// Words these tests type by hand must never be ones the app can suggest, or a random suggestion earlier in the run can take them and the test fails now and then.
+await test('the words typed by hand in these tests are not on the suggested list', async () => {
+  const { SUGGESTED_WORDS } = await import('../src/lib/words.js');
+  const src = (await import('node:fs')).readFileSync(new URL(import.meta.url), 'utf8');
+  for (const w of ['quillfeather', 'marzipanlake', 'harborbeacon', 'kingdoms']) { assert.ok(src.includes(w), w); assert.ok(!SUGGESTED_WORDS.includes(w), w + ' is a suggested word'); }
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
