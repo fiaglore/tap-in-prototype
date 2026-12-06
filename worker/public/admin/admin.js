@@ -16,6 +16,7 @@ const ACTIONS = {
   'user.view': 'Opened a person’s page', 'user.export': 'Exported a person’s data', 'user.sign_out': 'Signed a person out everywhere', 'user.send_link': 'Emailed a sign-in link',
   'user.clear_limits': 'Cleared sign-in limits', 'user.rename': 'Fixed a name', 'user.suspend': 'Suspended an account', 'user.restore': 'Restored an account', 'user.delete': 'Deleted an account',
   'pass.revoke': 'Revoked a pass', 'pass.restore': 'Restored a pass', 'invite.lookup': 'Looked up an invite', 'invite.revoke': 'Revoked an invite',
+  'user.note': 'Left a note', 'user.note_delete': 'Deleted a note', 'request.create': 'Logged a data request', 'request.in_progress': 'Started a data request', 'request.done': 'Finished a data request', 'request.refused': 'Declined a data request',
   'user.end_device': 'Signed one device out', 'user.notify_test': 'Sent a test notification', 'health.test_email': 'Sent a test email',
   'team.add': 'Added a support person', 'team.remove': 'Removed a support person', 'team.tier': 'Changed a support person’s tier',
   'event.unlist': 'Took an event off the public list', 'event.relist': 'Put an event back on the public list',
@@ -76,7 +77,7 @@ async function signOut() { await post('/auth/logout').catch(() => {}); me = null
 
 // ---- the frame --------------------------------------------------------------------------------------------------------
 function shell(active, ...content) {
-  const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['team', 'Team'], ['audit', 'Audit log']];
+  const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['requests', 'Requests'], ['team', 'Team'], ['audit', 'Audit log']];
   mount(root, h('div', { class: 'adm' },
     h('aside', { class: 'side' },
       h('div', { class: 'brand' }, wordmarkText(), h('small', {}, 'Support')),
@@ -91,7 +92,7 @@ function shell(active, ...content) {
 }
 function route() {
   const [, area, id] = location.hash.replace(/^#/, '').split('/');
-  const views = { overview: viewOverview, people: viewPeople, invites: viewInvites, events: viewEvents, offices: viewOffices, residences: viewResidences, team: viewTeam, audit: viewAudit };
+  const views = { overview: viewOverview, people: viewPeople, invites: viewInvites, events: viewEvents, offices: viewOffices, residences: viewResidences, requests: viewRequests, team: viewTeam, audit: viewAudit };
   (views[area] || viewOverview)(id ? decodeURIComponent(id) : null);
 }
 window.addEventListener('hashchange', () => me && route());
@@ -160,6 +161,7 @@ async function viewOverview() {
   let o;
   try { o = await adm('GET', '/overview'); } catch (ex) { return shell('overview', h('h1', {}, 'Overview'), h('div', { class: 'error' }, ex.message)); }
   const tile = (n, label, warn = false) => h('div', { class: 'tile' + (warn ? ' warn' : '') }, h('b', {}, String(n)), h('span', {}, label));
+  const reqTile = (d) => (d && d.open ? h('a', { class: 'tile' + (d.overdue ? ' warn' : ''), href: '#/requests', style: 'text-decoration:none;color:inherit' }, h('b', {}, String(d.open)), h('span', {}, 'Data requests open' + (d.overdue ? ', ' + d.overdue + ' late' : ''))) : null);
   const search = h('input', { class: 'input', id: 'q', placeholder: 'Name, email, phone or id', 'aria-label': 'Find a person' });
   const find = h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); if (search.value.trim().length < 2) return toast('Type at least two characters.'); pending.people = search.value.trim(); location.hash = '#/people'; } }, search, h('button', { class: 'btn primary', type: 'submit' }, 'Find a person'));
   let hl = null;
@@ -173,7 +175,7 @@ async function viewOverview() {
       tile(o.people.total, 'People'), tile(o.people.new_7d, 'New this week'), tile(o.people.suspended, 'Suspended', o.people.suspended > 0),
       tile(o.passes_active, 'Active passes'), tile(o.events.upcoming + ' / ' + o.events.listed, 'Upcoming / listed events'),
       tile(o.entries_24h.granted, 'Let in, last 24 hours'), tile(o.entries_24h.denied, 'Turned away, last 24 hours', o.entries_24h.denied > o.entries_24h.granted && o.entries_24h.denied > 10),
-      tile(o.sign_in.requests_last_hour, 'Sign-in requests, last hour'), tile(o.sign_in.people_rate_limited_now, 'People told “too many codes” now', o.sign_in.people_rate_limited_now > 0)),
+      tile(o.sign_in.requests_last_hour, 'Sign-in requests, last hour'), reqTile(o.data_requests), tile(o.sign_in.people_rate_limited_now, 'People told “too many codes” now', o.sign_in.people_rate_limited_now > 0)),
     h('div', { class: 'cols' },
       h('div', { class: 'card' }, h('h2', {}, 'Why people were turned away (24 hours)'),
         o.entries_24h.denied_reasons.length ? table(['Reason', 'Times'], o.entries_24h.denied_reasons.map((r) => h('tr', {}, h('td', {}, REASONS[r.reason] || r.reason), h('td', {}, String(r.n))))) : empty('Nobody was turned away.')),
@@ -251,6 +253,7 @@ async function viewProfile(id) {
     u.deleted ? h('div', { class: 'notice warn' }, 'This account was deleted. What is left is anonymous.') : null,
     h('div', { class: 'card' }, h('h2', {}, 'What you can do'), actions),
     allowed('signin_read') && !u.deleted ? supportCards(id, u, again) : null,
+    !u.deleted ? notesCard(id) : null,
     h('div', { class: 'cols' },
       h('div', { class: 'card' }, h('h2', {}, 'Account'), kv([
         ['Email', u.email && !u.deleted ? u.email : '—'], ['Phone', u.phone || '—'], ['Joined', when(u.created_at)],
@@ -467,7 +470,7 @@ async function viewTeamAudit(nav) {
   const more = h('button', { class: 'btn ghost', type: 'button' }, 'Load more');
   const note = h('p', { class: 'muted' }, 'Loading…');
   let next = null;
-  const targetOf = (e) => (e.target_type === 'user' ? personLink(e.target_id, 'person ' + e.target_id.slice(0, 6)) : e.target_type === 'event' ? h('a', { href: '#/events/' + encodeURIComponent(e.target_id) }, 'event ' + e.target_id.slice(0, 6)) : e.target_type === 'office' ? h('a', { href: '#/offices/' + encodeURIComponent(e.target_id) }, 'office ' + e.target_id.slice(0, 6)) : e.target_type === 'residence' ? h('a', { href: '#/residences/' + encodeURIComponent(e.target_id) }, 'estate ' + e.target_id.slice(0, 6)) : e.target_type ? e.target_type + ' ' + (e.target_id || '').slice(0, 6) : '');
+  const targetOf = (e) => (e.target_type === 'user' ? personLink(e.target_id, 'person ' + e.target_id.slice(0, 6)) : e.target_type === 'event' ? h('a', { href: '#/events/' + encodeURIComponent(e.target_id) }, 'event ' + e.target_id.slice(0, 6)) : e.target_type === 'office' ? h('a', { href: '#/offices/' + encodeURIComponent(e.target_id) }, 'office ' + e.target_id.slice(0, 6)) : e.target_type === 'residence' ? h('a', { href: '#/residences/' + encodeURIComponent(e.target_id) }, 'estate ' + e.target_id.slice(0, 6)) : e.target_type === 'request' ? h('a', { href: '#/requests' }, 'data request') : e.target_type ? e.target_type + ' ' + (e.target_id || '').slice(0, 6) : '');
   async function load(first) {
     more.disabled = true;
     try {
@@ -500,6 +503,57 @@ function supportCards(id, u, again) {
     r.recent.length ? h('p', { class: 'hint', style: 'margin-top:8px' }, 'Latest sent: ' + r.recent.slice(0, 4).map((n) => n.title + ' (' + ago(n.at) + (n.pushed ? ', pushed' : ', in app only') + ')').join('; ')) : null,
     allowed('signin') ? h('div', { class: 'actions', style: 'margin-top:10px' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => change({ title: 'Send a test notification', text: 'A harmless test goes to ' + (u.name || 'them') + ' now. Ask them to tell you if it arrives.', confirmLabel: 'Send the test' }, (v) => adm('POST', '/users/' + encodeURIComponent(id) + '/notify-test', { reason: v.reason }), () => {}, 'Test sent') }, 'Send a test notification')) : null)).catch(fail(c.body));
   return h('div', { class: 'cols' }, a.card, b.card, c.card);
+}
+
+// ---- case notes (a person's page) ---------------------------------------------------------------------------------------
+function notesCard(id) {
+  const list = h('div', { class: 'list' }, h('p', { class: 'muted' }, 'Loading…'));
+  const box = h('textarea', { class: 'input', id: 'note-body', maxlength: '1000', placeholder: 'What happened and what you tried, so the next person knows. No passwords, codes or bank details.', 'aria-label': 'New note', style: 'min-height:70px' });
+  const draw = async () => {
+    try {
+      const r = await adm('GET', '/users/' + encodeURIComponent(id) + '/notes');
+      mount(list, r.notes.length ? r.notes.map((n) => h('div', { class: 'note' }, h('p', { style: 'margin:0;white-space:pre-wrap;overflow-wrap:anywhere' }, n.body),
+        h('div', { class: 'row', style: 'justify-content:space-between;margin-top:4px' }, h('span', { class: 'hint' }, n.by + ' · ' + ago(n.at)),
+          (n.mine || me.staff.tier === 'owner') && allowed('notes') ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => change({ title: 'Delete this note', text: 'It is removed for everyone.', confirmLabel: 'Delete the note', danger: true }, (v) => adm('POST', '/users/' + encodeURIComponent(id) + '/notes/' + n.id + '/delete', { reason: v.reason }), draw, 'Note deleted') }, 'Delete') : null))) : h('p', { class: 'empty' }, 'No notes yet.'));
+    } catch (ex) { mount(list, h('p', { class: 'hint' }, ex.message)); }
+  };
+  const form = allowed('notes') && h('form', { class: 'stack', style: 'margin-top:10px', onsubmit: async (e) => { e.preventDefault(); if (box.value.trim().length < 2) return toast('Write a note first.'); try { await adm('POST', '/users/' + encodeURIComponent(id) + '/notes', { body: box.value }); box.value = ''; toast('Note saved'); draw(); } catch (ex) { toast(friendly(ex)); } } },
+    box, h('div', {}, h('button', { class: 'btn primary small', type: 'submit' }, 'Add note')));
+  draw();
+  return h('div', { class: 'card' }, h('h2', {}, 'Notes (only the team sees these)'), list, form);
+}
+
+// ---- data requests ------------------------------------------------------------------------------------------------------
+const KIND_LABEL = { access: 'Wants a copy of their data', delete: 'Wants it deleted', correct: 'Wants something corrected', other: 'Other' };
+const STATUS_LABEL = { open: 'Open', in_progress: 'In progress', done: 'Done', refused: 'Declined' };
+async function viewRequests() {
+  let showAll = false;
+  const out = h('div', {});
+  async function draw() {
+    let r;
+    try { r = await adm('GET', '/data-requests' + (showAll ? '?status=all' : '')); } catch (ex) { return mount(out, h('div', { class: 'error' }, ex.message)); }
+    const kind = h('select', { class: 'input', id: 'rq-kind', 'aria-label': 'What they asked for' }, r.kinds.map((k) => h('option', { value: k }, KIND_LABEL[k])));
+    const contact = h('input', { class: 'input', id: 'rq-contact', placeholder: 'Their email or phone', 'aria-label': 'Their email or phone', autocomplete: 'off' });
+    const channel = h('select', { class: 'input', id: 'rq-channel', 'aria-label': 'How it reached us' }, r.channels.map((c) => h('option', { value: c }, 'Came by ' + c)));
+    const received = h('input', { class: 'input', id: 'rq-date', type: 'date', 'aria-label': 'Date it arrived', max: new Date().toISOString().slice(0, 10) });
+    const details = h('textarea', { class: 'input', id: 'rq-details', maxlength: '600', placeholder: 'What they asked, in a line or two (optional)', 'aria-label': 'Details', style: 'min-height:60px' });
+    const form = allowed('account') && h('form', { class: 'card stack', onsubmit: async (e) => { e.preventDefault();
+      try { const body = { kind: kind.value, contact: contact.value, channel: channel.value, details: details.value }; if (received.value) body.received_at = Math.floor(new Date(received.value + 'T12:00:00Z').getTime() / 1000); const x = await adm('POST', '/data-requests', body); toast(x.user_id ? 'Logged and matched to their account. Due in ' + r.days + ' days.' : 'Logged. No account matched that contact. Due in ' + r.days + ' days.'); draw(); } catch (ex) { toast(friendly(ex)); } } },
+      h('h2', {}, 'Log a request'), h('p', { class: 'hint' }, 'When someone asks to see, correct or delete their data (by email, call or message), log it here. We have ' + r.days + ' days to answer.'),
+      h('div', { class: 'row' }, kind, channel), contact, h('div', { class: 'row' }, h('label', { for: 'rq-date', class: 'hint' }, 'Arrived on'), received), details, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Log it')));
+    const move = (x, status) => change({ title: status === 'in_progress' ? 'Start on this request' : status === 'done' ? 'Finish this request' : 'Decline this request', text: status === 'in_progress' ? 'Marks it as being worked on.' : 'Say what was done. This is kept as the record.', confirmLabel: status === 'in_progress' ? 'Start' : status === 'done' ? 'Mark done' : 'Decline it', danger: status === 'refused', reason: false, fields: status === 'in_progress' ? [] : [{ name: 'resolution', label: 'What was done', max: 600 }] },
+      (v) => adm('POST', '/data-requests/' + x.id + '/update', { status, resolution: v.resolution }), draw, 'Updated');
+    const rows = r.requests.map((x) => h('div', { class: 'item', style: 'flex-wrap:wrap;align-items:flex-start' },
+      h('div', { class: 'grow' }, h('b', {}, KIND_LABEL[x.kind]), h('span', {}, x.contact + ' · came by ' + x.channel + ' · ' + when(x.received_at, { dateStyle: 'medium' })), x.details ? h('span', {}, x.details) : null, x.resolution ? h('span', {}, 'Result: ' + x.resolution) : null,
+        x.user_id ? h('span', {}, h('a', { href: '#/people/' + encodeURIComponent(x.user_id) }, 'Open their account')) : null),
+      h('div', { class: 'row' }, x.status === 'open' || x.status === 'in_progress' ? badge(x.overdue ? 'Late by ' + Math.abs(x.days_left) + ' days' : x.days_left + ' days left', x.overdue ? 'bad' : x.days_left <= 7 ? 'warn' : 'ok') : badge(STATUS_LABEL[x.status], x.status === 'done' ? 'ok' : ''),
+        allowed('account') && x.status === 'open' ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => move(x, 'in_progress') }, 'Start') : null,
+        allowed('account') && (x.status === 'open' || x.status === 'in_progress') ? [h('button', { class: 'btn primary small', type: 'button', onclick: () => move(x, 'done') }, 'Done'), h('button', { class: 'btn ghost small', type: 'button', onclick: () => move(x, 'refused') }, 'Decline')] : null)));
+    mount(out, form, h('div', { class: 'row', style: 'margin:6px 0 10px' }, h('button', { class: 'btn ' + (showAll ? 'ghost' : 'primary') + ' small', type: 'button', onclick: () => { showAll = false; draw(); } }, 'Open'), h('button', { class: 'btn ' + (showAll ? 'primary' : 'ghost') + ' small', type: 'button', onclick: () => { showAll = true; draw(); } }, 'All')),
+      rows.length ? h('div', { class: 'list' }, rows) : h('div', { class: 'card' }, empty(showAll ? 'No requests logged yet.' : 'No open requests.')));
+  }
+  shell('requests', h('h1', {}, 'Data requests'), h('p', { class: 'lede' }, 'People can ask to see, correct or delete their data. Log each one the day it arrives so it is answered within ' + 30 + ' days.'), out);
+  draw();
 }
 
 // ---- the team ---------------------------------------------------------------------------------------------------------
