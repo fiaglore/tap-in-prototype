@@ -259,6 +259,7 @@ const ROUTES = [
   ['POST', '/api/admin/offices/:id/checkins/:cid/clear', 'staff', adminProducts.clearOfficeCheckin],
   ['GET', '/api/admin/residences', 'staff', adminProducts.searchResidences],
   ['GET', '/api/admin/residences/:id', 'staff', adminProducts.getResidence],
+  ['POST', '/api/admin/residences/:id/manager', 'staff', adminProducts.addResidenceManager],
   ['POST', '/api/admin/residences/:id/join', 'staff', adminProducts.setResidenceJoin],
   ['POST', '/api/admin/residences/:id/units/:uid/unlock', 'staff', adminProducts.unlockHouse],
   ['POST', '/api/admin/residences/:id/visits/:vid/cancel', 'staff', adminProducts.cancelVisit],

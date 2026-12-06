@@ -2,10 +2,10 @@
 // Same rules as the rest of /api/admin: signed-in team members only, every change needs a written reason and is audited,
 // and nothing here reveals a secret: no visit words, no selfies, no gate keys.
 
-import { HttpError, nowSec } from '../lib/util.js';
+import { HttpError, cleanText, newId, nowSec, parseIdentifier } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { audit } from '../lib/staff.js';
-import { WRONG_TRY_WINDOW_SEC, WRONG_TRIES_BEFORE_LOCK } from '../lib/residence.js';
+import { MAX_STAFF_PER_ESTATE, WRONG_TRY_WINDOW_SEC, WRONG_TRIES_BEFORE_LOCK } from '../lib/residence.js';
 
 const reasonOf = (body) => {
   const r = typeof body.reason === 'string' ? body.reason.trim() : '';
@@ -105,15 +105,16 @@ export async function searchResidences({ env, url }) {
 }
 
 // GET /api/admin/residences/:id
-export async function getResidence({ env, params }) {
+export async function getResidence({ env, params, user: staff }) {
   const s = await env.DB.prepare(
     `SELECT s.id, s.name, s.city, s.address, s.created_at, s.join_enabled, s.tz_offset_min, u.id AS owner_id, u.name AS owner_name, u.email AS owner_email, u.phone AS owner_phone
      FROM estates s JOIN users u ON u.id = s.owner_id WHERE s.id = ?1`
   ).bind(id40(params.id)).first();
   if (!s) throw new HttpError(404, 'residence_not_found', 'No such estate.');
+  await audit(env, staff, 'residence.view', { type: 'residence', id: s.id }); // opening an estate's page is logged, like opening a person's
   const now = nowSec();
   const one = (sql, ...a) => env.DB.prepare(sql).bind(...a).first();
-  const [units, residents, visits, pending, staff, events, locked] = await Promise.all([
+  const [units, residents, visits, pending, people, events, locked] = await Promise.all([
     one('SELECT COUNT(*) AS n FROM estate_units WHERE estate_id = ?1', s.id),
     one("SELECT COALESCE(SUM(status = 'active'), 0) AS active, COALESCE(SUM(status = 'active' AND user_id IS NULL), 0) AS unclaimed FROM estate_residents WHERE estate_id = ?1", s.id),
     one("SELECT COUNT(*) AS n FROM visits WHERE estate_id = ?1 AND status = 'active'", s.id),
@@ -137,7 +138,7 @@ export async function getResidence({ env, params }) {
   return json({
     residence: { ...s, join_enabled: !!s.join_enabled },
     counts: { units: units.n, residents: residents.active, unclaimed: residents.unclaimed, active_visits: visits.n, pending_join_requests: pending.n },
-    staff: staff.results, locked_houses: locked.results, active_visits: active, gate: events.results
+    staff: people.results, locked_houses: locked.results, active_visits: active, gate: events.results
   });
 }
 
@@ -188,4 +189,23 @@ export async function setResidenceStaff({ request, env, params, user: staff }) {
   await env.DB.prepare('UPDATE estate_staff SET status = ?1 WHERE id = ?2').bind(body.status, m.id).run();
   await audit(env, staff, body.status === 'removed' ? 'residence.remove_staff' : 'residence.restore_staff', { type: 'residence', id: id40(params.id), reason, detail: { role: m.role, identifier: m.identifier } });
   return json({ ok: true });
+}
+
+// POST /api/admin/residences/:id/manager  { contact, name?, reason }   an estate whose manager lost access gets one again: a new manager, or a removed one restored
+export async function addResidenceManager({ request, env, params, user: staff }) {
+  const body = await readJson(request);
+  const reason = reasonOf(body);
+  const s = await env.DB.prepare('SELECT id FROM estates WHERE id = ?1').bind(id40(params.id)).first();
+  if (!s) throw new HttpError(404, 'residence_not_found', 'No such estate.');
+  const who = parseIdentifier(body.contact);
+  if (!who) throw new HttpError(400, 'invalid_identifier', 'Enter a valid phone number or email.');
+  const name = cleanText(body.name, 'name', { optional: true, max: 80 });
+  const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM estate_staff WHERE estate_id = ?1 AND status = 'active'").bind(s.id).first()).n;
+  if (n >= MAX_STAFF_PER_ESTATE) throw new HttpError(409, 'staff_limit', `An estate can have up to ${MAX_STAFF_PER_ESTATE} managers and guards.`);
+  const prev = await env.DB.prepare("SELECT id, status FROM estate_staff WHERE estate_id = ?1 AND identifier = ?2 AND role = 'manager'").bind(s.id, who.value).first();
+  if (prev && prev.status === 'active') throw new HttpError(409, 'already_there', 'That person is already a manager here.');
+  if (prev) await env.DB.prepare("UPDATE estate_staff SET status = 'active', name = COALESCE(?2, name) WHERE id = ?1").bind(prev.id, name).run();
+  else await env.DB.prepare("INSERT INTO estate_staff (id, estate_id, identifier, name, role, added_by, created_at) VALUES (?1, ?2, ?3, ?4, 'manager', ?5, ?6)").bind(newId(10), s.id, who.value, name, 'support:' + (staff.email || staff.phone || staff.id), nowSec()).run();
+  await audit(env, staff, 'residence.add_manager', { type: 'residence', id: s.id, reason, detail: { contact: who.value, restored: !!prev } });
+  return json({ ok: true, restored: !!prev });
 }
