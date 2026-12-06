@@ -60,3 +60,12 @@ td .btn,.actions .btn{white-space:nowrap}
   .side .brand{margin:0 8px 0 0;flex-direction:row;align-items:baseline;gap:8px}
   .side .me{margin:0 0 0 auto;grid-auto-flow:column;align-items:center}
 }
+
+/* the Tap In Support lockup (sidebar, and above the sign-in, two-step and no-access cards): follows the light/dark theme */
+.brand-top{margin:0 0 18px}
+.brand-top svg.wm,.side .brand svg.wm{width:auto;fill:var(--fg)}
+.brand-top svg.wm{height:56px}
+.side .brand svg.wm{height:44px}
+.brand-top svg.wm .wm-n,.side .brand svg.wm .wm-n{fill:var(--signal)}
+.brand-top svg.wm .wm-cut,.side .brand svg.wm .wm-cut{fill:var(--ink)}
+.brand-top svg.wm .wm-res-text,.side .brand svg.wm .wm-res-text{fill:var(--signal)}

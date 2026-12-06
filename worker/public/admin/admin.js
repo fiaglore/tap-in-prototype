@@ -50,21 +50,22 @@ async function boot() {
     // Staff must pass a second step. They are on the team list, so the server says why.
     if (ex.status === 403 && (ex.code === 'mfa_required' || ex.code === 'mfa_setup_required')) {
       const box = h('div', { class: 'card' });
-      mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, h('p', { class: 'eyebrow' }, 'Tap In team'), box));
+      mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, lockup(), box));
       return ex.code === 'mfa_required' ? mfaVerify(box, { onDone: () => boot() }) : mfaSetup(box, { onDone: () => boot() });
     }
     return mount(root, h('main', { class: 'main' }, h('div', { class: 'error' }, ex.message)));
   }
   route();
 }
+const lockup = () => h('div', { class: 'brand-top', role: 'img', 'aria-label': 'Tap In Support' }, wordmarkText());
 function signIn() {
   const box = h('div', { class: 'card' });
-  mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, h('p', { class: 'eyebrow' }, 'Tap In team'), box));
+  mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, lockup(), box));
   signInFlow(box, { title: 'Team sign in', lede: 'Sign in with your Tap In team email. This area is only for the team.', onDone: () => boot() });
 }
 function noAccess(who) {
   mount(root, h('main', { class: 'main', style: 'max-width:520px;margin:8vh auto 0' },
-    h('div', { class: 'card' }, h('h1', {}, 'No access'),
+    lockup(), h('div', { class: 'card' }, h('h1', {}, 'No access'),
       h('p', { class: 'lede', style: 'margin-top:8px' }, 'You are signed in as ' + (who.identifier || 'someone') + ', but this account cannot open the support console.'),
       h('p', { class: 'hint' }, 'Either it is not on the team list, or your admin session is older than 8 hours. Sign out and sign in again. If this keeps happening, ask an engineer to add your email to the team list.'),
       h('button', { class: 'btn primary', style: 'margin-top:14px', type: 'button', onclick: signOut }, 'Sign out'))));
@@ -76,7 +77,7 @@ function shell(active, ...content) {
   const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['team', 'Team'], ['audit', 'Audit log']];
   mount(root, h('div', { class: 'adm' },
     h('aside', { class: 'side' },
-      h('div', { class: 'brand' }, wordmarkText(), h('small', {}, 'Support')),
+      h('div', { class: 'brand' }, wordmarkText()),
       nav.map(([k, label]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': active === k ? 'page' : null }, label)),
       h('div', { class: 'me' },
         h('span', {}, 'Signed in as ', h('b', {}, me.staff.identifier)),
