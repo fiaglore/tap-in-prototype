@@ -376,8 +376,29 @@ await test('the estate join link, a locked house, a visit and a guard can each b
   assert.equal(q("SELECT status FROM estate_staff WHERE id = 'st1'").status, 'removed');
   assert.equal((await staff.post(b + '/staff/st1/status', { status: 'active', reason })).status, 200);
   assert.equal((await staff.post(b + '/staff/other/status', { status: 'active', reason })).status, 404);
-  const acts = all("SELECT action FROM audit_log WHERE target_id = 'es1'").map((r) => r.action).sort();
+  const acts = all("SELECT action FROM audit_log WHERE target_id = 'es1' AND action != 'residence.view'").map((r) => r.action).sort();
   assert.deepEqual(acts, ['residence.cancel_visit', 'residence.join_off', 'residence.remove_staff', 'residence.restore_staff', 'residence.unlock']);
+});
+await test('an estate that lost its manager can be given one again; opening an estate page is logged', async () => {
+  const b = '/api/admin/residences/es1/manager';
+  const views = () => q("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'residence.view' AND target_id = 'es1'").n;
+  const v0 = views(); await staff.get('/api/admin/residences/es1'); assert.equal(views(), v0 + 1);
+  assert.equal((await staff.post(b, { contact: 'new.manager@example.com' })).status, 400, 'a reason is needed');
+  assert.equal((await staff.post(b, { contact: 'not a contact', reason })).body.error.code, 'invalid_identifier');
+  assert.equal((await staff.post('/api/admin/residences/missing/manager', { contact: 'a@example.com', reason })).status, 404);
+  const r = await staff.post(b, { contact: ' New.Manager@Example.com ', name: 'Nora', reason });
+  assert.equal(r.status, 200); assert.equal(r.body.restored, false);
+  const row = q("SELECT identifier, role, status, added_by FROM estate_staff WHERE identifier = 'new.manager@example.com'");
+  assert.deepEqual([row.role, row.status, row.added_by], ['manager', 'active', 'support:support@tap-in.test']);
+  assert.equal((await staff.post(b, { contact: 'new.manager@example.com', reason })).status, 409);
+  run("UPDATE estate_staff SET status = 'removed' WHERE identifier = 'new.manager@example.com'");
+  assert.equal((await staff.post(b, { contact: 'new.manager@example.com', reason })).body.restored, true);
+  assert.equal(q("SELECT COUNT(*) AS n FROM estate_staff WHERE identifier = 'new.manager@example.com'").n, 1, 'restored, not duplicated');
+  assert.equal(q("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'residence.add_manager' AND target_id = 'es1'").n, 2);
+  assert.equal((await ada.post(b, { contact: 'x@example.com', reason })).status, 404, 'not for anyone outside the team');
+  run("UPDATE estate_staff SET status = 'active' WHERE estate_id = 'es1' AND role = 'manager'");
+  for (let i = 0; i < 70; i++) run("INSERT INTO estate_staff (id, estate_id, identifier, role, created_at) VALUES (?1, 'es1', ?2, 'security', 1)", 'cap' + i, 'cap' + i + '@example.com');
+  assert.equal((await staff.post(b, { contact: 'one.more@example.com', reason })).body.error.code, 'staff_limit');
 });
 await test('the console page has the Office and Residence tabs', async () => {
   const { readFileSync } = await import('node:fs');

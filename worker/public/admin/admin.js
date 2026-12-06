@@ -18,7 +18,7 @@ const ACTIONS = {
   'event.unlist': 'Took an event off the public list', 'event.relist': 'Put an event back on the public list',
   'office.checkin_on': 'Switched an office’s self check-in on', 'office.checkin_off': 'Switched an office’s self check-in off', 'office.clear_checkin': 'Cleared a check-in so the person can try again',
   'residence.join_on': 'Opened an estate’s join link', 'residence.join_off': 'Closed an estate’s join link', 'residence.unlock': 'Unlocked a house at the gate',
-  'residence.cancel_visit': 'Cancelled a visit', 'residence.remove_staff': 'Removed an estate manager or guard', 'residence.restore_staff': 'Restored an estate manager or guard'
+  'residence.cancel_visit': 'Cancelled a visit', 'residence.remove_staff': 'Removed an estate manager or guard', 'residence.add_manager': 'Gave an estate a manager again', 'residence.view': 'Opened an estate’s page', 'residence.restore_staff': 'Restored an estate manager or guard'
 };
 const CHECKIN_WHY = { outside_location: 'Outside the office area', no_gps: 'No location sent', weak_gps: 'Location too vague', selfie_required: 'Selfie missing', unknown: 'No reason given' };
 const GATE_KIND = { entry: 'Let in', not_valid: 'Wrong word', locked: 'House locked', alert: 'Alert', refused: 'Turned away' };
@@ -386,7 +386,8 @@ async function viewResidence(id) {
     h('div', { class: 'card' }, h('h2', {}, 'What you can do'), h('div', { class: 'actions' },
       h('button', { class: 'btn ' + (r.join_enabled ? 'danger' : 'primary') + ' small', type: 'button',
         onclick: () => change(r.join_enabled ? { title: 'Close the join link', text: 'Nobody can request to join through the estate’s link until it is opened again. Use this if the link was shared somewhere it should not be.', confirmLabel: 'Close the link', danger: true } : { title: 'Open the join link', text: 'Residents can request to join with the estate’s link again.', confirmLabel: 'Open the link' },
-          (v) => adm('POST', base + '/join', { enabled: !r.join_enabled, reason: v.reason }), again, r.join_enabled ? 'Join link closed' : 'Join link open') }, r.join_enabled ? 'Close the join link' : 'Open the join link'))),
+          (v) => adm('POST', base + '/join', { enabled: !r.join_enabled, reason: v.reason }), again, r.join_enabled ? 'Join link closed' : 'Join link open') }, r.join_enabled ? 'Close the join link' : 'Open the join link'),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => change({ title: 'Add or restore a manager', text: 'For an estate whose manager lost access. Use the email or phone number they sign in with. A manager who was removed comes back.', confirmLabel: 'Add the manager', fields: [{ name: 'contact', label: 'Email or phone number', max: 120 }] }, (v) => adm('POST', base + '/manager', { contact: v.contact, reason: v.reason }), again, (x) => x.restored ? 'Manager restored' : 'Manager added') }, 'Add a manager'))),
     h('div', { class: 'grid tiles', style: 'margin-bottom:16px' },
       [[d.counts.units, 'Houses'], [d.counts.residents, 'Residents'], [d.counts.unclaimed, 'Not signed in yet'], [d.counts.active_visits, 'Visits active'], [d.counts.pending_join_requests, 'Waiting to join']].map(([n, l]) => h('div', { class: 'tile' }, h('b', {}, String(n)), h('span', {}, l)))),
     d.locked_houses.length ? h('div', { class: 'card' }, h('h2', {}, 'Houses locked by wrong words'), h('p', { class: 'hint' }, 'The gate stopped taking words for these houses after repeated wrong tries. It clears by itself in ten minutes. Unlock it if the resident is stuck at the gate right now.'),
