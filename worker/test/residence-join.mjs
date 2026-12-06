@@ -203,6 +203,7 @@ await test('the sign-in link returns the person to the page they started from, i
   assert.equal(returnPath({ ret: '/residence/join/#ABC' }), '/residence/join/#ABC'); assert.equal(returnPath({ ret: '/offices/' }), '/offices/'); assert.equal(returnPath({ ret: '/app/' }), '/app/');
   for (const bad of ['https://evil.test/', '//evil.test/', '/evil/', '/join/#a/b', '/join/#<script>', 'javascript:alert(1)', undefined, 5]) assert.equal(returnPath({ ret: bad }), '/app/', String(bad));
   assert.equal(returnPath(null), '/app/');
+  assert.equal(returnPath({ ret: '/admin/' }), '/admin/', 'the support console is a return page'); assert.equal(areaFor({ ret: '/admin/' }), 'app', 'and signs in with the normal app sign-in, as it always has');
   for (const p of ['/security/', '/manager/#log', '/organiser/', '/offices/']) assert.equal(areaFor({ ret: p }), 'console', p);
   for (const p of ['/resident/', '/join/#X', '/app/', '/gate/', 'junk']) assert.equal(areaFor({ ret: p }), 'app', p);
   const ui = read('worker/public/js/auth-ui.js'); assert.match(ui, /ret: location\.pathname \+ \(/);

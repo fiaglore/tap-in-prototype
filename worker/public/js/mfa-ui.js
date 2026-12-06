@@ -18,6 +18,11 @@ export function mfaVerify(box, { title = 'Two-step sign-in', onDone }) {
   code.focus();
 }
 
+// The scannable code. If it cannot be drawn the key below still works, so the setup never ends up a blank card.
+function drawQr(uri) {
+  try { return h('div', { style: 'background:#fff;padding:12px;border-radius:12px;max-width:240px' }, qrSvg(uri, 'Authenticator setup code')); } catch { return h('p', { class: 'hint' }, 'The scan code could not be drawn. Use the key below instead.'); }
+}
+
 // Turn two-step sign-in on: scan the code, prove it works, keep the recovery codes.
 export async function mfaSetup(box, { onDone }) {
   let s;
@@ -37,7 +42,7 @@ export async function mfaSetup(box, { onDone }) {
   } },
   h('h2', {}, 'Turn on two-step sign-in'),
   h('p', { class: 'lede' }, 'Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy), then enter the 6-digit code it shows.'),
-  h('div', { style: 'background:#fff;padding:12px;border-radius:12px;max-width:240px' }, qrSvg(s.otpauth_uri, 'Authenticator setup code')),
+  drawQr(s.otpauth_uri),
   h('p', { class: 'hint' }, 'Cannot scan? Enter this key by hand: ', h('b', { style: 'user-select:all;word-break:break-all' }, s.secret)),
   code, err, h('button', { class: 'btn primary', type: 'submit' }, 'Turn on'));
   mount(box, form);
