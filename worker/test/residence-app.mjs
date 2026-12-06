@@ -210,14 +210,36 @@ const runNav = ({ path, hash = '', classes = ['is-native', 'is-res'] }) => {
 };
 await test('each side has its own few tabs, Switch goes to the Residence chooser, and the first tab lights up', () => {
   const r = runNav({ path: '/resident/' });
-  assert.deepEqual(r.map((t) => t.label), ['Home', 'New visit', 'Account', 'Switch']);
+  assert.deepEqual(r.map((t) => t.label), ['Home', 'New visit', 'Security', 'Notices', 'Account', 'Switch']);
   assert.equal(r.find((t) => t.id === 'switch').href, '/residence/start/');
   assert.equal(r.find((t) => t.current).id, 'home');
   const s = runNav({ path: '/security/' });
-  assert.deepEqual(s.map((t) => t.label), ['Gate', 'Log', 'Account', 'Switch']); assert.equal(s.find((t) => t.current).id, 'gate');
+  assert.deepEqual(s.map((t) => t.label), ['Gate', 'Messages', 'Log', 'Notices', 'Account', 'Switch']); assert.equal(s.find((t) => t.current).id, 'gate');
   const m = runNav({ path: '/manager/', hash: '#people' });
-  assert.deepEqual(m.map((t) => t.label), ['Estate', 'People', 'Log', 'Account', 'Switch']); assert.equal(m.find((t) => t.current).id, 'people');
+  assert.deepEqual(m.map((t) => t.label), ['Estate', 'People', 'Notices', 'Log', 'Account', 'Switch']); assert.equal(m.find((t) => t.current).id, 'people');
   assert.equal(runNav({ path: '/manager/', hash: '#me' }).find((t) => t.current).id, 'me');
+});
+await test('the message tab shows a dot when a conversation is waiting, and the notice tabs open the notices view', async () => {
+  const run = async (path, unread) => {
+    const made = [];
+    const el = (tag) => { const e = { tag, children: [], attrs: {}, style: {}, hidden: false, classList: { add() {}, remove() {}, toggle() {} }, appendChild(c) { e.children.push(c); return c; }, setAttribute(k, v) { e.attrs[k] = v; }, removeAttribute(k) { delete e.attrs[k]; }, addEventListener() {} }; made.push(e); return e; };
+    const doc = { documentElement: { classList: { contains: (c) => ['is-native', 'is-res'].includes(c) } }, createElement: el, createElementNS: (ns, t) => el(t), createTextNode: (t) => ({ text: t }), getElementById: () => null, addEventListener() {}, body: el('body'), hidden: false };
+    const calls = [];
+    const ctx = vm.createContext({ window: { addEventListener() {}, scrollTo() {}, innerHeight: 800, innerWidth: 400 }, document: doc, location: { pathname: path, hash: '', replace() {} }, setInterval() {}, setTimeout() {},
+      fetch: async (url, o) => { calls.push([url, o.headers['X-Tap-In-Area']]); return { ok: true, json: async () => unread }; } });
+    vm.runInContext(read('worker/public/js/appnav.js'), ctx);
+    await new Promise((r) => setImmediate(r));
+    return { dot: made.find((e) => e.tag === 'span' && e.attrs['aria-hidden'] === 'true'), calls, hrefs: made.filter((e) => e.tag === 'a' && e.attrs['data-tab']).map((t) => t.href) };
+  };
+  const r = await run('/resident/', { resident: 2, security: 0 });
+  assert.equal(r.dot.hidden, false); assert.deepEqual(r.calls[0], ['/api/residence/chat/unread', 'app']);
+  assert.ok(r.hrefs.includes('/resident/#security') && r.hrefs.includes('/resident/#notices'));
+  assert.equal((await run('/resident/', { resident: 0, security: 5 })).dot.hidden, true, 'a guard-side count does not light the resident tab');
+  const g = await run('/security/', { resident: 0, security: 1 });
+  assert.equal(g.dot.hidden, false); assert.equal(g.calls[0][1], 'console');
+  assert.ok(g.hrefs.includes('/security/#messages') && g.hrefs.includes('/security/#notices'));
+  assert.equal((await run('/manager/', { resident: 9, security: 9 })).dot, undefined, 'managers have no message tab');
+  assert.ok((await run('/manager/', {})).hrefs.includes('/manager/#notices'));
 });
 await test('outside the Residence app the Business and event tabs are exactly as before', () => {
   assert.deepEqual(runNav({ path: '/offices/', classes: ['is-native', 'is-office'] }).map((t) => t.label), ['Office', 'Scan', 'Switch']);
