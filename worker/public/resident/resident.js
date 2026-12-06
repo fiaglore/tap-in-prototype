@@ -4,6 +4,8 @@ import { h, mount, toast, copy, when } from '/js/dom.js';
 import { get, post } from '/js/api.js';
 import { noAccess, startSide } from '/residence/side.js';
 import { installCard, notifyCard } from '/residence/prompts.js';
+import { noticesView } from '/residence/notices.js';
+import { chatPanel } from '/residence/chat.js';
 
 const TYPES = [['guest', 'Guest'], ['delivery', 'Delivery'], ['contractor', 'Contractor']];
 const MODES = [['single', 'One entry', 'Works once, then stops.'], ['reentry', 'In and out', 'Works as many times as needed during the visit.'], ['standing', 'Standing access', 'No end time. Cancel it when you want it to stop.']];
@@ -152,8 +154,30 @@ async function newVisitView(ctx) {
   box, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Create visit')));
 }
 
+// Message the gate. One conversation per estate; any guard on duty can answer. Guards are not named.
+async function securityView(ctx) {
+  const { resident } = ctx.me;
+  if (!resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email.');
+  const estates = [...new Map(resident.map((r) => [r.estate.id, r.estate])).values()];
+  const pick = h('select', { class: 'input', 'aria-label': 'Estate' }, estates.map((e) => h('option', { value: e.id }, e.name)));
+  const holder = h('div', { class: 'stack' });
+  const open = () => {
+    const eid = pick.value;
+    mount(holder, chatPanel({
+      theirs: 'Security',
+      quick: ['Please let my visitor in', 'Is my delivery at the gate?', 'Someone is at my gate'],
+      placeholder: 'Message the gate',
+      load: async () => (await get('/residence/chat?estate=' + eid)).messages,
+      send: (body) => post('/residence/chat', { estate_id: eid, body })
+    }));
+  };
+  pick.addEventListener('change', open); open();
+  return h('div', { class: 'stack' }, h('h2', {}, 'Message security'), estates.length > 1 && pick,
+    h('p', { class: 'muted' }, 'For anything about your gate. Not for emergencies: call the gate or your emergency number. Messages are erased after 30 days.'), holder);
+}
+
 startSide({
   side: 'resident', title: 'Your home', defaultTab: 'home',
-  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }],
-  build: (ctx, id) => (id === 'new' ? newVisitView(ctx) : homeView(ctx))
+  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }, { id: 'security', label: 'Security' }, { id: 'notices', label: 'Notices' }],
+  build: (ctx, id) => (id === 'new' ? newVisitView(ctx) : id === 'security' ? securityView(ctx) : id === 'notices' ? noticesView() : homeView(ctx))
 });
