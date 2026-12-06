@@ -39,6 +39,7 @@ import { requireStaff } from './lib/staff.js';
 import { enforceTier } from './lib/tiers.js';
 import * as adminSupport from './routes/admin-support.js';
 import * as adminRequests from './routes/admin-requests.js';
+import * as adminOrders from './routes/admin-orders.js';
 import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
@@ -299,6 +300,9 @@ const ROUTES = [
   ['GET', '/api/admin/data-requests', 'staff', adminRequests.listRequests],
   ['POST', '/api/admin/data-requests', 'staff', adminRequests.createRequest],
   ['POST', '/api/admin/data-requests/:id/update', 'staff', adminRequests.updateRequest],
+  ['GET', '/api/admin/orders', 'staff', adminOrders.searchOrders],
+  ['GET', '/api/admin/orders/attention', 'staff', adminOrders.attention],
+  ['GET', '/api/admin/orders/:id', 'staff', adminOrders.getOrder],
   ['GET', '/api/admin/health', 'staff', adminSupport.health],
   ['POST', '/api/admin/health/test-email', 'staff', adminSupport.testEmail],
   ['POST', '/api/admin/team/:id/tier', 'staff', admin.setSupportTier],
