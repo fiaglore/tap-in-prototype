@@ -77,11 +77,11 @@ function shell(active, ...content) {
   mount(root, h('div', { class: 'adm' },
     h('aside', { class: 'side' },
       h('div', { class: 'brand' }, wordmarkText(), h('small', {}, 'Support')),
-      nav.map(([k, label]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': active === k ? 'page' : null }, label)),
+      h('nav', { class: 'navs', 'aria-label': 'Support console' }, nav.map(([k, label]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': active === k ? 'page' : null }, label))),
       h('div', { class: 'me' },
-        h('span', {}, 'Signed in as ', h('b', {}, me.staff.identifier)),
-        h('span', {}, 'Session ends ' + when(me.session_expires)),
-        h('div', { class: 'row' }, window.TapTheme.button(), h('button', { class: 'btn ghost small', type: 'button', onclick: signOut }, 'Sign out')))),
+        h('span', { class: 'who' }, 'Signed in as ', h('b', {}, me.staff.identifier)),
+        h('span', { class: 'ends' }, 'Session ends ' + when(me.session_expires)),
+        h('div', { class: 'row' }, window.TapTheme.button(), h('button', { class: 'btn ghost small', type: 'button', title: 'Signed in as ' + me.staff.identifier, onclick: signOut }, 'Sign out')))),
     h('main', { class: 'main' }, ...content)));
   window.scrollTo(0, 0);
 }
@@ -96,7 +96,9 @@ window.addEventListener('hashchange', () => me && route());
 const kv = (pairs) => h('dl', { class: 'kv' }, pairs.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
 const badge = (text, kind = '') => h('span', { class: 'badge ' + kind }, text);
 const empty = (text) => h('p', { class: 'empty' }, text);
-const table = (head, rows) => h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, head.map((t) => h('th', {}, t)))), h('tbody', {}, rows)));
+// On a phone each row becomes a small card, with each cell labelled by its column (see admin.css). `labelCells` also serves rows added later.
+const labelCells = (tr, head) => { [...tr.children].forEach((td, i) => { if (head[i] && !td.dataset.label) td.dataset.label = head[i]; }); return tr; };
+const table = (head, rows, cls = '') => { (Array.isArray(rows) ? rows : [...rows.children]).forEach((tr) => tr && tr.children && labelCells(tr, head)); return h('div', { class: 'tablewrap' }, h('table', { class: cls }, h('thead', {}, h('tr', {}, head.map((t) => h('th', {}, t)))), h('tbody', {}, rows))); };
 
 // A question the team answers before anything changes: a reason (always) and sometimes a word to type.
 function ask({ title, text, confirmLabel = 'Confirm', danger = false, word = null, fields = [], reason = true }) {
@@ -405,6 +407,7 @@ async function viewResidence(id) {
 }
 
 // ---- the audit log ------------------------------------------------------------------------------------------------------
+const AUDIT_HEAD = ['When', 'Who', 'What', 'About', 'Reason'];
 async function viewAudit() {
   const body = h('tbody', {});
   const more = h('button', { class: 'btn ghost', type: 'button' }, 'Load more');
@@ -415,14 +418,14 @@ async function viewAudit() {
     more.disabled = true;
     try {
       const r = await adm('GET', '/audit' + (next ? '?before=' + next : ''));
-      for (const e of r.entries) body.append(h('tr', {}, h('td', {}, when(e.at, { dateStyle: 'medium', timeStyle: 'medium' })), h('td', {}, e.staff_identifier), h('td', {}, ACTIONS[e.action] || e.action), h('td', {}, targetOf(e)), h('td', {}, e.reason || '')));
+      for (const e of r.entries) body.append(labelCells(h('tr', {}, h('td', { class: 'c-when' }, when(e.at, { dateStyle: 'medium', timeStyle: 'short' })), h('td', { class: 'c-who' }, e.staff_identifier), h('td', { class: 'c-what' }, ACTIONS[e.action] || e.action), h('td', { class: 'c-about' }, targetOf(e)), h('td', { class: 'c-reason' }, e.reason || '')), AUDIT_HEAD));
       next = r.next; more.style.display = next ? '' : 'none'; note.textContent = first && !r.entries.length ? 'Nothing has been recorded yet.' : '';
     } catch (ex) { note.textContent = ex.message; }
     more.disabled = false;
   }
   more.onclick = () => load(false);
   shell('audit', h('h1', {}, 'Audit log'), h('p', { class: 'lede' }, 'Everything the team does, who did it, to whom and why, newest first. Entries can only be added, never changed or removed. Opening a person’s page is recorded too.'),
-    h('div', { class: 'card' }, table(['When', 'Who', 'What', 'About', 'Reason'], body), note), h('div', { style: 'margin-top:12px' }, more));
+    h('div', { class: 'card' }, table(AUDIT_HEAD, body, 'audit'), note), h('div', { style: 'margin-top:12px' }, more));
   load(true);
 }
 

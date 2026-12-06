@@ -55,8 +55,51 @@ td .btn,.actions .btn{white-space:nowrap}
 .dlg .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 .notice.warn{margin:0 0 14px}
 @media(max-width:860px){
-  .adm{grid-template-columns:1fr}
-  .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}
-  .side .brand{margin:0 8px 0 0;flex-direction:row;align-items:baseline;gap:8px}
-  .side .me{margin:0 0 0 auto;grid-auto-flow:column;align-items:center}
+  .adm{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  /* a compact bar that stays put: the logo and the buttons on one line, the menu under them as one swipeable row */
+  .side{position:sticky;top:0;z-index:30;height:auto;align-self:start;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:8px 12px 0;border-right:0;border-bottom:1px solid var(--line);background:var(--ink)}
+  .side .brand{margin:0;display:block;grid-column:1;grid-row:1;min-width:0}
+  .side .brand svg.wm{height:30px;width:auto;aspect-ratio:604/224.7;flex:none;display:block}
+  .side .me{grid-column:2;grid-row:1;margin:0;padding:0;display:flex;align-items:center;gap:8px}
+  .side .me .who,.side .me .ends{display:none}
+  .side .me .row{flex-wrap:nowrap;gap:6px}
+  .side .me .theme-btn{width:34px;height:34px}
+  .side .me .btn.small{padding:7px 11px}
+  .side .navs{grid-column:1/-1;grid-row:2;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px 6px;-webkit-overflow-scrolling:touch}
+  .side .navs::-webkit-scrollbar{display:none}
+  .side a.nav{flex:none;padding:7px 12px;border-radius:99px;font-size:13px;white-space:nowrap}
+}
+}
+
+.side .navs{display:flex;flex-direction:column;gap:6px}
+/* phones: tighter page, and tables become cards */
+@media(max-width:640px){
+  .main{padding:14px 12px 64px}
+  .main h1{font-size:22px}
+  .lede{font-size:14px;margin:0 0 12px}
+  .card{padding:12px 14px;border-radius:16px;margin:0 0 10px}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .tile{padding:10px 12px;border-radius:14px}
+  .tile b{font-size:22px}
+  .kv{grid-template-columns:minmax(0,1fr);gap:0 0}
+  .kv dt{font-size:12px;margin-top:6px}
+  .search{max-width:none}
+  .tablewrap{overflow:visible;margin:0}
+  .tablewrap table,.tablewrap tbody{display:block;width:100%}
+  .tablewrap thead{display:none}
+  .tablewrap tr{display:block;padding:9px 0;border-top:1px solid var(--line)}
+  .tablewrap tr:first-child{border-top:0}
+  .tablewrap td{display:flex;justify-content:space-between;gap:12px;padding:2px 0;border:0;font-size:13px;text-align:right;overflow-wrap:anywhere}
+  .tablewrap td::before{content:attr(data-label);flex:none;color:var(--muted);font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;text-align:left;padding-top:2px}
+  .tablewrap td:empty{display:none}
+  .tablewrap td .btn{margin-left:auto}
+  /* the audit log: what happened on top, then who and when, then why */
+  .tablewrap table.audit tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 10px;padding:8px 0}
+  .tablewrap table.audit td{display:block;text-align:left;padding:0}
+  .tablewrap table.audit td::before{display:none}
+  .tablewrap table.audit .c-what{grid-column:1;grid-row:1;font-weight:700;font-size:14px}
+  .tablewrap table.audit .c-when{grid-column:2;grid-row:1;font-size:11px;color:var(--muted);text-align:right;white-space:nowrap}
+  .tablewrap table.audit .c-who{grid-column:1/-1;grid-row:2;font-size:12px;color:var(--muted)}
+  .tablewrap table.audit .c-about{grid-column:1/-1;grid-row:3;font-size:12px}
+  .tablewrap table.audit .c-reason{grid-column:1/-1;grid-row:4;font-size:12px;color:var(--muted);font-style:italic}
 }
