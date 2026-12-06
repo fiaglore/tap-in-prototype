@@ -38,7 +38,7 @@ import { audience, routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
 import { enforceTier } from './lib/tiers.js';
 import * as adminSupport from './routes/admin-support.js';
-import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
+import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, REQUEST_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
 import * as adminProducts from './routes/admin-products.js';
@@ -48,6 +48,9 @@ import * as visits from './routes/residence-visits.js';
 import * as join from './routes/residence-join.js';
 import * as notices from './routes/residence-notices.js';
 import * as chat from './routes/residence-chat.js';
+import * as regulars from './routes/residence-regulars.js';
+import * as requests from './routes/residence-requests.js';
+import { requestCleanup } from './routes/residence-requests.js';
 import { chatCleanup } from './routes/residence-chat.js';
 import { NOTICE_KEEP_DAYS } from './routes/residence-notices.js';
 
@@ -101,6 +104,18 @@ const ROUTES = [
   ['POST', '/api/residence/estates/:id/gate/admit', 'user', visits.gateAdmit],
   ['POST', '/api/residence/estates/:id/gate/refuse', 'user', visits.gateRefuse],
   ['GET', '/api/residence/estates/:id/gate/log', 'user', visits.gateLog],
+  ['GET', '/api/residence/regulars', 'user', regulars.list],
+  ['POST', '/api/residence/regulars', 'user', regulars.create],
+  ['PATCH', '/api/residence/regulars/:id', 'user', regulars.patch],
+  ['POST', '/api/residence/regulars/:id/pause', 'user', regulars.pause],
+  ['POST', '/api/residence/regulars/:id/word', 'user', regulars.newWord],
+  ['DELETE', '/api/residence/regulars/:id', 'user', regulars.remove],
+  ['GET', '/api/residence/requests', 'user', requests.mine],
+  ['POST', '/api/residence/requests/:id/decide', 'user', requests.decide],
+  ['POST', '/api/residence/estates/:id/gate/ask', 'user', requests.ask],
+  ['GET', '/api/residence/estates/:id/gate/ask/:rid', 'user', requests.askStatus],
+  ['POST', '/api/residence/estates/:id/gate/ask/:rid/cancel', 'user', requests.askCancel],
+  ['POST', '/api/residence/estates/:id/gate/ask/:rid/admit', 'user', requests.askAdmit],
   ['GET', '/api/residence/chat/unread', 'user', chat.unread],
   ['GET', '/api/residence/chat', 'user', chat.residentThread],
   ['POST', '/api/residence/chat', 'user', chat.residentSend],
@@ -386,6 +401,8 @@ export async function purge(env) {
     env.DB.prepare("DELETE FROM estate_join_requests WHERE COALESCE(decided_at, created_at) < ?1").bind(now - JOIN_REQUEST_KEEP_DAYS * 86400),
     // Tap In Residence: notices are erased when they expire, or after a year.
     env.DB.prepare('DELETE FROM estate_notices WHERE (expires_at IS NOT NULL AND expires_at < ?1) OR created_at < ?2').bind(now, now - NOTICE_KEEP_DAYS * 86400),
+    // Tap In Residence: answered gate requests are erased after REQUEST_KEEP_DAYS.
+    requestCleanup(env, now, REQUEST_KEEP_DAYS),
     // Tap In Residence: messages to the gate are erased after CHAT_KEEP_DAYS, and threads left empty with them.
     ...chatCleanup(env, now, CHAT_KEEP_DAYS),
     // Tap In Residence: a removed resident is erased after a month.

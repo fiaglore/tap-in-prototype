@@ -323,6 +323,7 @@ export async function patchResident({ request, env, user, params }) {
     // A removed row for the same person in the new house would clash with the unique index; it is only waiting to be erased.
     stmts.push(env.DB.prepare("DELETE FROM estate_residents WHERE unit_id = ?1 AND identifier = ?2 AND status = 'removed'").bind(moveTo, cur.identifier));
     stmts.push(env.DB.prepare("UPDATE visits SET status = 'cancelled', word_enc = NULL, ended_at = ?3 WHERE unit_id = ?1 AND created_by = ?2 AND status = 'active'").bind(cur.unit_id, cur.user_id || '', now));
+    stmts.push(env.DB.prepare('DELETE FROM res_regulars WHERE unit_id = ?1 AND user_id = ?2').bind(cur.unit_id, cur.user_id || ''));
   }
   stmts.push(env.DB.prepare("UPDATE estate_residents SET role = COALESCE(?3, role), name = CASE WHEN ?4 THEN ?5 ELSE name END, unit_id = COALESCE(?6, unit_id) WHERE id = ?1 AND estate_id = ?2 AND status = 'active'")
     .bind(rid, e.id, role, b.name === undefined ? 0 : 1, name, moveTo));
@@ -341,7 +342,8 @@ export async function removeResident({ request, env, user, params }) {
   await env.DB.batch([
     env.DB.prepare("UPDATE estate_residents SET status = 'removed', removed_at = ?2 WHERE id = ?1").bind(String(params.rid).slice(0, 40), now),
     // Their visitors stop working with them: a person who no longer lives there cannot keep letting people in.
-    env.DB.prepare("UPDATE visits SET status = 'cancelled', word_enc = NULL, ended_at = ?3 WHERE unit_id = ?1 AND created_by = ?2 AND status = 'active'").bind(row.unit_id, row.user_id || '', now)
+    env.DB.prepare("UPDATE visits SET status = 'cancelled', word_enc = NULL, ended_at = ?3 WHERE unit_id = ?1 AND created_by = ?2 AND status = 'active'").bind(row.unit_id, row.user_id || '', now),
+    env.DB.prepare('DELETE FROM res_regulars WHERE unit_id = ?1 AND user_id = ?2').bind(row.unit_id, row.user_id || '')
   ]);
   return json({ ok: true });
 }

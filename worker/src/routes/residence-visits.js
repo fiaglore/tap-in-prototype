@@ -8,7 +8,7 @@ import { tell, userIdByIdentifier } from '../lib/inbox.js';
 import { parseSchedule, scheduleOut, withinSchedule } from '../lib/schedule.js';
 import {
   ALERT_REPEAT_SEC, DEFAULT_DELIVERY_HOURS, ENTRY_MODES, ESTATE_FAILS_BEFORE_ALERT, MAX_ACTIVE_VISITS_PER_RESIDENT, MAX_VISIT_ADVANCE_DAYS,
-  MAX_VISIT_DAYS, VISIT_TYPES, WORD_COOLDOWN_DAYS, WRONG_TRIES_BEFORE_LOCK, WRONG_TRY_ESTATE_WINDOW_SEC, WRONG_TRY_WINDOW_SEC, myIdentifiers, listHouses, unitKey
+  MAX_VISIT_DAYS, REGULAR_LABEL, REQUEST_USE_SEC, VISIT_TYPES, WORD_COOLDOWN_DAYS, WRONG_TRIES_BEFORE_LOCK, WRONG_TRY_ESTATE_WINDOW_SEC, WRONG_TRY_WINDOW_SEC, myIdentifiers, listHouses, unitKey
 } from '../lib/residence.js';
 import { TICKET_SEC, checkCustomWord, compoundSuggestion, makeTicket, normaliseWord, openWord, pickSuggestions, readTicket, sealWord, wordHash, wordKey } from '../lib/words.js';
 import { residenceOnly } from './residence.js';
@@ -18,7 +18,7 @@ const TYPE_LABEL = { guest: 'Guest', delivery: 'Delivery', contractor: 'Contract
 
 // ---- who may do what ----
 // A resident's own place in a house, or 404.
-async function myUnit(env, user, unitId) {
+export async function myUnit(env, user, unitId) {
   const r = await env.DB.prepare(
     `SELECT r.estate_id, r.unit_id, u.label, e.tz_offset_min FROM estate_residents r
      JOIN estate_units u ON u.id = r.unit_id JOIN estates e ON e.id = r.estate_id
@@ -28,7 +28,7 @@ async function myUnit(env, user, unitId) {
   return r;
 }
 // The estate, if this user is one of its active security staff, or 404.
-async function guardEstate(env, user, id) {
+export async function guardEstate(env, user, id) {
   const e = await env.DB.prepare(
     `SELECT e.* FROM estates e WHERE e.id = ?1 AND EXISTS (SELECT 1 FROM estate_staff s WHERE s.estate_id = e.id AND s.role = 'security' AND s.status = 'active' AND s.identifier IN (SELECT value FROM json_each(?2)))`
   ).bind(String(id).slice(0, 40), ids(user)).first();
@@ -141,7 +141,7 @@ export async function createVisit({ request, env, user }) {
 
   if (!(await take(env.DB, 'res:visit:' + user.id, 60, 3600))) throw new HttpError(429, 'rate_limited', 'Too many visits in a short time. Try again in a few minutes.');
   await endExpiredVisits(env, u.unit_id);
-  const live = (await env.DB.prepare("SELECT COUNT(*) AS n FROM visits WHERE created_by = ?1 AND status = 'active'").bind(user.id).first()).n;
+  const live = (await env.DB.prepare("SELECT COUNT(*) AS n FROM visits WHERE created_by = ?1 AND status = 'active' AND regular_id IS NULL").bind(user.id).first()).n;
   if (live >= MAX_ACTIVE_VISITS_PER_RESIDENT) throw new HttpError(400, 'visit_limit', `You can have up to ${MAX_ACTIVE_VISITS_PER_RESIDENT} active visits. Cancel some first.`);
 
   // The word: their own (checked against the rules), or a suggestion the server picks.
@@ -164,7 +164,7 @@ export async function createVisit({ request, env, user }) {
   }
   throw new HttpError(503, 'try_again', 'Could not find a free word. Try again.');
 }
-async function pickFree(env) {
+export async function pickFree(env) {
   for (const w of pickSuggestions(30)) if (!(await wordHeld(env, w))) return w;
   for (let i = 0; i < 30; i++) { const w = compoundSuggestion(); if (!(await wordHeld(env, w))) return w; }
   throw new HttpError(503, 'try_again', 'Could not find a free word. Try again.');
@@ -179,7 +179,7 @@ export async function myVisits({ request, env, user }) {
             (SELECT COUNT(*) FROM gate_events g WHERE g.visit_id = v.id AND g.kind = 'entry') AS entries,
             (SELECT MAX(g.at) FROM gate_events g WHERE g.visit_id = v.id AND g.kind = 'entry') AS last_entry
      FROM visits v JOIN estate_units u ON u.id = v.unit_id
-     WHERE v.created_by = ?1 AND (v.status = 'active' OR COALESCE(v.ended_at, v.used_at, v.created_at) > ?2)
+     WHERE v.created_by = ?1 AND v.regular_id IS NULL AND (v.status = 'active' OR COALESCE(v.ended_at, v.used_at, v.created_at) > ?2)
      ORDER BY (v.status = 'active') DESC, v.valid_from DESC LIMIT 100`
   ).bind(user.id, nowSec() - 7 * 86400).all()).results;
   const out = [];
@@ -190,7 +190,7 @@ export async function myVisits({ request, env, user }) {
 // POST /api/residence/visits/:id/cancel
 export async function cancelVisit({ request, env, user, params }) {
   residenceOnly(request, env);
-  const r = await env.DB.prepare("UPDATE visits SET status = 'cancelled', word_enc = NULL, ended_at = ?3 WHERE id = ?1 AND created_by = ?2 AND status = 'active'").bind(String(params.id).slice(0, 40), user.id, nowSec()).run();
+  const r = await env.DB.prepare("UPDATE visits SET status = 'cancelled', word_enc = NULL, ended_at = ?3 WHERE id = ?1 AND created_by = ?2 AND status = 'active' AND regular_id IS NULL").bind(String(params.id).slice(0, 40), user.id, nowSec()).run();
   if (r.meta.changes !== 1) throw new HttpError(404, 'not_found', 'Visit not found, or it is already over.');
   return json({ ok: true });
 }
@@ -232,10 +232,17 @@ export async function gateCheck({ request, env, user, params }) {
       // The word is right but it is not the time. Not counted as a wrong try.
       return json({ result: 'not_valid', why: 'time', house: unit.label, message: 'Not valid at this time. Ask the resident.' });
     }
+    let regular = null;
+    if (v.regular_id) {
+      regular = await env.DB.prepare('SELECT kind, paused FROM res_regulars WHERE id = ?1').bind(v.regular_id).first();
+      // A paused regular keeps their word, but the resident has switched them off for now. Not counted as a wrong try.
+      if (!regular || regular.paused) return json({ result: 'not_valid', why: 'paused', house: unit.label, message: 'The resident has paused this regular. Ask the resident.' });
+    }
     const ticket = await makeTicket(env, { visitId: v.id, guardId: user.id, estateId: e.id, exp: now + TICKET_SEC });
     return json({
       result: 'valid', ticket, house: unit.label,
-      visit: { type: v.type, type_label: TYPE_LABEL[v.type], name: v.name, expected_headcount: v.headcount, entry_mode: v.entry_mode, ...(v.type === 'contractor' ? { company: v.company, plate: v.plate } : {}) }
+      visit: { type: v.type, type_label: regular ? 'Regular · ' + REGULAR_LABEL[regular.kind] : TYPE_LABEL[v.type], name: v.name, expected_headcount: v.headcount, entry_mode: v.entry_mode, ...(regular ? { regular: true } : {}),
+        ...(v.type === 'contractor' ? { company: v.company, plate: v.plate } : regular && v.plate ? { plate: v.plate } : {}) }
     });
   }
 
@@ -286,11 +293,21 @@ export async function gateAdmit({ request, env, user, params }) {
   const v = await readVisitTicket(env, user, e, b.ticket);
   const arrived = Number(b.headcount);
   if (!Number.isInteger(arrived) || arrived < 1 || arrived > 50) throw new HttpError(400, 'invalid_headcount', 'Enter how many people arrived, from 1 to 50.');
-  const confirmed = b.confirmed === 'called' ? 'called' : null;
-  if (arrived !== v.headcount && !confirmed) {
-    throw new HttpError(409, 'headcount_differs', `The resident expected ${v.headcount}, not ${arrived}. Ask the resident, then record that they confirmed.`, { expected: v.headcount, arrived });
-  }
+  let confirmed = b.confirmed === 'called' ? 'called' : null;
   const now = nowSec();
+  let requestId = null;
+  if (b.request_id !== undefined && b.request_id !== null) {
+    // The resident approved this number in the app. The approval is for this visit, lets at most the approved number in, and works once.
+    const q = await env.DB.prepare("SELECT * FROM gate_requests WHERE id = ?1 AND estate_id = ?2").bind(String(b.request_id).slice(0, 40), e.id).first();
+    if (!q || q.kind !== 'headcount' || q.visit_id !== v.id || q.status !== 'approved' || (q.decided_at || 0) < now - REQUEST_USE_SEC) throw new HttpError(409, 'approval_invalid', 'That approval is no longer valid. Ask the resident again.');
+    if (arrived > q.headcount) throw new HttpError(409, 'more_than_approved', `The resident approved ${q.headcount}, not ${arrived}. Ask again for the new number.`);
+    const claimed = await env.DB.prepare("UPDATE gate_requests SET status = 'used' WHERE id = ?1 AND status = 'approved'").bind(q.id).run();
+    if (claimed.meta.changes !== 1) throw new HttpError(409, 'approval_invalid', 'That approval was already used.');
+    confirmed = 'app'; requestId = q.id;
+  }
+  if (arrived !== v.headcount && !confirmed) {
+    throw new HttpError(409, 'headcount_differs', `The resident expected ${v.headcount}, not ${arrived}. Ask the resident in the app, or phone them and record that they confirmed.`, { expected: v.headcount, arrived });
+  }
   if (v.status !== 'active' || !inWindow(v, now) || !onSchedule(v, now, e.tz_offset_min)) throw new HttpError(409, 'not_valid_now', 'This visit is not valid any more. Check the word again.');
   if (v.entry_mode === 'single') {
     // Only one request can flip the visit to used, so a single-entry word lets one group in once, even when two guards check at the same moment.
@@ -298,14 +315,14 @@ export async function gateAdmit({ request, env, user, params }) {
     if (r.meta.changes !== 1) throw new HttpError(409, 'already_used', 'This single-entry word has already been used.');
   }
   try {
-    await env.DB.prepare("INSERT INTO gate_events (id, estate_id, unit_id, visit_id, guard_user_id, kind, expected, arrived, confirmed_by, client_id, at) VALUES (?1, ?2, ?3, ?4, ?5, 'entry', ?6, ?7, ?8, ?9, ?10)")
-      .bind(newId(12), e.id, v.unit_id, v.id, user.id, v.headcount, arrived, confirmed, clientId, now).run();
+    await env.DB.prepare("INSERT INTO gate_events (id, estate_id, unit_id, visit_id, guard_user_id, kind, expected, arrived, confirmed_by, client_id, at, request_id) VALUES (?1, ?2, ?3, ?4, ?5, 'entry', ?6, ?7, ?8, ?9, ?10, ?11)")
+      .bind(newId(12), e.id, v.unit_id, v.id, user.id, v.headcount, arrived, confirmed, clientId, now, requestId).run();
   } catch (err) {
     if (/UNIQUE/i.test(String(err?.message))) return json({ ok: true, already_recorded: true, arrived, expected: v.headcount }); // the same entry arrived twice at once
     throw err;
   }
   const who = v.name || 'Your visitor';
-  const body = `${arrived} ${arrived === 1 ? 'person' : 'people'} · ${TYPE_LABEL[v.type]}${confirmed ? ' · the gate phoned you about the number' : ''}`;
+  const body = `${arrived} ${arrived === 1 ? 'person' : 'people'} · ${TYPE_LABEL[v.type]}${confirmed === 'app' ? ' · you approved the number' : confirmed ? ' · the gate phoned you about the number' : ''}`;
   await tell(env, null, [v.created_by], { area: 'app', topic: 'residence', kind: 'visit.arrived', title: `${who} arrived at the gate`, body, url: '/resident/#home', tag: 'arrived:' + v.id, dedupe_secs: 300 });
   return json({ ok: true, arrived, expected: v.headcount, house: v.label });
 }
@@ -324,12 +341,12 @@ export async function gateRefuse({ request, env, user, params }) {
 const KIND_TEXT = { entry: 'Let in', not_valid: 'Wrong word', locked: 'House locked', alert: 'Alert', refused: 'Turned away' };
 async function logRows(env, estateId, { since, limit, guard }) {
   return (await env.DB.prepare(
-    `SELECT g.id, g.at, g.kind, g.expected, g.arrived, g.confirmed_by, u.label AS house, v.type, v.name, v.entry_mode,
+    `SELECT g.id, g.at, g.kind, g.expected, g.arrived, g.confirmed_by, u.label AS house, v.type, COALESCE(v.name, q.name) AS name, v.entry_mode, (v.regular_id IS NOT NULL) AS regular, q.note,
             COALESCE(us.name, us.email, us.phone) AS guard
-     FROM gate_events g LEFT JOIN estate_units u ON u.id = g.unit_id LEFT JOIN visits v ON v.id = g.visit_id LEFT JOIN users us ON us.id = g.guard_user_id
+     FROM gate_events g LEFT JOIN estate_units u ON u.id = g.unit_id LEFT JOIN visits v ON v.id = g.visit_id LEFT JOIN gate_requests q ON q.id = g.request_id LEFT JOIN users us ON us.id = g.guard_user_id
      WHERE g.estate_id = ?1 AND g.at > ?2 ORDER BY g.at DESC, g.id DESC LIMIT ?3`
   ).bind(estateId, since, limit).all()).results.map((r) => ({
-    id: r.id, at: r.at, kind: r.kind, text: KIND_TEXT[r.kind], house: r.house, type: r.type, name: r.name, expected: r.expected, arrived: r.arrived,
+    id: r.id, at: r.at, kind: r.kind, text: KIND_TEXT[r.kind], house: r.house, type: r.type, regular: !!r.regular, name: r.name, note: r.note, expected: r.expected, arrived: r.arrived,
     confirmed_by: r.confirmed_by, ...(guard ? {} : { guard: r.guard })
   }));
 }
@@ -357,7 +374,7 @@ export async function managerLogCsv({ request, env, user, params, url }) {
   const days = Math.min(90, Math.max(1, Number.parseInt(url.searchParams.get('days'), 10) || 30));
   const rows = await logRows(env, e.id, { since: nowSec() - days * 86400, limit: 5000, guard: false });
   const iso = (t) => new Date(t * 1000).toISOString();
-  const lines = [['Time (UTC)', 'What', 'House', 'Visitor', 'Type', 'Expected', 'Arrived', 'Confirmed by phone', 'Guard']]
-    .concat(rows.map((r) => [iso(r.at), r.text, r.house, r.name, r.type, r.expected, r.arrived, r.confirmed_by ? 'yes' : '', r.guard]));
+  const lines = [['Time (UTC)', 'What', 'House', 'Visitor', 'Type', 'Expected', 'Arrived', 'Confirmed by', 'Guard']]
+    .concat(rows.map((r) => [iso(r.at), r.text, r.house, r.name, r.type, r.expected, r.arrived, r.confirmed_by === 'app' ? 'resident in the app' : r.confirmed_by ? 'phone' : '', r.guard]));
   return new Response(lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n', { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="tap-in-residence-gate-log.csv"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }

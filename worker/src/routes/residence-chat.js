@@ -46,7 +46,11 @@ export async function unread({ request, env, user }) {
     `SELECT COUNT(*) AS n FROM res_threads t WHERE t.last_resident_at > t.security_read_at AND EXISTS (
        SELECT 1 FROM estate_staff s WHERE s.estate_id = t.estate_id AND s.role = 'security' AND s.status = 'active' AND s.identifier IN (SELECT value FROM json_each(?1)))`
   ).bind(ids(user)).first()).n;
-  return json({ resident, security });
+  const requests = (await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM gate_requests q WHERE q.status = 'pending' AND q.expires_at >= ?2
+       AND q.unit_id IN (SELECT unit_id FROM estate_residents WHERE status = 'active' AND identifier IN (SELECT value FROM json_each(?1)))`
+  ).bind(ids(user), nowSec()).first()).n;
+  return json({ resident, security, requests });
 }
 
 // GET /api/residence/chat?estate=ID  (resident) -> my thread with the gate; opening it marks it read.

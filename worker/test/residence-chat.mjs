@@ -70,7 +70,7 @@ await test('conversations are private to the resident: another resident has thei
 group('Unread counts (the dot on the app tab)');
 await test('a reply waiting for the resident and a message nobody at the gate has opened are counted, and clear when read', async () => {
   const u = async (c) => (await c.get(R + '/chat/unread')).body;
-  assert.deepEqual(await u(ada), { resident: 0, security: 0 });
+  assert.deepEqual({ ...(await u(ada)) }, { resident: 0, security: 0, requests: 0 });
   await env.DB.prepare('UPDATE res_threads SET resident_read_at = resident_read_at - 10, security_read_at = security_read_at - 10').run(); // in real life a reply comes later than the read
   await g1.post(E + '/chat/' + tid, { body: 'Another note' });
   assert.equal((await u(ada)).resident, 1);

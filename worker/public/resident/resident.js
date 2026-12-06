@@ -1,7 +1,7 @@
 // Resident side: your home, your visitors and the word for each, and a form to invite someone new.
 // The visitor gets only a word. The server never shows that word to security or the manager; this page is the only place it appears.
 import { h, mount, toast, copy, when } from '/js/dom.js';
-import { get, post } from '/js/api.js';
+import { get, post, patch, del } from '/js/api.js';
 import { noAccess, startSide } from '/residence/side.js';
 import { installCard, notifyCard } from '/residence/prompts.js';
 import { noticesView } from '/residence/notices.js';
@@ -74,6 +74,7 @@ async function homeView(ctx) {
   const prompts = h('div', { class: 'stack' });
   notifyCard().then((c) => { if (c) prompts.append(c); });
   return h('div', { class: 'stack' },
+    requestsPanel(),
     prompts,
     resident.map((r) => h('div', { class: 'card pad' }, h('p', { class: 'eyebrow' }, r.estate.name + (r.estate.city ? ' · ' + r.estate.city : '')), h('h2', {}, r.unit.label), h('span', { class: 'chip tag-role' }, r.role))),
     list,
@@ -154,6 +155,124 @@ async function newVisitView(ctx) {
   box, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Create visit')));
 }
 
+// ----- Gate requests: someone at the gate, and the guard is asking you -----
+const mm = (s) => (s >= 60 ? Math.ceil(s / 60) + ' min' : s + ' s');
+function requestsPanel() {
+  const box = h('div', { class: 'stack', 'aria-live': 'assertive' });
+  const ago = (t) => { const d = Math.max(0, Math.round(Date.now() / 1000 - t)); return d < 60 ? 'just now' : d < 3600 ? Math.round(d / 60) + ' min ago' : Math.round(d / 3600) + ' h ago'; };
+  const card = (q) => {
+    const more = q.kind === 'headcount';
+    const who = q.name || q.note || 'Someone';
+    const say = async (decision, e) => {
+      const row = e.target.closest('.ask'); row.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      try { await post(`/residence/requests/${q.id}/decide`, { decision }); toast(decision === 'allow' ? 'Allowed. The gate has been told.' : 'Denied. The gate has been told.'); }
+      catch (ex) { toast(ex.message); }
+      draw();
+    };
+    return h('div', { class: 'card pad ask' },
+      h('p', { class: 'eyebrow' }, `At the gate of ${q.house} · ${mm(q.seconds_left)} left`),
+      h('h2', {}, more ? `${q.headcount} people, you said ${q.expected}` : `${who} is at your gate`),
+      h('p', { class: 'muted' }, more ? `${who}${q.note ? ' · ' + q.note : ''}. More people came than you invited. Allow ${q.headcount}?`
+        : `${q.headcount} ${q.headcount === 1 ? 'person' : 'people'}${q.name && q.note ? ' · ' + q.note : ''}. Do you know them? Security will only let them in if you allow it.`),
+      h('div', { class: 'row', style: 'gap:10px;margin-top:10px' },
+        h('button', { class: 'btn primary grow', type: 'button', onclick: (e) => say('allow', e) }, more ? `Allow ${q.headcount}` : 'Allow'),
+        h('button', { class: 'btn ghost grow', type: 'button', onclick: (e) => say('deny', e) }, 'Deny')));
+  };
+  async function draw() {
+    try {
+      const { pending, answered } = await get('/residence/requests');
+      const recent = answered.filter((a) => a.answered_at > Date.now() / 1000 - 900).slice(0, 2);
+      mount(box, pending.map(card), recent.map((a) => h('p', { class: 'hint' }, `${a.answer === 'denied' ? 'Denied' : 'Allowed'} ${a.name || a.note || 'a visitor'} at ${a.house}${a.by_me ? '' : ' (answered by someone in your house)'} · ${ago(a.answered_at)}`)));
+    } catch (ex) { if (ex.status === 401) location.reload(); }
+  }
+  draw();
+  const timer = setInterval(() => { if (!box.isConnected) { clearInterval(timer); return; } if (!document.hidden) draw(); }, 5000);
+  return box;
+}
+
+// ----- Regulars: people you let in again and again -----
+const KINDS = [['family', 'Family'], ['help', 'House help'], ['driver', 'Driver'], ['delivery', 'Regular delivery'], ['other', 'Other']];
+const kindLabel = (k) => (KINDS.find((x) => x[0] === k) || [, 'Regular'])[1];
+const scheduleText = (s) => {
+  const d = s.days.join(',');
+  const days = s.days.length === 7 ? 'Every day' : d === '0,1,2,3,4' ? 'Mon to Fri' : d === '0,1,2,3,4,5' ? 'Mon to Sat' : d === '5,6' ? 'Weekends' : s.days.map((i) => DAYS[i]).join(', ');
+  return s.from === '00:00' && s.to === '24:00' ? days + ', any time' : `${days}, ${s.from} to ${s.to}`;
+};
+function regularMessage(r, place) {
+  const where = place ? `${place.estate.name}, ${r.house}` : r.house;
+  return `Hello ${r.name}. When you reach the gate of ${where}, tell security you are visiting ${r.house} and say the word "${r.word}". It works ${scheduleText(r.schedule).replace(/^Every day, any time$/, 'any day, any time')}.`;
+}
+
+// One form for adding and for editing.
+function regularForm({ initial, submitLabel, withWord, onSubmit, onCancel }) {
+  const i = initial || { name: '', kind: 'help', headcount: 1, plate: '', schedule: { days: [0, 1, 2, 3, 4], from: '08:00', to: '17:00' } };
+  const box = err();
+  let kind = i.kind;
+  const name = h('input', { class: 'input', maxlength: '60', required: true, value: i.name, placeholder: 'Name', 'aria-label': 'Name' });
+  const count = h('input', { class: 'input', type: 'number', min: '1', max: '20', value: String(i.headcount), inputmode: 'numeric', 'aria-label': 'How many people usually come' });
+  const plate = h('input', { class: 'input', maxlength: '12', value: i.plate || '', placeholder: 'Plate number (optional)', 'aria-label': 'Plate number', autocapitalize: 'characters' });
+  const days = DAYS.map((d, n) => h('label', { class: 'chip pick' }, h('input', { type: 'checkbox', value: String(n), checked: i.schedule.days.includes(n) }), ' ' + d));
+  const from = h('input', { class: 'input', type: 'time', value: i.schedule.from === '00:00' ? '00:00' : i.schedule.from, 'aria-label': 'From' });
+  const to = h('input', { class: 'input', type: 'time', value: i.schedule.to === '24:00' ? '23:59' : i.schedule.to, 'aria-label': 'Until' });
+  const own = withWord && h('input', { class: 'input', maxlength: '30', placeholder: 'Choose your own word (optional)', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Their word' });
+  const kinds = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Who they are' });
+  const paint = () => mount(kinds, KINDS.map(([id, label]) => h('button', { type: 'button', class: 'segbtn', role: 'radio', 'aria-checked': String(kind === id), onclick: () => { kind = id; paint(); } }, label)));
+  paint();
+  return h('form', { class: 'card pad stack', onsubmit: async (e) => {
+    e.preventDefault(); box.hidden = true;
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    const body = { name: name.value, kind, headcount: Number(count.value), plate: plate.value, days: days.filter((l) => l.firstChild.checked).map((l) => Number(l.firstChild.value)), hours_from: from.value, hours_to: to.value === '23:59' && i.schedule.to === '24:00' ? '' : to.value };
+    if (withWord && own.value.trim()) body.word = own.value;
+    try { await onSubmit(body); } catch (ex) { show(box, ex); btn.disabled = false; }
+  } },
+  h('div', { class: 'field' }, h('label', {}, 'Name'), name),
+  h('div', { class: 'field' }, h('label', {}, 'Who they are'), kinds),
+  h('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap' }, h('div', { class: 'field grow' }, h('label', {}, 'Plate'), plate), h('div', { class: 'field', style: 'width:110px' }, h('label', {}, 'People'), count)),
+  h('div', { class: 'field' }, h('label', {}, 'Days they can come'), h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, days)),
+  h('div', { class: 'row', style: 'gap:10px' }, h('div', { class: 'field grow' }, h('label', {}, 'From'), from), h('div', { class: 'field grow' }, h('label', {}, 'Until'), to)),
+  own && h('div', { class: 'field' }, h('label', {}, 'Their word'), own, h('p', { class: 'hint' }, 'Leave empty and we choose an easy one. It stays the same every time, until you change it. At least 6 letters.')),
+  box,
+  h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn primary', type: 'submit' }, submitLabel), onCancel && h('button', { class: 'btn ghost', type: 'button', onclick: onCancel }, 'Cancel')));
+}
+
+async function regularsView(ctx) {
+  const { resident } = ctx.me;
+  if (!resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email.');
+  const place = resident[0];
+  const root = h('div', { class: 'stack' });
+  const hhmm2 = (sec) => new Date(sec * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  async function draw(editing = null, justAdded = null) {
+    const { regulars, max } = await get('/residence/regulars');
+    const card = (r) => editing === r.id
+      ? regularForm({ initial: r, submitLabel: 'Save', onCancel: () => draw(), onSubmit: async (b) => { await patch('/residence/regulars/' + r.id, b); toast('Saved'); draw(); } })
+      : h('div', { class: 'card pad visit' + (r.paused ? ' over' : '') },
+        h('div', { class: 'row', style: 'justify-content:space-between;gap:8px;align-items:flex-start' },
+          h('div', {}, h('b', {}, r.name), h('div', { class: 'muted small' }, `${r.kind_label} · ${r.house}${r.plate ? ' · ' + r.plate : ''}`)),
+          h('span', { class: 'chip ' + (r.paused ? '' : 'ok') }, r.paused ? 'Paused' : 'Active')),
+        h('button', { class: 'word', type: 'button', 'aria-label': 'Copy the word ' + r.word, onclick: () => copy(r.word, 'Word copied') }, r.word),
+        h('p', { class: 'muted small' }, scheduleText(r.schedule) + (r.headcount > 1 ? ` · ${r.headcount} people` : '')),
+        r.last_entry && h('p', { class: 'arrived' }, `Last here ${hhmm2(r.last_entry)} (${r.entries} ${r.entries === 1 ? 'time' : 'times'})`),
+        h('div', { class: 'row', style: 'gap:8px;margin-top:8px;flex-wrap:wrap' },
+          h('button', { class: 'btn ghost small', type: 'button', onclick: () => copy(regularMessage(r, place), 'Message copied') }, 'Copy message'),
+          h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { await post(`/residence/regulars/${r.id}/pause`, { paused: !r.paused }); draw(); } catch (ex) { toast(ex.message); } } }, r.paused ? 'Resume' : 'Pause'),
+          h('button', { class: 'btn ghost small', type: 'button', onclick: () => draw(r.id) }, 'Edit'),
+          h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { if (!confirm('Give ' + r.name + ' a new word? The old one stops working at once, so send them the new one.')) return; try { await post(`/residence/regulars/${r.id}/word`, {}); toast('New word'); draw(); } catch (ex) { toast(ex.message); } } }, 'New word'),
+          h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { if (!confirm('Remove ' + r.name + '? Their word stops working at once.')) return; try { await del('/residence/regulars/' + r.id); draw(); } catch (ex) { toast(ex.message); } } }, 'Remove')));
+    const adding = regulars.length < max && h('details', { class: 'card pad', open: !regulars.length || undefined }, h('summary', {}, 'Add a regular'),
+      h('div', { style: 'margin-top:10px' }, regularForm({ withWord: true, submitLabel: 'Add regular', onSubmit: async (b) => { const r = await post('/residence/regulars', b); draw(null, r.regular); } })));
+    mount(root,
+      h('h2', {}, 'Regulars'),
+      h('p', { class: 'muted' }, 'People who come again and again: house help, a driver, family. Each keeps one word that does not run out, and can only come on the days and hours you choose.'),
+      justAdded && h('div', { class: 'card pad done' }, h('p', { class: 'eyebrow' }, 'Added'), h('h2', {}, justAdded.name), h('p', { class: 'muted' }, 'Give them this word. They say it at the gate each time.'),
+        h('button', { class: 'word big', type: 'button', onclick: () => copy(justAdded.word, 'Word copied') }, justAdded.word),
+        h('div', { class: 'row', style: 'gap:8px;margin-top:10px' }, h('button', { class: 'btn primary', type: 'button', onclick: () => copy(regularMessage(justAdded, place), 'Message copied') }, 'Copy message for them'), h('button', { class: 'btn ghost', type: 'button', onclick: () => draw() }, 'Done'))),
+      regulars.length ? regulars.map(card) : !adding && h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No regulars yet.')),
+      adding, h('p', { class: 'hint' }, `You can keep up to ${max}. Only you see their words. Security checks a word at the gate but is never shown it.`));
+  }
+  await draw();
+  return root;
+}
+
 // Message the gate. One conversation per estate; any guard on duty can answer. Guards are not named.
 async function securityView(ctx) {
   const { resident } = ctx.me;
@@ -178,6 +297,6 @@ async function securityView(ctx) {
 
 startSide({
   side: 'resident', title: 'Your home', defaultTab: 'home',
-  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }, { id: 'security', label: 'Security' }, { id: 'notices', label: 'Notices' }],
-  build: (ctx, id) => (id === 'new' ? newVisitView(ctx) : id === 'security' ? securityView(ctx) : id === 'notices' ? noticesView() : homeView(ctx))
+  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }, { id: 'regulars', label: 'Regulars' }, { id: 'security', label: 'Security' }, { id: 'notices', label: 'Notices' }],
+  build: (ctx, id) => (id === 'new' ? newVisitView(ctx) : id === 'security' ? securityView(ctx) : id === 'regulars' ? regularsView(ctx) : id === 'notices' ? noticesView() : homeView(ctx))
 });

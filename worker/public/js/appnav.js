@@ -50,7 +50,7 @@
     ACCOUNT, RES_SWITCH
   ] : [
     { id: 'home', label: 'Home', href: '/resident/#home', d: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6' },
-    { id: 'new', label: 'New visit', href: '/resident/#new', d: 'M12 5v14M5 12h14' },
+    { id: 'regulars', label: 'Regulars', href: '/resident/#regulars', d: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M17 8v6M14 11h6' },
     { id: 'security', label: 'Security', href: '/resident/#security', d: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5' },
     NOTICES('/resident/'), ACCOUNT, RES_SWITCH
   ];
@@ -87,13 +87,20 @@
 
   // Residence: a dot on the message tab when a conversation is waiting (a reply from the gate, or a resident's message nobody has opened).
   // Looked at again every 30 seconds while the page is on screen, and when the tab changes (opening a conversation clears it).
+  // The resident's Home tab gets the same dot while a guard is waiting for them to allow or deny someone at the gate.
   var msgTab = resSide === 'resident' ? 'security' : resSide === 'security' ? 'messages' : null;
   if (msgTab && links[msgTab] && typeof fetch === 'function') {
-    var badge = document.createElement('span'); badge.className = 'tabdot'; badge.hidden = true; badge.setAttribute('aria-hidden', 'true'); links[msgTab].appendChild(badge);
+    var dot = function (tab) { var b = document.createElement('span'); b.className = 'tabdot'; b.hidden = true; b.setAttribute('aria-hidden', 'true'); links[tab].appendChild(b); return b; };
+    var badge = dot(msgTab), askDot = resSide === 'resident' && links.home ? dot('home') : null;
     var checkUnread = function () {
       fetch('/api/residence/chat/unread', { credentials: 'same-origin', headers: { 'X-Tap-In-Area': resSide === 'resident' ? 'app' : 'console' } })
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { if (!d) return; var n = resSide === 'resident' ? d.resident : d.security; badge.hidden = !n; links[msgTab].setAttribute('aria-label', msgTab === 'security' ? 'Security' + (n ? ', new message' : '') : 'Messages' + (n ? ', new messages' : '')); })
+        .then(function (d) {
+          if (!d) return;
+          var n = resSide === 'resident' ? d.resident : d.security; badge.hidden = !n;
+          links[msgTab].setAttribute('aria-label', msgTab === 'security' ? 'Security' + (n ? ', new message' : '') : 'Messages' + (n ? ', new messages' : ''));
+          if (askDot) { askDot.hidden = !d.requests; links.home.setAttribute('aria-label', 'Home' + (d.requests ? ', someone is at your gate' : '')); }
+        })
         .catch(function () { /* offline: leave it as it is */ });
     };
     checkUnread();

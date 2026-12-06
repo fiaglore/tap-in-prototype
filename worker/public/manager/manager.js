@@ -285,7 +285,7 @@ async function logView(ctx) {
     log.length ? h('div', { class: 'list' }, log.map((r) => h('div', { class: 'logrow' },
       h('span', { class: 't', style: 'min-width:92px' }, hh(r.at)),
       h('div', { class: 'grow' }, h('b', {}, `${r.house || ''}${r.house ? ' · ' : ''}${r.name || (r.type ? r.type : r.text)}`),
-        h('span', { class: 's' }, [r.arrived ? `${r.arrived} in` + (r.expected && r.expected !== r.arrived ? ` (expected ${r.expected})` : '') : '', r.confirmed_by ? 'guard phoned the resident' : '', r.guard ? 'by ' + r.guard : ''].filter(Boolean).join(' · '))),
+        h('span', { class: 's' }, [r.arrived ? `${r.arrived} in` + (r.expected && r.expected !== r.arrived ? ` (expected ${r.expected})` : '') : '', r.confirmed_by === 'app' ? 'resident allowed it in the app' : r.confirmed_by ? 'guard phoned the resident' : '', r.regular ? 'regular' : '', r.note && r.kind === 'refused' ? r.note : '', r.guard ? 'by ' + r.guard : ''].filter(Boolean).join(' · '))),
       h('span', { class: 'chip ' + flag(r) }, r.text)))) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing at the gate in this period.')),
     h('p', { class: 'hint' }, 'Wrong words are logged without the word that was said. Entries are kept for 180 days.'));
 }

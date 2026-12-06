@@ -28,6 +28,8 @@ export function productOf(method, pattern) {
 
 // What the team reads. Routes not listed get a plain sentence made from their address.
 const WORDS = {
+  'POST /api/residence/regulars': 'Added a regular', 'PATCH /api/residence/regulars/:id': 'Changed a regular', 'POST /api/residence/regulars/:id/pause': 'Paused or resumed a regular', 'POST /api/residence/regulars/:id/word': 'Gave a regular a new word', 'DELETE /api/residence/regulars/:id': 'Removed a regular',
+  'POST /api/residence/estates/:id/gate/ask': 'Asked a resident to approve a visitor', 'POST /api/residence/requests/:id/decide': 'Answered a gate request', 'POST /api/residence/estates/:id/gate/ask/:rid/cancel': 'Withdrew a gate request', 'POST /api/residence/estates/:id/gate/ask/:rid/admit': 'Let in a visitor a resident approved',
   'POST /api/residence/estates/:id/notices': 'Posted a notice', 'PATCH /api/residence/estates/:id/notices/:nid': 'Edited a notice', 'POST /api/residence/estates/:id/notices/:nid/pin': 'Pinned or unpinned a notice', 'DELETE /api/residence/estates/:id/notices/:nid': 'Deleted a notice',
   'POST /api/residence/estates': 'Created an estate', 'PATCH /api/residence/estates/:id': 'Changed an estate’s details',
   'POST /api/residence/estates/:id/units': 'Added houses', 'PATCH /api/residence/estates/:id/units/:unitId': 'Renamed a house', 'DELETE /api/residence/estates/:id/units/:unitId': 'Deleted a house',
@@ -60,12 +62,15 @@ export function describe(method, pattern) {
 
 // Values safe to keep. Everything else is recorded by name only.
 const SAFE = new Set(['enabled', 'status', 'role', 'kind', 'listed', 'capacity', 'price_kobo', 'type', 'headcount', 'entry_mode', 'checkin_enabled', 'absence_alerts', 'name']);
-export function detailOf(body) {
+// Routes where even the harmless values are left out, because they describe someone who is not a user (a stranger at the gate).
+const FIELDS_ONLY = new Set(['POST /api/residence/estates/:id/gate/ask']);
+export function detailOf(body, fieldsOnly = false) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return Array.isArray(body) ? { items: body.length } : null;
   const fields = Object.keys(body).slice(0, 30);
   const values = {};
   for (const k of fields) {
     const v = body[k];
+    if (fieldsOnly) continue;
     if (SAFE.has(k) && (typeof v === 'boolean' || typeof v === 'number' || (typeof v === 'string' && v.length <= 60 && !/[\u0000-\u001f]/.test(v)))) values[k] = v;
     else if (Array.isArray(v)) values[k] = v.length + ' item' + (v.length === 1 ? '' : 's');
   }
@@ -99,6 +104,6 @@ export async function recordActivity(env, { product, method, pattern, params, us
     await env.DB.prepare(
       'INSERT INTO activity_log (id, at, product, actor_id, actor, action, summary, scope_id, target_id, status, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)'
     ).bind(newId(14), nowSec(), product, user?.id || null, user ? user.email || user.phone || user.id : null, method + ' ' + pattern, describe(method, pattern),
-      scope && String(scope).slice(0, 40), target && String(target).slice(0, 40), status, JSON.stringify(detailOf(body))).run();
+      scope && String(scope).slice(0, 40), target && String(target).slice(0, 40), status, JSON.stringify(detailOf(body, FIELDS_ONLY.has(method + ' ' + pattern)))).run();
   } catch (err) { console.error('activity log failed', err && err.message); }
 }

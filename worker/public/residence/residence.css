@@ -144,3 +144,7 @@ select.input{appearance:auto}
 .thread-item{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 0;border-bottom:1px solid rgba(127,127,127,.2);color:inherit;font:inherit;cursor:pointer}
 .thread-item .grow{min-width:0}
 .thread-item span.s{display:block;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* A guard is asking the resident to let someone in */
+.card.ask{border:2px solid var(--signal,#7a3cff)}
+.card.ask h2{margin:2px 0}

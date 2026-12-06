@@ -11,8 +11,8 @@ and `js/appnav.js` then shows the Residence tabs.
 
 | Side | Page | Tabs | What it is for |
 |---|---|---|---|
-| **Resident** | `/resident/` | Home, New visit, Security (messages), Notices, Account, Switch | Your home, your visitors and the word for each. (Approvals, regulars and parties come next.) |
-| **Security** | `/security/` | Gate, Log, Messages, Notices, Account, Switch | The gate screen: house, word, headcount, entry log. |
+| **Resident** | `/resident/` | Home, Regulars, Security (messages), Notices, Account, Switch | Your home, your visitors and the word for each; regulars (house help, a driver, family) with their own word and schedule; allow or deny someone at the gate; message the gate. (Parties come next.) |
+| **Security** | `/security/` | Gate, Log, Messages, Notices, Account, Switch | The gate screen: house, word, headcount, entry log; ask the resident to allow someone with no word or a bigger group. |
 | **Manager** | `/manager/` | Estate, People, Notices, Gate log, Account, Switch | Set up and edit the estate, move residents, post notices, read the entry log. |
 
 **Switching sides.** One person can hold several roles, and moving between them reuses the account already signed in on the other side: no sign-in link. Resident is the "app" sign-in; Security and Manager share the "console" sign-in

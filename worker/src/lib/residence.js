@@ -35,6 +35,15 @@ export const JOIN_REQUEST_KEEP_DAYS = 30;          // decided requests are erase
 export const MAX_PENDING_JOIN_REQUESTS = 300;      // per estate, so a forwarded link cannot flood the manager
 export const JOIN_REQUESTS_PER_PERSON_PER_DAY = 5;
 
+// Regulars (people a resident lets in again and again) and approve / deny at the gate.
+export const MAX_REGULARS_PER_RESIDENT = 20;
+export const REGULAR_KINDS = ['family', 'help', 'driver', 'delivery', 'other'];
+export const REGULAR_LABEL = { family: 'Family', help: 'House help', driver: 'Driver', delivery: 'Regular delivery', other: 'Regular' };
+export const REQUEST_TTL_SEC = 300;                // a request nobody has answered after five minutes is over
+export const REQUEST_USE_SEC = 600;                // an approval can be used for ten minutes after it is given, once
+export const MAX_PENDING_REQUESTS_PER_HOUSE = 3;   // so a guard's phone (or a mistake) cannot flood a house with alerts
+export const REQUEST_KEEP_DAYS = 30;               // answered requests are erased this long afterwards
+
 export const RESIDENT_ROLES = ['owner', 'tenant', 'member'];
 export const STAFF_ROLES = ['manager', 'security'];
 
