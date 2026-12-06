@@ -12,7 +12,9 @@ const EVENTS = /^\/api\/(events|vendors|wallet|till|me\/passes|v1\/events|public
 // Things that use POST but only look, or that are written down elsewhere on every use (a scan is a row in `scans`).
 const NOT_CHANGES = new Set([
   'POST /api/residence/join/info', 'POST /api/residence/join/houses', 'POST /api/residence/estates/:id/gate/check',
-  'POST /api/public/events/:id/quote', 'POST /api/gate/scan', 'POST /api/gate/sync'
+  'POST /api/public/events/:id/quote', 'POST /api/gate/scan', 'POST /api/gate/sync',
+  // Messages to and from the gate are written down in their own table (and erased after 30 days); a row per message would only add noise.
+  'POST /api/residence/chat', 'POST /api/residence/estates/:id/chat/:tid'
 ]);
 
 export function productOf(method, pattern) {
@@ -26,6 +28,7 @@ export function productOf(method, pattern) {
 
 // What the team reads. Routes not listed get a plain sentence made from their address.
 const WORDS = {
+  'POST /api/residence/estates/:id/notices': 'Posted a notice', 'PATCH /api/residence/estates/:id/notices/:nid': 'Edited a notice', 'POST /api/residence/estates/:id/notices/:nid/pin': 'Pinned or unpinned a notice', 'DELETE /api/residence/estates/:id/notices/:nid': 'Deleted a notice',
   'POST /api/residence/estates': 'Created an estate', 'PATCH /api/residence/estates/:id': 'Changed an estate’s details',
   'POST /api/residence/estates/:id/units': 'Added houses', 'PATCH /api/residence/estates/:id/units/:unitId': 'Renamed a house', 'DELETE /api/residence/estates/:id/units/:unitId': 'Deleted a house',
   'POST /api/residence/estates/:id/residents': 'Added a resident', 'POST /api/residence/estates/:id/residents/import': 'Imported residents', 'PATCH /api/residence/estates/:id/residents/:rid': 'Changed a resident',

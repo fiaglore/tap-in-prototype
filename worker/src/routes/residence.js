@@ -294,17 +294,41 @@ export async function importResidents({ request, env, user, params }) {
   return json({ ...out, dry_run: !!b.dry_run, rows: rows.length }, b.dry_run || !(out.added || out.returned || out.houses_created) ? 200 : 201);
 }
 
-// PATCH /api/residence/estates/:id/residents/:rid { name?, role? }
+// PATCH /api/residence/estates/:id/residents/:rid { name?, role?, house? }
+// `house` moves the person to another house of this estate. Visitors they invited for the old house are cancelled, as when someone is removed.
 export async function patchResident({ request, env, user, params }) {
   residenceOnly(request, env);
   const e = await managedEstate(env, user, params.id);
   const b = await readJson(request);
   const role = b.role === undefined ? null : RESIDENT_ROLES.includes(b.role) ? b.role : (() => { throw new HttpError(400, 'invalid_role', 'Role must be owner, tenant or member.'); })();
   const name = b.name === undefined ? null : cleanText(b.name, 'name', { optional: true, max: 80 });
-  const r = await env.DB.prepare("UPDATE estate_residents SET role = COALESCE(?3, role), name = CASE WHEN ?4 THEN ?5 ELSE name END WHERE id = ?1 AND estate_id = ?2 AND status = 'active'")
-    .bind(String(params.rid).slice(0, 40), e.id, role, b.name === undefined ? 0 : 1, name).run();
-  if (r.meta.changes !== 1) throw new HttpError(404, 'not_found', 'Resident not found.');
-  return json({ ok: true });
+  const rid = String(params.rid).slice(0, 40);
+  const cur = await env.DB.prepare("SELECT unit_id, identifier, user_id FROM estate_residents WHERE id = ?1 AND estate_id = ?2 AND status = 'active'").bind(rid, e.id).first();
+  if (!cur) throw new HttpError(404, 'not_found', 'Resident not found.');
+  let moveTo = null;
+  if (b.house !== undefined) {
+    const key = unitKey(cleanUnitLabel(b.house));
+    const unit = await env.DB.prepare('SELECT id, label FROM estate_units WHERE estate_id = ?1 AND label_key = ?2').bind(e.id, key).first();
+    if (!unit) throw new HttpError(404, 'house_not_found', 'That house is not on this estate. Add it under Houses first.');
+    if (unit.id !== cur.unit_id) {
+      const there = (await env.DB.prepare("SELECT COUNT(*) AS n FROM estate_residents WHERE unit_id = ?1 AND status = 'active'").bind(unit.id).first()).n;
+      if (there >= MAX_RESIDENTS_PER_UNIT) throw new HttpError(409, 'house_full', `${unit.label} already has ${MAX_RESIDENTS_PER_UNIT} people.`);
+      if (await env.DB.prepare("SELECT 1 AS x FROM estate_residents WHERE unit_id = ?1 AND identifier = ?2 AND status = 'active'").bind(unit.id, cur.identifier).first()) throw new HttpError(409, 'already_there', `That person is already in ${unit.label}.`);
+      moveTo = unit.id;
+    }
+  }
+  const stmts = [];
+  if (moveTo) {
+    const now = nowSec();
+    // A removed row for the same person in the new house would clash with the unique index; it is only waiting to be erased.
+    stmts.push(env.DB.prepare("DELETE FROM estate_residents WHERE unit_id = ?1 AND identifier = ?2 AND status = 'removed'").bind(moveTo, cur.identifier));
+    stmts.push(env.DB.prepare("UPDATE visits SET status = 'cancelled', word_enc = NULL, ended_at = ?3 WHERE unit_id = ?1 AND created_by = ?2 AND status = 'active'").bind(cur.unit_id, cur.user_id || '', now));
+  }
+  stmts.push(env.DB.prepare("UPDATE estate_residents SET role = COALESCE(?3, role), name = CASE WHEN ?4 THEN ?5 ELSE name END, unit_id = COALESCE(?6, unit_id) WHERE id = ?1 AND estate_id = ?2 AND status = 'active'")
+    .bind(rid, e.id, role, b.name === undefined ? 0 : 1, name, moveTo));
+  const res = await env.DB.batch(stmts);
+  if (res[res.length - 1].meta.changes !== 1) throw new HttpError(404, 'not_found', 'Resident not found.');
+  return json({ ok: true, moved: !!moveTo });
 }
 
 // POST /api/residence/estates/:id/residents/:rid/remove
