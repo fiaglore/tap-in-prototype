@@ -38,6 +38,17 @@ async function cleanBody(v) {
   return body;
 }
 
+// GET /api/residence/chat/unread  -> how many conversations are waiting for me: replies from the gate (as a resident) and residents' messages nobody at the gate has opened (as a guard).
+export async function unread({ request, env, user }) {
+  residenceOnly(request, env);
+  const resident = (await env.DB.prepare('SELECT COUNT(*) AS n FROM res_threads WHERE resident_user_id = ?1 AND last_security_at > resident_read_at').bind(user.id).first()).n;
+  const security = (await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM res_threads t WHERE t.last_resident_at > t.security_read_at AND EXISTS (
+       SELECT 1 FROM estate_staff s WHERE s.estate_id = t.estate_id AND s.role = 'security' AND s.status = 'active' AND s.identifier IN (SELECT value FROM json_each(?1)))`
+  ).bind(ids(user)).first()).n;
+  return json({ resident, security });
+}
+
 // GET /api/residence/chat?estate=ID  (resident) -> my thread with the gate; opening it marks it read.
 export async function residentThread({ request, env, user, url }) {
   residenceOnly(request, env);

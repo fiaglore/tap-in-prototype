@@ -35,20 +35,24 @@
   var SWITCH = { id: 'switch', label: 'Switch', href: '/start/', d: 'M7 7h11l-3-3M17 17H6l3 3' };
   var RES_SWITCH = { id: 'switch', label: 'Switch', href: '/residence/start/', d: SWITCH.d };
   var ACCOUNT = { id: 'me', label: 'Account', href: '/' + (resSide || 'resident') + '/#me', d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20a7 7 0 0 1 14 0' };
+  var NOTICES = function (base) { return { id: 'notices', label: 'Notices', href: base + '#notices', d: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h4' }; };
   // Tap In Residence: each side has its own few tabs. They are views of one page, so they switch without reloading.
   if (res) TABS = resSide === 'security' ? [
     { id: 'gate', label: 'Gate', href: '/security/#gate', d: 'M5 20V9a7 7 0 0 1 14 0v11M9 20v-8a3 3 0 0 1 6 0v8M3 20h18' },
+    { id: 'messages', label: 'Messages', href: '/security/#messages', d: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5' },
     { id: 'log', label: 'Log', href: '/security/#log', d: 'M6 4h12v16H6zM9 9h6M9 13h6M9 17h3' },
-    ACCOUNT, RES_SWITCH
+    NOTICES('/security/'), ACCOUNT, RES_SWITCH
   ] : resSide === 'manager' ? [
     { id: 'estate', label: 'Estate', href: '/manager/#estate', d: 'M4 20V8l8-4 8 4v12M9 20v-5h6v5M8 11h.01M12 11h.01M16 11h.01' },
     { id: 'people', label: 'People', href: '/manager/#people', d: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 19a5 5 0 0 0-3-4.6' },
+    NOTICES('/manager/'),
     { id: 'log', label: 'Log', href: '/manager/#log', d: 'M6 4h12v16H6zM9 9h6M9 13h6M9 17h3' },
     ACCOUNT, RES_SWITCH
   ] : [
     { id: 'home', label: 'Home', href: '/resident/#home', d: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6' },
     { id: 'new', label: 'New visit', href: '/resident/#new', d: 'M12 5v14M5 12h14' },
-    ACCOUNT, RES_SWITCH
+    { id: 'security', label: 'Security', href: '/resident/#security', d: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5' },
+    NOTICES('/resident/'), ACCOUNT, RES_SWITCH
   ];
   else if (biz) TABS = staff ? [
     { id: 'passes', label: 'Pass', href: '/app/#passes', d: 'M4 7h16v10H4zM4 11h16' },
@@ -80,6 +84,22 @@
   function setActive(id) { area = id; Object.keys(links).forEach(function (k) { if (k === id) links[k].setAttribute('aria-current', 'page'); else links[k].removeAttribute('aria-current'); }); }
   setActive(area);
   window.addEventListener('tapin:tab', function (e) { if (e.detail && links[e.detail.area]) setActive(e.detail.area); });
+
+  // Residence: a dot on the message tab when a conversation is waiting (a reply from the gate, or a resident's message nobody has opened).
+  // Looked at again every 30 seconds while the page is on screen, and when the tab changes (opening a conversation clears it).
+  var msgTab = resSide === 'resident' ? 'security' : resSide === 'security' ? 'messages' : null;
+  if (msgTab && links[msgTab] && typeof fetch === 'function') {
+    var badge = document.createElement('span'); badge.className = 'tabdot'; badge.hidden = true; badge.setAttribute('aria-hidden', 'true'); links[msgTab].appendChild(badge);
+    var checkUnread = function () {
+      fetch('/api/residence/chat/unread', { credentials: 'same-origin', headers: { 'X-Tap-In-Area': resSide === 'resident' ? 'app' : 'console' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (!d) return; var n = resSide === 'resident' ? d.resident : d.security; badge.hidden = !n; links[msgTab].setAttribute('aria-label', msgTab === 'security' ? 'Security' + (n ? ', new message' : '') : 'Messages' + (n ? ', new messages' : '')); })
+        .catch(function () { /* offline: leave it as it is */ });
+    };
+    checkUnread();
+    setInterval(function () { if (!document.hidden) checkUnread(); }, 30000);
+    window.addEventListener('tapin:tab', function () { setTimeout(checkUnread, 1500); });
+  }
 
   // The on-screen keyboard needs the room: tuck the tabs away while it is open. The keyboard shows up as the page getting
   // clearly shorter at the same width (turning the phone changes the width, so that does not count).

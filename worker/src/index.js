@@ -101,6 +101,7 @@ const ROUTES = [
   ['POST', '/api/residence/estates/:id/gate/admit', 'user', visits.gateAdmit],
   ['POST', '/api/residence/estates/:id/gate/refuse', 'user', visits.gateRefuse],
   ['GET', '/api/residence/estates/:id/gate/log', 'user', visits.gateLog],
+  ['GET', '/api/residence/chat/unread', 'user', chat.unread],
   ['GET', '/api/residence/chat', 'user', chat.residentThread],
   ['POST', '/api/residence/chat', 'user', chat.residentSend],
   ['GET', '/api/residence/estates/:id/chat', 'user', chat.guardThreads],

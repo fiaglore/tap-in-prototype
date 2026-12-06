@@ -67,6 +67,25 @@ await test('conversations are private to the resident: another resident has thei
   assert.equal((await g1.get(E + '/chat')).body.threads.length, 1);
 });
 
+group('Unread counts (the dot on the app tab)');
+await test('a reply waiting for the resident and a message nobody at the gate has opened are counted, and clear when read', async () => {
+  const u = async (c) => (await c.get(R + '/chat/unread')).body;
+  assert.deepEqual(await u(ada), { resident: 0, security: 0 });
+  await env.DB.prepare('UPDATE res_threads SET resident_read_at = resident_read_at - 10, security_read_at = security_read_at - 10').run(); // in real life a reply comes later than the read
+  await g1.post(E + '/chat/' + tid, { body: 'Another note' });
+  assert.equal((await u(ada)).resident, 1);
+  await ada.get(R + '/chat');
+  assert.equal((await u(ada)).resident, 0, 'opening the conversation clears it');
+  await tola.post(R + '/chat', { body: 'Gate please' });
+  assert.equal((await u(g1)).security, 1); assert.equal((await u(g2)).security, 1);
+  assert.equal((await u(ada)).security, 0, 'a resident is not counted as a guard');
+  assert.equal((await u(mgr)).security, 0, 'nor is a manager');
+  const t2 = (await g1.get(E + '/chat')).body.threads.find((t) => t.house === '2');
+  await g2.get(E + '/chat/' + t2.id);
+  assert.equal((await u(g1)).security, 0, 'opened by any guard counts for the whole gate');
+  assert.equal((await client(env, freshIp()).get(R + '/chat/unread')).status, 401);
+});
+
 group('Who can do what');
 await test('only that estate\'s guards read or answer; managers, residents and strangers cannot', async () => {
   for (const who of [mgr, ada, outsider]) {
