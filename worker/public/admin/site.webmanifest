@@ -1,0 +1,37 @@
+{
+  "name": "Tap In Support",
+  "description": "The Tap In team's support console. Team members only.",
+  "id": "/admin/",
+  "short_name": "Support",
+  "start_url": "/admin/?source=supportapp",
+  "scope": "/admin/",
+  "display": "standalone",
+  "background_color": "#2B1B2D",
+  "theme_color": "#2B1B2D",
+  "icons": [
+    {
+      "src": "/admin/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/admin/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/admin/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/admin/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

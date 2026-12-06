@@ -57,6 +57,7 @@ import { NOTICE_KEEP_DAYS } from './routes/residence-notices.js';
 const ROUTES = [
   ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), office_url: env.OFFICE_HOST ? `https://${String(env.OFFICE_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
   ['POST', '/api/auth/otp/request', 'none', auth.otpRequest],
+  ['POST', '/api/auth/staff/request', 'none', auth.staffOtpRequest],
   ['POST', '/api/auth/otp/verify', 'none', auth.otpVerify],
   ['POST', '/api/auth/email-link/complete', 'none', auth.emailLinkComplete],
   ['POST', '/api/auth/app/redeem', 'none', auth.appRedeem],

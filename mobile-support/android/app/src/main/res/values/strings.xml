@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Tap In Support</string>
+    <string name="title_activity_main">Tap In Support</string>
+    <string name="package_name">world.tapin.support</string>
+    <string name="custom_url_scheme">world.tapin.support</string>
+</resources>

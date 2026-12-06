@@ -4,7 +4,8 @@ import { h, mount } from './dom.js';
 import { get, patch, post } from './api.js';
 import { begin as beginAppLogin, clear as clearAppLogin, inApp, pending as pendingAppLogin } from './applogin.js';
 
-export function signInFlow(root, { title, lede, onDone, nameHint }) {
+// requestPath: which endpoint asks for the link or code. The support console uses the team-only one (nothing is sent to anyone else).
+export function signInFlow(root, { title, lede, onDone, nameHint, requestPath = '/auth/otp/request' }) {
   let identifier = '';
   let config = { otp_mode: 'demo', configured: true };
   const emailOnly = () => config.otp_mode === 'firebase';
@@ -54,7 +55,7 @@ export function signInFlow(root, { title, lede, onDone, nameHint }) {
         try {
           let app = null;
           if (emailOnly() && inApp()) { try { app = await beginAppLogin(identifier.toLowerCase()); } catch {} }
-          const r = await post('/auth/otp/request', app ? { identifier, app_challenge: app.challenge } : { identifier });
+          const r = await post(requestPath, app ? { identifier, app_challenge: app.challenge } : { identifier });
           if (r.channel === 'email-link') {
             try { localStorage.setItem('tapin-signin', JSON.stringify({ email: identifier.toLowerCase(), ret: location.pathname + (/^#[A-Za-z0-9~_-]{0,80}$/.test(location.hash) ? location.hash : '') })); } catch {}
             stepLink(r, '', app);
@@ -108,7 +109,7 @@ export function signInFlow(root, { title, lede, onDone, nameHint }) {
     stopPoll();
     const resend = h('button', { class: 'btn ghost block', type: 'button', onclick: async (e) => {
       e.target.disabled = true;
-      try { await post('/auth/otp/request', app ? { identifier, app_challenge: app.challenge } : { identifier }); stepLink(sent, 'Sent again. Check your spam folder too.', app); } catch (ex) { stepLink(sent, ex.message, app); }
+      try { await post(requestPath, app ? { identifier, app_challenge: app.challenge } : { identifier }); stepLink(sent, 'Sent again. Check your spam folder too.', app); } catch (ex) { stepLink(sent, ex.message, app); }
     } }, 'Send it again');
     mount(root, h('h2', {}, 'Check your email'),
       h('p', { class: 'muted', style: 'margin-top:6px' }, app

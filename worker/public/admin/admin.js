@@ -64,7 +64,7 @@ async function boot() {
 function signIn() {
   const box = h('div', { class: 'card' });
   mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, h('p', { class: 'eyebrow' }, 'Tap In team'), box));
-  signInFlow(box, { title: 'Team sign in', lede: 'Sign in with your Tap In team email. This area is only for the team.', onDone: () => boot() });
+  signInFlow(box, { title: 'Team sign in', lede: 'Only the Tap In team can sign in here. Use your team email: if it is on the team, a link is sent to it. Nothing is sent to any other address.', requestPath: '/auth/staff/request', onDone: () => boot() });
 }
 function noAccess(who) {
   mount(root, h('main', { class: 'main', style: 'max-width:520px;margin:8vh auto 0' },
