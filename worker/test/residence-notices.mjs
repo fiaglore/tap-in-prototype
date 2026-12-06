@@ -117,6 +117,14 @@ await test('a notice can be unpinned, expires, and is deleted by the manager onl
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM estate_notices WHERE id = ?1').bind(short.id).first()).n, 0, 'the daily clean-up erases expired notices');
 });
 
+group('The activity log');
+await test('posting, editing and deleting a notice are logged by field name, never by what was written', async () => {
+  const rows = (await env.DB.prepare("SELECT summary, detail FROM activity_log WHERE action LIKE '%/notices%' ORDER BY at").all()).results;
+  const said = rows.map((r) => r.summary);
+  for (const w of ['Posted a notice', 'Edited a notice', 'Deleted a notice']) assert.ok(said.includes(w), w);
+  assert.ok(!JSON.stringify(rows).includes('Water off'), 'the notice text is not in the log');
+});
+
 group('The pages');
 await test('the manager page has the edit form, notices and move; resident and security have a Notices tab', () => {
   const m = readFileSync(new URL('../public/manager/manager.js', import.meta.url), 'utf8');

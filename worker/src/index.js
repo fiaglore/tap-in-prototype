@@ -36,10 +36,13 @@ import { remindAbsences, remindEvents, remindExpiring } from './lib/reminders.js
 import { checkoutMode } from './lib/payments/provider.js';
 import { audience, routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
+import { enforceTier } from './lib/tiers.js';
+import * as adminSupport from './routes/admin-support.js';
 import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
 import * as adminProducts from './routes/admin-products.js';
+import { productOf, readBodyForLog, recordActivity } from './lib/activity.js';
 import * as residence from './routes/residence.js';
 import * as visits from './routes/residence-visits.js';
 import * as join from './routes/residence-join.js';
@@ -279,9 +282,18 @@ const ROUTES = [
   ['POST', '/api/admin/residences/:id/units/:uid/unlock', 'staff', adminProducts.unlockHouse],
   ['POST', '/api/admin/residences/:id/visits/:vid/cancel', 'staff', adminProducts.cancelVisit],
   ['POST', '/api/admin/residences/:id/staff/:sid/status', 'staff', adminProducts.setResidenceStaff],
+  ['GET', '/api/admin/activity', 'staff', adminProducts.activityLog],
   ['GET', '/api/admin/audit', 'staff', admin.auditLog],
   ['GET', '/api/admin/team', 'staff', admin.listTeam],
   ['POST', '/api/admin/team', 'staff', admin.addSupport],
+  ['GET', '/api/admin/users/:id/signin', 'staff', adminSupport.userSignin],
+  ['GET', '/api/admin/users/:id/devices', 'staff', adminSupport.userDevices],
+  ['POST', '/api/admin/users/:id/sessions/:rid/end', 'staff', adminSupport.endDevice],
+  ['GET', '/api/admin/users/:id/notifications', 'staff', adminSupport.userNotifications],
+  ['POST', '/api/admin/users/:id/notify-test', 'staff', adminSupport.notifyTest],
+  ['GET', '/api/admin/health', 'staff', adminSupport.health],
+  ['POST', '/api/admin/health/test-email', 'staff', adminSupport.testEmail],
+  ['POST', '/api/admin/team/:id/tier', 'staff', admin.setSupportTier],
   ['POST', '/api/admin/team/:id/remove', 'staff', admin.removeSupport]
 ];
 
@@ -315,7 +327,7 @@ async function handleApi(request, env, ctx) {
     if (!params) continue;
     pathExists = true;
     if (method === request.method) {
-      found = { params, authLevel, fn };
+      found = { params, authLevel, fn, pattern };
       break;
     }
   }
@@ -336,11 +348,16 @@ async function handleApi(request, env, ctx) {
     user = await currentUser(env, request);
     if (!user) throw new HttpError(401, 'unauthorised', 'Sign in to continue.');
   }
-  if (found.authLevel === 'staff') user = staff;
+  if (found.authLevel === 'staff') { enforceTier(staff, request.method, path); user = staff; }
   let key = null;
   // API keys are for programs, not browsers: no cookies, and cross-site checks do not apply (there is no ambient credential to abuse).
   if (found.authLevel === 'apikey') ({ key, user } = await authenticateKey(env, request));
-  return found.fn({ request, env, url, params: found.params, user, key, ctx });
+  // Every successful change in Residence or Events is written to the activity log, whoever made it and however it was made.
+  const product = productOf(request.method, found.pattern);
+  const body = product ? await readBodyForLog(request) : null;
+  const res = await found.fn({ request, env, url, params: found.params, user, key, ctx });
+  if (product && res.status < 400) await recordActivity(env, { product, method: request.method, pattern: found.pattern, params: found.params, user, status: res.status, body, response: res });
+  return res;
 }
 
 // Remove expired rows. Runs from the daily cron trigger in wrangler.jsonc.
@@ -359,6 +376,7 @@ export async function purge(env) {
          WHERE p.status = 'active' AND (e.kind = 'workplace' OR e.starts_at IS NULL OR e.starts_at > ?2))`
     ).bind(now - 30 * 86400, now - 7 * 86400),
     checkin.clearOldSelfies(env, now),
+    env.DB.prepare('DELETE FROM activity_log WHERE at < ?1').bind(now - 400 * 86400),
     env.DB.prepare('DELETE FROM notifications WHERE created_at < ?1').bind(now - 60 * 86400),
     // Tap In Residence: finished visits and the gate's record are erased after their retention periods; an ended visit never keeps its word.
     env.DB.prepare("DELETE FROM visits WHERE status != 'active' AND COALESCE(ended_at, used_at, created_at) < ?1").bind(now - VISIT_KEEP_DAYS * 86400),

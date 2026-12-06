@@ -1,5 +1,6 @@
 import { base64url, hmacHex, nowSec, randomBytes } from './util.js';
 import { readCookies } from './http.js';
+import { deviceLabel } from './device.js';
 
 // Two separate sign-ins: the attendee app, and the organiser/Office console. Each has its own cookie and its own sessions,
 // so signing in to one does not sign you in to the other. The pages say which one they mean with the X-Tap-In-Area header
@@ -29,9 +30,17 @@ export async function startSession(env, request, userId, area = areaOf(request))
   const token = base64url(randomBytes(32));
   const hash = await hmacHex(env.SECRET_PEPPER, 'session|' + token);
   const now = nowSec();
-  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, scope) VALUES (?1, ?2, ?3, ?4, ?5)')
-    .bind(hash, userId, now, now + TTL, area)
-    .run();
+  const device = deviceLabel(request.headers.get('user-agent'));
+  try {
+    await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, scope, device) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
+      .bind(hash, userId, now, now + TTL, area, device)
+      .run();
+  } catch {
+    // The device column is not there yet (migration 0030 not applied): sign in anyway, without the label.
+    await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, scope) VALUES (?1, ?2, ?3, ?4, ?5)')
+      .bind(hash, userId, now, now + TTL, area)
+      .run();
+  }
   return cookie(request, area, token, TTL);
 }
 

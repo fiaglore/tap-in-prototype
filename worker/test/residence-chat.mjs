@@ -94,6 +94,13 @@ await test('empty or oversized messages are refused, and sending is rate limited
   assert.ok(limited, 'twenty a minute is the most');
 });
 
+group('The activity log');
+await test('messages are not copied into the activity log', async () => {
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM activity_log WHERE action LIKE '%/chat%'").first();
+  assert.equal(n.n, 0);
+  assert.ok(!JSON.stringify(await env.DB.prepare('SELECT detail FROM activity_log').all()).includes('cousin'), 'what was typed is never kept');
+});
+
 group('Clean-up and pages');
 await test('old messages are erased after 30 days and empty threads go with them', async () => {
   await env.DB.prepare('UPDATE res_messages SET created_at = created_at - ?1').bind(31 * 86400).run();

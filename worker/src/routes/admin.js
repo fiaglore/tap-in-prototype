@@ -8,6 +8,7 @@ import { HttpError, cleanText, newId, nowSec, normaliseCode } from '../lib/util.
 import { json, readJson } from '../lib/http.js';
 import { hashInvite } from '../lib/codes.js';
 import { STAFF_SESSION_MAX, audit, isStaffUser, staffList, teamRole } from '../lib/staff.js';
+import { SUPPORT_TIERS, TIERS, capsOf } from '../lib/tiers.js';
 import { assertCanDelete, deleteAccountData } from './auth.js';
 import { sendSignInLink } from '../lib/firebase.js';
 import { isFirebase, otpMode } from '../lib/otp-delivery.js';
@@ -15,7 +16,7 @@ import { paymentsOff } from '../lib/money.js';
 import { take } from '../lib/limits.js';
 
 // ---- small helpers ---------------------------------------------------------------------------------------------------
-const reasonOf = (body) => {
+export const reasonOf = (body) => {
   const r = typeof body.reason === 'string' ? body.reason.trim() : '';
   if (r.length < 5 || r.length > 300) throw new HttpError(400, 'reason_required', 'Write a short reason (5 to 300 characters). It goes in the audit log.');
   return r;
@@ -37,7 +38,7 @@ const needQuery = (url) => {
 // ---- who am I, and the state of things -------------------------------------------------------------------------------
 // GET /api/admin/me
 export async function adminMe({ env, user }) {
-  return json({ staff: { id: user.id, name: user.name || null, identifier: user.email || user.phone, role: user.staff_role }, session_started: user.session_at, session_expires: user.session_at + STAFF_SESSION_MAX, team_size: await teamSize(env) });
+  return json({ staff: { id: user.id, name: user.name || null, identifier: user.email || user.phone, tier: user.staff_tier, tier_label: TIERS[user.staff_tier].label, can: capsOf(user.staff_tier) }, session_started: user.session_at, session_expires: user.session_at + STAFF_SESSION_MAX, team_size: await teamSize(env) });
 }
 
 // GET /api/admin/overview
@@ -240,7 +241,6 @@ export async function restoreUser({ request, env, params, user: staff }) {
 export async function deleteUser({ request, env, params, user: staff }) {
   const body = await readJson(request);
   const reason = reasonOf(body);
-  if (staff.staff_role !== 'owner') throw new HttpError(403, 'owner_only', 'Only an owner can delete an account.');
   if (body.confirm !== 'DELETE') throw new HttpError(400, 'confirm_required', 'Type DELETE to confirm.');
   const u = await loadUser(env, params.id);
   await protectStaff(env, u, staff);
@@ -390,26 +390,30 @@ const teamSize = async (env) => {
 };
 const MAX_SUPPORT = 25;
 const EMAIL = /^[^\s@,;<>]{1,64}@[^\s@,;<>]{1,190}\.[^\s@,;<>]{2,}$/;
-const ownerOnly = (staff) => { if (staff.staff_role !== 'owner') throw new HttpError(403, 'owner_only', 'Only an owner can change the team.'); };
+const ownerOnly = (staff) => { if (staff.staff_tier !== 'owner') throw new HttpError(403, 'owner_only', 'Only an owner can change the team.'); };
 
 // GET /api/admin/team   everyone can see who is on the team; only owners can change it
 export async function listTeam({ env, user }) {
-  const rows = (await env.DB.prepare('SELECT id, identifier, added_by, added_at, removed_at, removed_by FROM staff_members ORDER BY removed_at IS NOT NULL, added_at DESC').all()).results;
+  const rows = (await env.DB.prepare('SELECT id, identifier, tier, added_by, added_at, removed_at, removed_by FROM staff_members ORDER BY removed_at IS NOT NULL, added_at DESC').all()).results;
   return json({
-    can_manage: user.staff_role === 'owner',
+    can_manage: user.staff_tier === 'owner',
+    tiers: Object.fromEntries(Object.entries(TIERS).map(([k, v]) => [k, v.label + ': ' + v.blurb])),
+    tier_order: SUPPORT_TIERS,
     owners: staffList(env).map((identifier) => ({ identifier })),
-    support: rows.filter((r) => !r.removed_at).map((r) => ({ id: r.id, identifier: r.identifier, added_by: r.added_by, added_at: r.added_at })),
-    removed: rows.filter((r) => r.removed_at).slice(0, 20).map((r) => ({ identifier: r.identifier, removed_at: r.removed_at, removed_by: r.removed_by })),
+    support: rows.filter((r) => !r.removed_at).map((r) => ({ id: r.id, identifier: r.identifier, tier: r.tier || 'care', added_by: r.added_by, added_at: r.added_at })),
+    removed: rows.filter((r) => r.removed_at).slice(0, 20).map((r) => ({ identifier: r.identifier, tier: r.tier || 'care', removed_at: r.removed_at, removed_by: r.removed_by })),
     max_support: MAX_SUPPORT
   });
 }
 
-// POST /api/admin/team  { email, reason }   an owner adds a support person by email
+// POST /api/admin/team  { email, tier, reason }   an owner adds a support person by email, at a tier
 export async function addSupport({ request, env, user: staff }) {
   ownerOnly(staff);
   const body = await readJson(request);
   const reason = reasonOf(body);
   const email = String(body.email || '').trim().toLowerCase();
+  const tier = body.tier === undefined ? 'care' : body.tier;
+  if (!SUPPORT_TIERS.includes(tier)) throw new HttpError(400, 'invalid_tier', 'Choose a tier: ' + SUPPORT_TIERS.map((t) => TIERS[t].label).join(', ') + '.');
   if (!EMAIL.test(email)) throw new HttpError(400, 'invalid_email', 'Enter a full email address, like name@company.com.');
   if (staffList(env).includes(email)) throw new HttpError(409, 'already_owner', 'That address is already an owner.');
   const active = (await env.DB.prepare('SELECT COUNT(*) AS n FROM staff_members WHERE removed_at IS NULL').first()).n;
@@ -417,10 +421,24 @@ export async function addSupport({ request, env, user: staff }) {
   if (existing && !existing.removed_at) throw new HttpError(409, 'already_support', 'That person is already on the team.');
   if (active >= MAX_SUPPORT) throw new HttpError(409, 'team_full', `The team can have up to ${MAX_SUPPORT} support people. Remove someone first.`);
   const who = staff.email || staff.phone || staff.id;
-  if (existing) await env.DB.prepare('UPDATE staff_members SET removed_at = NULL, removed_by = NULL, added_by = ?1, added_at = ?2 WHERE id = ?3').bind(who, nowSec(), existing.id).run();
-  else await env.DB.prepare('INSERT INTO staff_members (id, identifier, added_by, added_at) VALUES (?1, ?2, ?3, ?4)').bind(newId(10), email, who, nowSec()).run();
-  await audit(env, staff, 'team.add', { type: 'team', id: email, reason });
-  return json({ ok: true, identifier: email });
+  if (existing) await env.DB.prepare('UPDATE staff_members SET removed_at = NULL, removed_by = NULL, added_by = ?1, added_at = ?2, tier = ?3 WHERE id = ?4').bind(who, nowSec(), tier, existing.id).run();
+  else await env.DB.prepare('INSERT INTO staff_members (id, identifier, tier, added_by, added_at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(newId(10), email, tier, who, nowSec()).run();
+  await audit(env, staff, 'team.add', { type: 'team', id: email, reason, detail: { tier } });
+  return json({ ok: true, identifier: email, tier });
+}
+
+// POST /api/admin/team/:id/tier  { tier, reason }   changes what they can do, on their next click
+export async function setSupportTier({ request, env, params, user: staff }) {
+  ownerOnly(staff);
+  const body = await readJson(request);
+  const reason = reasonOf(body);
+  if (!SUPPORT_TIERS.includes(body.tier)) throw new HttpError(400, 'invalid_tier', 'Choose a tier: ' + SUPPORT_TIERS.map((t) => TIERS[t].label).join(', ') + '.');
+  const m = await env.DB.prepare('SELECT id, identifier, tier FROM staff_members WHERE id = ?1 AND removed_at IS NULL').bind(params.id).first();
+  if (!m) throw new HttpError(404, 'member_not_found', 'No such support person.');
+  if ((m.tier || 'care') === body.tier) throw new HttpError(409, 'no_change', 'They are already at that tier.');
+  await env.DB.prepare('UPDATE staff_members SET tier = ?1 WHERE id = ?2').bind(body.tier, m.id).run();
+  await audit(env, staff, 'team.tier', { type: 'team', id: m.identifier, reason, detail: { from: m.tier || 'care', to: body.tier } });
+  return json({ ok: true, tier: body.tier });
 }
 
 // POST /api/admin/team/:id/remove  { reason }   takes effect on their next click
