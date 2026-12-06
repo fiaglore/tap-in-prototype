@@ -34,8 +34,8 @@ await test('an owner adds one by email; it takes effect at once, and is recorded
   const r = await owner.post(A + '/team', { email: ' Sam@Tap-In.test ', reason });
   assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.identifier, 'sam@tap-in.test');
   const me = await newbie.get(A + '/me');
-  assert.equal(me.status, 200); assert.equal(me.body.staff.role, 'support'); assert.equal(me.body.team_size, 2);
-  assert.equal((await owner.get(A + '/me')).body.staff.role, 'owner');
+  assert.equal(me.status, 200); assert.equal(me.body.staff.tier, 'care'); assert.equal(me.body.team_size, 2);
+  assert.equal((await owner.get(A + '/me')).body.staff.tier, 'owner');
   const log = q("SELECT * FROM audit_log WHERE action = 'team.add'");
   assert.equal(log.target_id, 'sam@tap-in.test'); assert.equal(log.reason, reason); assert.equal(log.staff_identifier, 'owner@tap-in.test');
 });
@@ -49,10 +49,10 @@ await test('a support person can do the support work', async () => {
   const r = await newbie.post(A + `/users/${stranger.id}/clear-limits`, { reason: 'Customer could not sign in' }); assert.equal(r.status, 200);
 });
 await test('but cannot change the team, and cannot delete an account', async () => {
-  const add = await newbie.post(A + '/team', { email: 'friend@tap-in.test', reason }); assert.equal(add.status, 403); assert.equal(add.body.error.code, 'owner_only');
+  const add = await newbie.post(A + '/team', { email: 'friend@tap-in.test', reason }); assert.equal(add.status, 403); assert.equal(add.body.error.code, 'not_allowed_for_tier');
   const id = (await owner.get(A + '/team')).body.support[0].id;
   assert.equal((await newbie.post(A + `/team/${id}/remove`, { reason })).status, 403);
-  const del = await newbie.post(A + `/users/${stranger.id}/delete`, { reason, confirm: 'DELETE' }); assert.equal(del.status, 403); assert.equal(del.body.error.code, 'owner_only');
+  const del = await newbie.post(A + `/users/${stranger.id}/delete`, { reason, confirm: 'DELETE' }); assert.equal(del.status, 403); assert.equal(del.body.error.code, 'not_allowed_for_tier');
   assert.equal(q('SELECT COUNT(*) AS n FROM staff_members').n, 1);
 });
 await test('team members are protected from each other: no suspending or deleting a teammate', async () => {

@@ -27,19 +27,19 @@ export function isStaffUser(env, u) {
   return [u.email, u.phone].filter(Boolean).some((x) => list.includes(String(x).toLowerCase()));
 }
 
-// 'owner' = on the STAFF_IDENTIFIERS secret (can manage the team and delete accounts); 'support' = added in the console; otherwise null.
-// Support members live in the staff_members table and take effect at once, both when added and when removed.
+// 'owner' = on the STAFF_IDENTIFIERS secret; otherwise the tier an owner gave them in the console (engineer, care, finance, auditor), or null.
+// Support members live in the staff_members table and take effect at once, both when added, changed and removed. See lib/tiers.js.
 export async function teamRole(env, u) {
   if (!u) return null;
   if (isStaffUser(env, u)) return 'owner';
   if (!u.email) return null;
   try {
-    const row = await env.DB.prepare('SELECT 1 AS x FROM staff_members WHERE identifier = ?1 AND removed_at IS NULL').bind(String(u.email).toLowerCase()).first();
-    return row ? 'support' : null;
+    const row = await env.DB.prepare('SELECT tier FROM staff_members WHERE identifier = ?1 AND removed_at IS NULL').bind(String(u.email).toLowerCase()).first();
+    return row ? (row.tier || 'care') : null;
   } catch { return null; } // the table is not there yet (migration not applied): only owners get in
 }
 
-// Returns the signed-in staff member, or throws "not found". `staff_role` is on the result.
+// Returns the signed-in staff member, or throws "not found". `staff_tier` is on the result.
 export async function requireStaff(env, request) {
   const nope = new HttpError(404, 'not_found', 'Not found.');
   if (!env.SECRET_PEPPER) throw nope;
@@ -49,7 +49,7 @@ export async function requireStaff(env, request) {
   const s = await currentSession(env, request);
   const role = s ? await teamRole(env, s) : null;
   if (!role) throw nope;
-  s.staff_role = role;
+  s.staff_tier = role;
   if (nowSec() - s.session_at > STAFF_SESSION_MAX) throw nope;
   // Two-step sign-in is mandatory for staff. They are already on the allow-list here, so telling them why is not a leak.
   if (staffMfaRequired(env)) await requireSecondStep(env, request, s.id, { mandatory: true });

@@ -6,6 +6,8 @@ import { signInFlow } from '/js/auth-ui.js?v=2';
 import { mfaSetup, mfaVerify } from '/js/mfa-ui.js';
 
 const root = document.getElementById('root');
+// What this person's tier allows (the server enforces it too; the page only hides what would be refused).
+const allowed = (cap) => !!(me && me.staff.can && me.staff.can[cap]);
 let me = null; // the signed-in team member
 const pending = {}; // a search carried from one page to the next
 
@@ -14,7 +16,7 @@ const ACTIONS = {
   'user.view': 'Opened a person’s page', 'user.export': 'Exported a person’s data', 'user.sign_out': 'Signed a person out everywhere', 'user.send_link': 'Emailed a sign-in link',
   'user.clear_limits': 'Cleared sign-in limits', 'user.rename': 'Fixed a name', 'user.suspend': 'Suspended an account', 'user.restore': 'Restored an account', 'user.delete': 'Deleted an account',
   'pass.revoke': 'Revoked a pass', 'pass.restore': 'Restored a pass', 'invite.lookup': 'Looked up an invite', 'invite.revoke': 'Revoked an invite',
-  'team.add': 'Added a support person', 'team.remove': 'Removed a support person',
+  'team.add': 'Added a support person', 'team.remove': 'Removed a support person', 'team.tier': 'Changed a support person’s tier',
   'event.unlist': 'Took an event off the public list', 'event.relist': 'Put an event back on the public list',
   'office.checkin_on': 'Switched an office’s self check-in on', 'office.checkin_off': 'Switched an office’s self check-in off', 'office.clear_checkin': 'Cleared a check-in so the person can try again',
   'residence.join_on': 'Opened an estate’s join link', 'residence.join_off': 'Closed an estate’s join link', 'residence.unlock': 'Unlocked a house at the gate',
@@ -77,12 +79,13 @@ function shell(active, ...content) {
   mount(root, h('div', { class: 'adm' },
     h('aside', { class: 'side' },
       h('div', { class: 'brand' }, wordmarkText(), h('small', {}, 'Support')),
-      nav.map(([k, label]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': active === k ? 'page' : null }, label)),
+      h('nav', { class: 'navs', 'aria-label': 'Support console' }, nav.map(([k, label]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': active === k ? 'page' : null }, label))),
       h('div', { class: 'me' },
-        h('span', {}, 'Signed in as ', h('b', {}, me.staff.identifier)),
-        h('span', {}, 'Session ends ' + when(me.session_expires)),
-        h('div', { class: 'row' }, window.TapTheme.button(), h('button', { class: 'btn ghost small', type: 'button', onclick: signOut }, 'Sign out')))),
-    h('main', { class: 'main' }, ...content)));
+        h('span', { class: 'me-who' }, 'Signed in as ', h('b', {}, me.staff.identifier), ' · ' + (me.staff.tier_label || '')),
+        h('span', { class: 'me-ends' }, 'Session ends ' + when(me.session_expires)),
+        h('div', { class: 'row' }, window.TapTheme.button(), h('button', { class: 'btn ghost small', type: 'button', title: 'Signed in as ' + me.staff.identifier, onclick: signOut }, 'Sign out')))),
+    h('main', { class: 'main', 'data-view': active }, ...content)));
+  if (allowed('ops')) delete document.body.dataset.noops; else document.body.dataset.noops = '';
   window.scrollTo(0, 0);
 }
 function route() {
@@ -96,10 +99,12 @@ window.addEventListener('hashchange', () => me && route());
 const kv = (pairs) => h('dl', { class: 'kv' }, pairs.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
 const badge = (text, kind = '') => h('span', { class: 'badge ' + kind }, text);
 const empty = (text) => h('p', { class: 'empty' }, text);
-const table = (head, rows) => h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, head.map((t) => h('th', {}, t)))), h('tbody', {}, rows)));
+// On a phone each row becomes a small card, with each cell labelled by its column (see admin.css). `labelCells` also serves rows added later.
+const labelCells = (tr, head) => { [...tr.children].forEach((td, i) => { if (head[i] && !td.dataset.label) td.dataset.label = head[i]; }); return tr; };
+const table = (head, rows, cls = '') => { (Array.isArray(rows) ? rows : [...rows.children]).forEach((tr) => tr && tr.children && labelCells(tr, head)); return h('div', { class: 'tablewrap' }, h('table', { class: cls }, h('thead', {}, h('tr', {}, head.map((t) => h('th', {}, t)))), h('tbody', {}, rows))); };
 
 // A question the team answers before anything changes: a reason (always) and sometimes a word to type.
-function ask({ title, text, confirmLabel = 'Confirm', danger = false, word = null, fields = [], reason = true }) {
+function ask({ title, text, confirmLabel = 'Confirm', danger = false, word = null, fields = [], nodes = [], reason = true }) {
   return new Promise((resolve) => {
     const why = reason && h('textarea', { class: 'input', id: 'dlg-why', maxlength: '300', placeholder: 'What happened and what you checked. This goes in the audit log.', 'aria-label': 'Reason' });
     const extra = fields.map((f) => ({ f, el: h('input', { class: 'input', id: 'dlg-' + f.name, value: f.value || '', maxlength: String(f.max || 80), 'aria-label': f.label }) }));
@@ -121,6 +126,7 @@ function ask({ title, text, confirmLabel = 'Confirm', danger = false, word = nul
       }
     },
       extra.map(({ f, el }) => h('div', { class: 'field' }, h('label', { for: 'dlg-' + f.name }, f.label), el)),
+      nodes.length ? h('div', { class: 'field' }, h('label', { for: 'dlg-tier' }, 'Tier'), nodes) : null,
       why && h('div', { class: 'field' }, h('label', { for: 'dlg-why' }, 'Reason'), why),
       typed && h('div', { class: 'field' }, h('label', { for: 'dlg-word' }, 'Type ' + word + ' to confirm'), typed),
       err,
@@ -204,14 +210,14 @@ async function viewProfile(id) {
     h('button', { class: cls, type: 'button', onclick: () => change(opts, (v) => adm(method, '/users/' + encodeURIComponent(id) + path, { ...extraBody?.(v), reason: v.reason, ...(v.confirm ? { confirm: v.confirm } : {}) }), again, said) }, label);
 
   const actions = h('div', { class: 'actions' },
-    can && u.email && !u.suspended_at ? act('Email a sign-in link', { title: 'Email a sign-in link', text: 'A fresh link goes to ' + u.email + '. It goes to their own inbox, not to you. At most three an hour.', confirmLabel: 'Send the link' }, '/send-link', null, 'Link sent') : null,
-    can ? act('Sign out everywhere', { title: 'Sign out everywhere', text: 'Ends every session on every device. They can sign in again when they like.', confirmLabel: 'Sign them out' }, '/sign-out', null, (r) => r.sessions_ended + ' session' + (r.sessions_ended === 1 ? '' : 's') + ' ended') : null,
-    can ? act('Clear sign-in limits', { title: 'Clear sign-in limits', text: 'For someone who was told “Too many codes requested”. They can ask for a new link straight away.', confirmLabel: 'Clear the limits' }, '/clear-limits', null, 'Limits cleared') : null,
-    can ? act('Fix name', { title: 'Fix name', text: 'This is the name gate staff see.', confirmLabel: 'Save the name', fields: [{ name: 'name', label: 'Name', value: u.name || '', max: 60 }] }, '', (v) => ({ name: v.name }), 'Name saved', 'btn ghost small', 'PATCH') : null,
-    can && !protect && !u.suspended_at ? act('Suspend', { title: 'Suspend this account', text: 'They are signed out everywhere and cannot sign back in until you restore them. Their passes stay as they are.', confirmLabel: 'Suspend', danger: true }, '/suspend', null, 'Suspended', 'btn danger small') : null,
-    u.suspended_at ? act('Restore', { title: 'Restore this account', text: 'They can sign in again.', confirmLabel: 'Restore' }, '/restore', null, 'Restored', 'btn primary small') : null,
-    h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { const data = await adm('GET', '/users/' + encodeURIComponent(id) + '/export'); download('tap-in-export-' + id + '.json', JSON.stringify(data, null, 2), 'application/json'); toast('Exported. The export is in the audit log.'); } catch (ex) { toast(friendly(ex)); } } }, 'Export their data'),
-    can && !protect && me.staff.role === 'owner' ? act('Delete account', { title: 'Delete this account', text: 'Removes their name, email, phone and photo, cancels their passes, and signs them out. This cannot be undone. It is what a person’s own “Delete my account” does.', confirmLabel: 'Delete the account', danger: true, word: 'DELETE' }, '/delete', null, (r) => 'Deleted. ' + r.passes_cancelled + ' pass' + (r.passes_cancelled === 1 ? '' : 'es') + ' cancelled', 'btn danger small') : null);
+    can && allowed('signin') && u.email && !u.suspended_at ? act('Email a sign-in link', { title: 'Email a sign-in link', text: 'A fresh link goes to ' + u.email + '. It goes to their own inbox, not to you. At most three an hour.', confirmLabel: 'Send the link' }, '/send-link', null, 'Link sent') : null,
+    can && allowed('signin') ? act('Sign out everywhere', { title: 'Sign out everywhere', text: 'Ends every session on every device. They can sign in again when they like.', confirmLabel: 'Sign them out' }, '/sign-out', null, (r) => r.sessions_ended + ' session' + (r.sessions_ended === 1 ? '' : 's') + ' ended') : null,
+    can && allowed('signin') ? act('Clear sign-in limits', { title: 'Clear sign-in limits', text: 'For someone who was told “Too many codes requested”. They can ask for a new link straight away.', confirmLabel: 'Clear the limits' }, '/clear-limits', null, 'Limits cleared') : null,
+    can && allowed('account') ? act('Fix name', { title: 'Fix name', text: 'This is the name gate staff see.', confirmLabel: 'Save the name', fields: [{ name: 'name', label: 'Name', value: u.name || '', max: 60 }] }, '', (v) => ({ name: v.name }), 'Name saved', 'btn ghost small', 'PATCH') : null,
+    can && allowed('account') && !protect && !u.suspended_at ? act('Suspend', { title: 'Suspend this account', text: 'They are signed out everywhere and cannot sign back in until you restore them. Their passes stay as they are.', confirmLabel: 'Suspend', danger: true }, '/suspend', null, 'Suspended', 'btn danger small') : null,
+    u.suspended_at && allowed('account') ? act('Restore', { title: 'Restore this account', text: 'They can sign in again.', confirmLabel: 'Restore' }, '/restore', null, 'Restored', 'btn primary small') : null,
+    allowed('export') ? h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { const data = await adm('GET', '/users/' + encodeURIComponent(id) + '/export'); download('tap-in-export-' + id + '.json', JSON.stringify(data, null, 2), 'application/json'); toast('Exported. The export is in the audit log.'); } catch (ex) { toast(friendly(ex)); } } }, 'Export their data') : null,
+    can && !protect && allowed('delete') ? act('Delete account', { title: 'Delete this account', text: 'Removes their name, email, phone and photo, cancels their passes, and signs them out. This cannot be undone. It is what a person’s own “Delete my account” does.', confirmLabel: 'Delete the account', danger: true, word: 'DELETE' }, '/delete', null, (r) => 'Deleted. ' + r.passes_cancelled + ' pass' + (r.passes_cancelled === 1 ? '' : 'es') + ' cancelled', 'btn danger small') : null);
 
   const passRows = d.passes.map((p) => h('tr', {},
     h('td', {}, h('div', {}, p.event_name), h('div', { class: 'hint' }, p.starts_at ? when(p.starts_at, { dateStyle: 'medium' }) : 'Date to be announced')),
@@ -219,7 +225,7 @@ async function viewProfile(id) {
     h('td', {}, p.granted + ' in, ' + p.denied + ' refused', p.last_scan ? h('div', { class: 'hint' }, 'last ' + ago(p.last_scan)) : null),
     h('td', {}, h('div', { class: 'row' },
       h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { const s = (await adm('GET', '/passes/' + p.id + '/scans')).scans; popup('Entries for this pass', s.length ? table(['When', 'Result', 'Why', 'Area'], s.map((x) => h('tr', {}, h('td', {}, when(x.at)), h('td', {}, badge(x.result === 'granted' ? 'Let in' : 'Turned away', x.result === 'granted' ? 'ok' : 'bad')), h('td', {}, x.reason ? REASONS[x.reason] || x.reason : ''), h('td', {}, x.zone || '')))) : empty('This pass has not been scanned.')); } catch (ex) { toast(ex.message); } } }, 'Entries'),
-      can ? h('button', { class: 'btn ' + (p.status === 'active' ? 'danger' : 'primary') + ' small', type: 'button',
+      can && allowed('account') ? h('button', { class: 'btn ' + (p.status === 'active' ? 'danger' : 'primary') + ' small', type: 'button',
         onclick: () => change(p.status === 'active' ? { title: 'Revoke this pass', text: 'It stops working at the gate straight away.', confirmLabel: 'Revoke the pass', danger: true } : { title: 'Restore this pass', text: 'It works at the gate again.', confirmLabel: 'Restore the pass' },
           (v) => adm('POST', '/passes/' + p.id + (p.status === 'active' ? '/revoke' : '/restore'), { reason: v.reason }), again, p.status === 'active' ? 'Pass revoked' : 'Pass restored') }, p.status === 'active' ? 'Revoke' : 'Restore') : null))));
 
@@ -260,7 +266,7 @@ function viewInvites() {
         h('h2', {}, 'Invite ending ' + i.code_hint, badge(i.status, i.status === 'claimed' ? 'ok' : i.status === 'revoked' ? 'bad' : 'warn')),
         kv([['Event', h('a', { href: '#/events/' + encodeURIComponent(i.event_id) }, i.event_name)], ['Ticket', i.tier], ['Made for', i.bound_identifier || 'Anyone with the code'], ['Label', i.label || '—'],
           ['Made', when(i.created_at)], ['Expires', i.expires_at ? when(i.expires_at) : 'Never'], ['Claimed by', owner], i.claimed_at ? ['Claimed', when(i.claimed_at)] : null, i.pass_id ? ['Its pass', (i.pass_status === 'active' ? 'Active' : 'Revoked') + ' (find it on the person’s page)'] : null]),
-        i.status === 'unused' ? h('div', { class: 'actions', style: 'margin-top:14px' }, h('button', { class: 'btn danger small', type: 'button', onclick: () => change({ title: 'Revoke this invite', text: 'Nobody will be able to claim it.', confirmLabel: 'Revoke the invite', danger: true }, (v) => adm('POST', '/invites/' + i.id + '/revoke', { reason: v.reason }), () => lookup(new Event('submit')), 'Invite revoked') }, 'Revoke invite')) : null));
+        i.status === 'unused' && allowed('account') ? h('div', { class: 'actions', style: 'margin-top:14px' }, h('button', { class: 'btn danger small', type: 'button', onclick: () => change({ title: 'Revoke this invite', text: 'Nobody will be able to claim it.', confirmLabel: 'Revoke the invite', danger: true }, (v) => adm('POST', '/invites/' + i.id + '/revoke', { reason: v.reason }), () => lookup(new Event('submit')), 'Invite revoked') }, 'Revoke invite')) : null));
     } catch (ex) { mount(out, h('div', { class: 'error' }, friendly(ex))); }
   }
   shell('invites', h('h1', {}, 'Invites'), h('p', { class: 'lede' }, 'Someone says their invite did not work? Type the code they were given. The code itself is never stored or logged.'),
@@ -300,7 +306,7 @@ async function viewEvent(id) {
       h('div', {}, h('h1', {}, e.name), h('p', { class: 'lede', style: 'margin:0' }, [e.venue, e.city].filter(Boolean).join(', ') + (e.starts_at ? ' · ' + when(e.starts_at) : ' · date to be announced'))),
       h('div', { class: 'row' }, badge(e.listed ? 'Listed publicly' : 'Not listed', e.listed ? 'ok' : ''), e.kind === 'workplace' ? badge('Office') : null, e.secure_qr ? badge('Live QR') : null)),
     h('div', { class: 'card' }, h('h2', {}, 'What you can do'), h('div', { class: 'actions' },
-      h('button', { class: 'btn ' + (e.listed ? 'danger' : 'primary') + ' small', type: 'button',
+      allowed('account') && h('button', { class: 'btn ' + (e.listed ? 'danger' : 'primary') + ' small', type: 'button',
         onclick: () => change(e.listed ? { title: 'Take this event off the public list', text: 'It disappears from the Events page. People who already have tickets keep them, and its own page still opens for anyone with the link.', confirmLabel: 'Take it off the list', danger: true } : { title: 'Put this event back on the public list', text: 'It shows on the Events page again.', confirmLabel: 'List it' },
           (v) => adm('POST', '/events/' + encodeURIComponent(id) + '/listed', { listed: !e.listed, reason: v.reason }), again, e.listed ? 'Taken off the list' : 'Back on the list') }, e.listed ? 'Take off the public list' : 'Put back on the public list'),
       h('a', { class: 'btn ghost small', href: '/e/?id=' + encodeURIComponent(id), target: '_blank', rel: 'noopener' }, 'Open its public page'),
@@ -415,6 +421,7 @@ function viewAudit(area) {
   return which ? viewActivity(which, nav) : viewTeamAudit(nav);
 }
 // Everything people did in Residence or Events: who, what and where. What they typed is never kept, only which fields changed.
+const ACT_HEAD = ['When', 'Who', 'What', 'Where', 'Fields'];
 function viewActivity(product, nav) {
   const body = h('tbody', {});
   const more = h('button', { class: 'btn ghost', type: 'button' }, 'Load more');
@@ -428,7 +435,7 @@ function viewActivity(product, nav) {
     more.disabled = true;
     try {
       const r = await adm('GET', '/activity?product=' + product + '&q=' + encodeURIComponent(input.value.trim()) + (next ? '&before=' + next : ''));
-      for (const e of r.entries) body.append(h('tr', {}, h('td', {}, when(e.at, { dateStyle: 'medium', timeStyle: 'medium' })), h('td', {}, e.actor || 'Not signed in'), h('td', {}, e.summary), h('td', {}, where(e)), h('td', { class: 'hint' }, detail(e.detail))));
+      for (const e of r.entries) body.append(labelCells(h('tr', {}, h('td', {}, when(e.at, { dateStyle: 'medium', timeStyle: 'short' })), h('td', {}, e.actor || 'Not signed in'), h('td', {}, e.summary), h('td', {}, where(e)), h('td', { class: 'hint' }, detail(e.detail))), ACT_HEAD));
       next = r.next; more.style.display = next ? '' : 'none'; note.textContent = first && !r.entries.length ? 'Nothing matches.' : '';
     } catch (ex) { note.textContent = ex.message; }
     more.disabled = false;
@@ -437,11 +444,11 @@ function viewActivity(product, nav) {
   shell('audit', h('h1', {}, 'Audit log'), nav,
     h('p', { class: 'lede' }, 'Every change made in ' + (product === 'residence' ? 'Tap In Residence' : 'Events and Tap In Office') + ', who made it and where. It lists what changed, never what was typed: no visit words, contact details, codes or selfies. Kept for 400 days.'),
     h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); pending['act' + product] = input.value.trim(); load(true); } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Filter')),
-    h('div', { class: 'card' }, table(['When', 'Who', 'What', 'Where', 'Fields'], body), note), h('div', { style: 'margin-top:12px' }, more));
+    h('div', { class: 'card' }, table(ACT_HEAD, body, 'audit'), note), h('div', { style: 'margin-top:12px' }, more));
   load(true);
 }
+const AUDIT_HEAD = ['When', 'Who', 'What', 'About', 'Reason'];
 async function viewTeamAudit(nav) {
-
   const body = h('tbody', {});
   const more = h('button', { class: 'btn ghost', type: 'button' }, 'Load more');
   const note = h('p', { class: 'muted' }, 'Loading…');
@@ -451,14 +458,14 @@ async function viewTeamAudit(nav) {
     more.disabled = true;
     try {
       const r = await adm('GET', '/audit' + (next ? '?before=' + next : ''));
-      for (const e of r.entries) body.append(h('tr', {}, h('td', {}, when(e.at, { dateStyle: 'medium', timeStyle: 'medium' })), h('td', {}, e.staff_identifier), h('td', {}, ACTIONS[e.action] || e.action), h('td', {}, targetOf(e)), h('td', {}, e.reason || '')));
+      for (const e of r.entries) body.append(labelCells(h('tr', {}, h('td', { class: 'c-when' }, when(e.at, { dateStyle: 'medium', timeStyle: 'short' })), h('td', { class: 'c-who' }, e.staff_identifier), h('td', { class: 'c-what' }, ACTIONS[e.action] || e.action), h('td', { class: 'c-about' }, targetOf(e)), h('td', { class: 'c-reason' }, e.reason || '')), AUDIT_HEAD));
       next = r.next; more.style.display = next ? '' : 'none'; note.textContent = first && !r.entries.length ? 'Nothing has been recorded yet.' : '';
     } catch (ex) { note.textContent = ex.message; }
     more.disabled = false;
   }
   more.onclick = () => load(false);
   shell('audit', h('h1', {}, 'Audit log'), nav, h('p', { class: 'lede' }, 'Everything the team does, who did it, to whom and why, newest first. Entries can only be added, never changed or removed. Opening a person’s page is recorded too.'),
-    h('div', { class: 'card' }, table(['When', 'Who', 'What', 'About', 'Reason'], body), note), h('div', { style: 'margin-top:12px' }, more));
+    h('div', { class: 'card' }, table(AUDIT_HEAD, body, 'audit'), note), h('div', { style: 'margin-top:12px' }, more));
   load(true);
 }
 
@@ -468,22 +475,35 @@ async function viewTeam() {
   async function draw() {
     let t;
     try { t = await adm('GET', '/team'); } catch (ex) { return mount(out, h('div', { class: 'error' }, ex.message)); }
+    const tierName = (k) => (t.tiers[k] || k).split(':')[0];
+    const tierSelect = (cur, id) => h('select', { class: 'input', id, 'aria-label': 'Tier' }, t.tier_order.map((k) => h('option', { value: k, selected: k === cur }, tierName(k))));
     const email = h('input', { class: 'input', type: 'email', id: 'tm-email', placeholder: 'name@company.com', autocomplete: 'off', autocapitalize: 'none', 'aria-label': 'Email address' });
-    const add = t.can_manage && h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); change({ title: 'Add a support person', text: 'They can sign in at this page with ' + (email.value.trim() || 'that address') + ' once they have set up two-step sign-in. They can do everything here except change the team and delete accounts.', confirmLabel: 'Add them' },
-      (v) => adm('POST', '/team', { email: email.value, reason: v.reason }), draw, 'Added. Tell them to sign in at this page.'); } }, email, h('button', { class: 'btn primary', type: 'submit' }, 'Add by email'));
+    const tier = tierSelect('care', 'tm-tier');
+    const add = t.can_manage && h('form', { class: 'search team-add', onsubmit: (e) => { e.preventDefault(); change({ title: 'Add a ' + tierName(tier.value) + ' person', text: 'They can sign in at this page with ' + (email.value.trim() || 'that address') + ' once they have set up two-step sign-in. ' + (t.tiers[tier.value] || ''), confirmLabel: 'Add them' },
+      (v) => adm('POST', '/team', { email: email.value, tier: tier.value, reason: v.reason }), draw, 'Added. Tell them to sign in at this page.'); } }, email, tier, h('button', { class: 'btn primary', type: 'submit' }, 'Add'));
     mount(out,
-      h('div', { class: 'card' }, h('h2', {}, 'Owners'), h('p', { class: 'hint' }, 'Set by an engineer. Owners manage this list and can delete accounts.'),
+      h('div', { class: 'card' }, h('h2', {}, 'Owners'), h('p', { class: 'hint' }, 'Set by an engineer. Owners can do everything, including managing this list and deleting accounts.'),
         table(['Email'], t.owners.map((o) => h('tr', {}, h('td', {}, o.identifier))))),
       h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', {}, 'Support people (' + t.support.length + ' of ' + t.max_support + ')'),
-        h('p', { class: 'hint' }, 'They can find people, passes, invites and events and fix problems, and everything they do is in the audit log. They cannot change this list or delete accounts. Removing someone ends their access on their next click.'),
+        h('p', { class: 'hint' }, 'Each person has a tier that decides what they can do. Everything they do is in the audit log. Changes and removals take effect on their next click.'),
         add,
-        t.support.length ? table(['Email', 'Added', 'By', ''], t.support.map((m) => h('tr', {}, h('td', {}, m.identifier), h('td', {}, when(m.added_at, { dateStyle: 'medium' })), h('td', {}, m.added_by),
-          h('td', {}, t.can_manage ? h('button', { class: 'btn danger small', type: 'button', onclick: () => change({ title: 'Remove ' + m.identifier, text: 'They are signed out and lose access to the support console straight away.', confirmLabel: 'Remove them', danger: true }, (v) => adm('POST', '/team/' + m.id + '/remove', { reason: v.reason }), draw, 'Removed') }, 'Remove') : '')))) : empty('No support people yet.'),
-        !t.can_manage ? h('p', { class: 'hint' }, 'Only an owner can add or remove people.') : null),
+        t.support.length ? table(['Email', 'Tier', 'Added', 'By', ''], t.support.map((m) => h('tr', {}, h('td', {}, m.identifier), h('td', {}, badge(tierName(m.tier), 'ok')), h('td', {}, when(m.added_at, { dateStyle: 'medium' })), h('td', {}, m.added_by),
+          h('td', {}, t.can_manage ? h('div', { class: 'row' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => tierDialog(m, t, tierName, draw) }, 'Change tier'), h('button', { class: 'btn danger small', type: 'button', onclick: () => change({ title: 'Remove ' + m.identifier, text: 'They are signed out and lose access to the support console straight away.', confirmLabel: 'Remove them', danger: true }, (v) => adm('POST', '/team/' + m.id + '/remove', { reason: v.reason }), draw, 'Removed') }, 'Remove')) : '')))) : empty('No support people yet.'),
+        !t.can_manage ? h('p', { class: 'hint' }, 'Only an owner can add, change or remove people.') : null),
+      h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', {}, 'What each tier can do'),
+        h('dl', { class: 'kv tiers' }, ['owner'].concat(t.tier_order).map((k) => [h('dt', {}, tierName(k)), h('dd', {}, (t.tiers[k] || '').split(': ').slice(1).join(': '))]))),
       t.removed.length ? h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', {}, 'Recently removed'), table(['Email', 'Removed', 'By'], t.removed.map((m) => h('tr', {}, h('td', {}, m.identifier), h('td', {}, when(m.removed_at, { dateStyle: 'medium' })), h('td', {}, m.removed_by))))) : null);
   }
-  shell('team', h('h1', {}, 'Team'), h('p', { class: 'lede' }, 'Who can open this console. Everyone signs in with a verified email and a second step.'), out);
+  shell('team', h('h1', {}, 'Team'), h('p', { class: 'lede' }, 'Who can open this console, and what each person can do. Everyone signs in with a verified email and a second step.'), out);
   draw();
+}
+// Changing a tier asks for the new tier and a reason.
+function tierDialog(m, t, tierName, again) {
+  const sel = h('select', { class: 'input', id: 'dlg-tier', 'aria-label': 'New tier' }, t.tier_order.map((k) => h('option', { value: k, selected: k === m.tier }, tierName(k))));
+  const note = h('p', { class: 'hint' }, t.tiers[m.tier] || '');
+  sel.addEventListener('change', () => { note.textContent = t.tiers[sel.value] || ''; });
+  change({ title: 'Change tier for ' + m.identifier, text: 'Takes effect on their next click.', confirmLabel: 'Change tier', nodes: [sel, note] },
+    (v) => adm('POST', '/team/' + m.id + '/tier', { tier: sel.value, reason: v.reason }), again, 'Tier changed');
 }
 
 boot();
