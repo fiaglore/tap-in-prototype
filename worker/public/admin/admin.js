@@ -14,8 +14,13 @@ const ACTIONS = {
   'user.view': 'Opened a person’s page', 'user.export': 'Exported a person’s data', 'user.sign_out': 'Signed a person out everywhere', 'user.send_link': 'Emailed a sign-in link',
   'user.clear_limits': 'Cleared sign-in limits', 'user.rename': 'Fixed a name', 'user.suspend': 'Suspended an account', 'user.restore': 'Restored an account', 'user.delete': 'Deleted an account',
   'pass.revoke': 'Revoked a pass', 'pass.restore': 'Restored a pass', 'invite.lookup': 'Looked up an invite', 'invite.revoke': 'Revoked an invite',
-  'event.unlist': 'Took an event off the public list', 'event.relist': 'Put an event back on the public list'
+  'event.unlist': 'Took an event off the public list', 'event.relist': 'Put an event back on the public list',
+  'office.checkin_on': 'Switched an office’s self check-in on', 'office.checkin_off': 'Switched an office’s self check-in off', 'office.clear_checkin': 'Cleared a check-in so the person can try again',
+  'residence.join_on': 'Opened an estate’s join link', 'residence.join_off': 'Closed an estate’s join link', 'residence.unlock': 'Unlocked a house at the gate',
+  'residence.cancel_visit': 'Cancelled a visit', 'residence.remove_staff': 'Removed an estate manager or guard', 'residence.restore_staff': 'Restored an estate manager or guard'
 };
+const CHECKIN_WHY = { outside_location: 'Outside the office area', no_gps: 'No location sent', weak_gps: 'Location too vague', selfie_required: 'Selfie missing', unknown: 'No reason given' };
+const GATE_KIND = { entry: 'Let in', not_valid: 'Wrong word', locked: 'House locked', alert: 'Alert', refused: 'Turned away' };
 const naira = (k) => '₦' + (k / 100).toLocaleString('en-NG');
 const friendly = (ex) => ({
   runs_events: 'This person runs events or vendors. Close those with them before deleting the account.',
@@ -67,7 +72,7 @@ async function signOut() { await post('/auth/logout').catch(() => {}); me = null
 
 // ---- the frame --------------------------------------------------------------------------------------------------------
 function shell(active, ...content) {
-  const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['audit', 'Audit log']];
+  const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['audit', 'Audit log']];
   mount(root, h('div', { class: 'adm' },
     h('aside', { class: 'side' },
       h('div', { class: 'brand' }, wordmarkText(), h('small', {}, 'Support')),
@@ -81,7 +86,7 @@ function shell(active, ...content) {
 }
 function route() {
   const [, area, id] = location.hash.replace(/^#/, '').split('/');
-  const views = { overview: viewOverview, people: viewPeople, invites: viewInvites, events: viewEvents, audit: viewAudit };
+  const views = { overview: viewOverview, people: viewPeople, invites: viewInvites, events: viewEvents, offices: viewOffices, residences: viewResidences, audit: viewAudit };
   (views[area] || viewOverview)(id ? decodeURIComponent(id) : null);
 }
 window.addEventListener('hashchange', () => me && route());
@@ -306,13 +311,104 @@ async function viewEvent(id) {
       h('td', {}, t.capacity ? [t.issued + ' of ' + t.capacity, h('div', { class: 'bar' }, h('i', { style: 'width:' + Math.min(100, Math.round((t.issued / t.capacity) * 100)) + '%' }))] : t.issued + ' (no limit)'), h('td', {}, String(t.claimed)))))));
 }
 
+
+// ---- Tap In Office --------------------------------------------------------------------------------------------------------
+function searchPage(area, title, lede, placeholder, key, listPath, field, item) {
+  const input = h('input', { class: 'input', id: 'q', placeholder, 'aria-label': title, autocomplete: 'off', value: pending[key] || '' });
+  const out = h('div', { class: 'list' });
+  async function run(q) {
+    if (q.length < 2) return mount(out, empty('Type at least two characters.'));
+    mount(out, empty('Searching…'));
+    try { const r = (await adm('GET', listPath + '?q=' + encodeURIComponent(q)))[field]; mount(out, r.length ? r.map(item) : empty('Nothing matches that.')); } catch (ex) { mount(out, h('div', { class: 'error' }, ex.message)); }
+  }
+  shell(area, h('h1', {}, title), h('p', { class: 'lede' }, lede),
+    h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); pending[key] = input.value.trim(); run(pending[key]); } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Search')), out);
+  input.focus();
+  if (pending[key]) run(pending[key]);
+}
+function viewOffices(id) {
+  if (id) return viewOffice(id);
+  searchPage('offices', 'Offices', 'Someone at an office says check-in is not working? Find their office by name, id or the owner’s email.', 'Office name, id, or the owner’s email', 'offices', '/offices', 'offices',
+    (o) => h('a', { class: 'item', href: '#/offices/' + encodeURIComponent(o.id) }, h('div', {}, h('div', { class: 't' }, o.name), h('div', { class: 's' }, [o.city, 'run by ' + (o.owner_name || o.owner_email || 'someone')].filter(Boolean).join(' · '))), badge(o.checkin_enabled ? 'Self check-in on' : 'Self check-in off', o.checkin_enabled ? 'ok' : '')));
+}
+async function viewOffice(id) {
+  shell('offices', h('p', { class: 'muted' }, 'Loading…'));
+  let d;
+  try { d = await adm('GET', '/offices/' + encodeURIComponent(id)); } catch (ex) { return shell('offices', h('p', {}, h('a', { href: '#/offices' }, '← Offices')), h('div', { class: 'error' }, ex.message)); }
+  const o = d.office;
+  const again = () => viewOffice(id);
+  const base = '/offices/' + encodeURIComponent(id);
+  const selfie = { off: 'Off', random: 'Random', always: 'Every time' }[o.checkin_selfie_mode] || o.checkin_selfie_mode;
+  shell('offices',
+    h('p', {}, h('a', { href: '#/offices' }, '← Offices')),
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start;margin-bottom:10px' },
+      h('div', {}, h('h1', {}, o.name), h('p', { class: 'lede', style: 'margin:0' }, [o.venue, o.city].filter(Boolean).join(', ') || 'No address')),
+      h('div', { class: 'row' }, badge(o.checkin_enabled ? 'Self check-in on' : 'Self check-in off', o.checkin_enabled ? 'ok' : ''), o.absence_alerts ? badge('Absence alerts') : null)),
+    h('div', { class: 'card' }, h('h2', {}, 'What you can do'), h('div', { class: 'actions' },
+      h('button', { class: 'btn ' + (o.checkin_enabled ? 'danger' : 'primary') + ' small', type: 'button',
+        onclick: () => change(o.checkin_enabled ? { title: 'Switch self check-in off', text: 'Staff can no longer check in from their phones. Door scans still work. Use this when a wrong office location is turning everyone away, and ask the office to fix it.', confirmLabel: 'Switch it off', danger: true } : { title: 'Switch self check-in on', text: 'Staff can check in from their phones again.', confirmLabel: 'Switch it on' },
+          (v) => adm('POST', base + '/checkin', { enabled: !o.checkin_enabled, reason: v.reason }), again, o.checkin_enabled ? 'Self check-in is off' : 'Self check-in is on') }, o.checkin_enabled ? 'Switch self check-in off' : 'Switch self check-in on'),
+      h('a', { class: 'btn ghost small', href: '#/events/' + encodeURIComponent(id) }, 'Open as an event'))),
+    h('div', { class: 'cols' },
+      h('div', { class: 'card' }, h('h2', {}, 'Who runs it'), kv([['Owner', personLink(o.owner_id, o.owner_name || 'No name')], ['Email', o.owner_email || '—'], ['Phone', o.owner_phone || '—'],
+        ['Admins and staff added', d.members.length ? d.members.map((m) => m.identifier + ' (' + m.role + ')').join(', ') : 'None'], ['Office id', h('span', { class: 'mono' }, o.id)]])),
+      h('div', { class: 'card' }, h('h2', {}, 'How check-in is set up'), kv([['Office location', o.has_location ? 'Set' : badge('Not set', 'bad')], ['Allowed distance', o.checkin_radius_m + ' m'], ['Worst location accuracy allowed', o.checkin_max_accuracy_m + ' m'], ['Live selfie', selfie],
+        ['Absence alerts', o.absence_alerts ? 'After ' + o.absence_delay_min + ' min' : 'Off'], ['People with a pass', d.passes.active + ' active, ' + d.passes.revoked + ' revoked']]))),
+    d.groups.length ? h('div', { class: 'card' }, h('h2', {}, 'Access groups'), table(['Group', 'People'], d.groups.map((g) => h('tr', {}, h('td', {}, g.name), h('td', {}, String(g.people)))))) : null,
+    h('div', { class: 'card' }, h('h2', {}, 'Check-ins, last 7 days'),
+      h('p', { class: 'hint' }, d.checkins.week.ok + ' accepted, ' + d.checkins.week.rejected + ' refused.' + (d.checkins.rejected_reasons.length ? ' Refused because: ' + d.checkins.rejected_reasons.map((r) => (CHECKIN_WHY[r.reason] || r.reason) + ' (' + r.n + ')').join(', ') + '.' : '')),
+      d.checkins.recent.length ? table(['When', 'Person', 'Result', 'Distance', ''], d.checkins.recent.map((c) => h('tr', {},
+        h('td', {}, when(c.at)), h('td', {}, personLink(c.user_id, c.name || c.email || c.user_id)),
+        h('td', {}, badge(c.status === 'ok' ? 'Accepted' : 'Refused: ' + (CHECKIN_WHY[c.reason] || c.reason || 'unknown'), c.status === 'ok' ? 'ok' : 'bad'), c.flags ? h('div', { class: 'hint' }, c.flags.replace(/,/g, ', ').replace(/_/g, ' ')) : null),
+        h('td', {}, c.distance_m != null ? c.distance_m + ' m' + (c.accuracy_m != null ? ' (±' + c.accuracy_m + ' m)' : '') : '—'),
+        h('td', {}, c.status === 'ok' ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => change({ title: 'Clear this check-in', text: 'Removes this accepted check-in so ' + (c.name || 'they') + ' can check in again today. Their door-scan record stays.', confirmLabel: 'Clear it' }, (v) => adm('POST', base + '/checkins/' + c.id + '/clear', { reason: v.reason }), again, 'Check-in cleared') }, 'Let them try again') : null)))) : empty('No check-ins yet.')));
+}
+
+// ---- Tap In Residence -----------------------------------------------------------------------------------------------------------
+function viewResidences(id) {
+  if (id) return viewResidence(id);
+  searchPage('residences', 'Estates', 'Someone says the gate, a visit word or the join link is not working? Find their estate by name, city, id or the owner’s email.', 'Estate name, city, id, or the owner’s email', 'residences', '/residences', 'residences',
+    (r) => h('a', { class: 'item', href: '#/residences/' + encodeURIComponent(r.id) }, h('div', {}, h('div', { class: 't' }, r.name), h('div', { class: 's' }, [r.city, r.units + (r.units === 1 ? ' house' : ' houses'), 'run by ' + (r.owner_name || r.owner_email || 'someone')].filter(Boolean).join(' · '))), badge(r.join_enabled ? 'Join link on' : 'Join link off', r.join_enabled ? 'ok' : '')));
+}
+async function viewResidence(id) {
+  shell('residences', h('p', { class: 'muted' }, 'Loading…'));
+  let d;
+  try { d = await adm('GET', '/residences/' + encodeURIComponent(id)); } catch (ex) { return shell('residences', h('p', {}, h('a', { href: '#/residences' }, '← Estates')), h('div', { class: 'error' }, ex.message)); }
+  const r = d.residence;
+  const again = () => viewResidence(id);
+  const base = '/residences/' + encodeURIComponent(id);
+  shell('residences',
+    h('p', {}, h('a', { href: '#/residences' }, '← Estates')),
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start;margin-bottom:10px' },
+      h('div', {}, h('h1', {}, r.name), h('p', { class: 'lede', style: 'margin:0' }, [r.address, r.city].filter(Boolean).join(', ') || 'No address')),
+      h('div', { class: 'row' }, badge(r.join_enabled ? 'Join link on' : 'Join link off', r.join_enabled ? 'ok' : ''), d.locked_houses.length ? badge(d.locked_houses.length + ' locked', 'bad') : null)),
+    h('div', { class: 'card' }, h('h2', {}, 'What you can do'), h('div', { class: 'actions' },
+      h('button', { class: 'btn ' + (r.join_enabled ? 'danger' : 'primary') + ' small', type: 'button',
+        onclick: () => change(r.join_enabled ? { title: 'Close the join link', text: 'Nobody can request to join through the estate’s link until it is opened again. Use this if the link was shared somewhere it should not be.', confirmLabel: 'Close the link', danger: true } : { title: 'Open the join link', text: 'Residents can request to join with the estate’s link again.', confirmLabel: 'Open the link' },
+          (v) => adm('POST', base + '/join', { enabled: !r.join_enabled, reason: v.reason }), again, r.join_enabled ? 'Join link closed' : 'Join link open') }, r.join_enabled ? 'Close the join link' : 'Open the join link'))),
+    h('div', { class: 'grid tiles', style: 'margin-bottom:16px' },
+      [[d.counts.units, 'Houses'], [d.counts.residents, 'Residents'], [d.counts.unclaimed, 'Not signed in yet'], [d.counts.active_visits, 'Visits active'], [d.counts.pending_join_requests, 'Waiting to join']].map(([n, l]) => h('div', { class: 'tile' }, h('b', {}, String(n)), h('span', {}, l)))),
+    d.locked_houses.length ? h('div', { class: 'card' }, h('h2', {}, 'Houses locked by wrong words'), h('p', { class: 'hint' }, 'The gate stopped taking words for these houses after repeated wrong tries. It clears by itself in ten minutes. Unlock it if the resident is stuck at the gate right now.'),
+      table(['House', 'Wrong tries', ''], d.locked_houses.map((x) => h('tr', {}, h('td', {}, x.label), h('td', {}, String(x.wrong)),
+        h('td', {}, h('button', { class: 'btn primary small', type: 'button', onclick: () => change({ title: 'Unlock ' + x.label, text: 'The gate takes words for this house again straight away. The wrong tries are cleared.', confirmLabel: 'Unlock the house' }, (v) => adm('POST', base + '/units/' + x.id + '/unlock', { reason: v.reason }), again, 'House unlocked') }, 'Unlock')))))) : null,
+    h('div', { class: 'cols' },
+      h('div', { class: 'card' }, h('h2', {}, 'Who runs it'), kv([['Owner', personLink(r.owner_id, r.owner_name || 'No name')], ['Email', r.owner_email || '—'], ['Phone', r.owner_phone || '—'], ['Estate id', h('span', { class: 'mono' }, r.id)]])),
+      h('div', { class: 'card' }, h('h2', {}, 'Managers and guards'), d.staff.length ? table(['Person', 'Role', ''], d.staff.map((m) => h('tr', {}, h('td', {}, m.name ? m.name + ' · ' + m.identifier : m.identifier), h('td', {}, m.role === 'manager' ? 'Manager' : 'Guard', m.status === 'removed' ? [' ', badge('Removed', 'bad')] : null),
+        h('td', {}, h('button', { class: 'btn ghost small', type: 'button', onclick: () => change(m.status === 'active' ? { title: 'Remove ' + (m.name || m.identifier), text: 'They lose access to the estate’s console straight away.', confirmLabel: 'Remove them', danger: true } : { title: 'Restore ' + (m.name || m.identifier), text: 'They can use the estate’s console again.', confirmLabel: 'Restore them' }, (v) => adm('POST', base + '/staff/' + m.id + '/status', { status: m.status === 'active' ? 'removed' : 'active', reason: v.reason }), again, m.status === 'active' ? 'Removed' : 'Restored') }, m.status === 'active' ? 'Remove' : 'Restore'))))) : empty('Nobody added yet.'))),
+    h('div', { class: 'card' }, h('h2', {}, 'Visits that are active'), h('p', { class: 'hint' }, 'The visit words are never shown here. Cancel a visit that should not be valid any more.'),
+      d.active_visits.length ? table(['House', 'Visit', 'Valid', ''], d.active_visits.map((v) => h('tr', {}, h('td', {}, v.house), h('td', {}, [v.type, v.name].filter(Boolean).join(' · '), h('div', { class: 'hint' }, v.entry_mode + ', ' + v.headcount + (v.headcount === 1 ? ' person' : ' people'))),
+        h('td', {}, when(v.valid_from) + (v.valid_until ? ' to ' + when(v.valid_until) : ' onwards')),
+        h('td', {}, h('button', { class: 'btn danger small', type: 'button', onclick: () => change({ title: 'Cancel this visit', text: 'The visitor’s word stops working at the gate straight away.', confirmLabel: 'Cancel the visit', danger: true }, (x) => adm('POST', base + '/visits/' + v.id + '/cancel', { reason: x.reason }), again, 'Visit cancelled') }, 'Cancel'))))) : empty('No active visits.')),
+    h('div', { class: 'card' }, h('h2', {}, 'At the gate, most recent'), d.gate.length ? table(['When', 'House', 'What happened', 'Count'], d.gate.map((g) => h('tr', {}, h('td', {}, when(g.at)), h('td', {}, g.house || '—'), h('td', {}, badge(GATE_KIND[g.kind] || g.kind, g.kind === 'entry' ? 'ok' : g.kind === 'alert' || g.kind === 'locked' ? 'bad' : '')), h('td', {}, g.expected != null ? g.arrived + ' of ' + g.expected : '—')))) : empty('Nothing at the gate yet.')));
+}
+
 // ---- the audit log ------------------------------------------------------------------------------------------------------
 async function viewAudit() {
   const body = h('tbody', {});
   const more = h('button', { class: 'btn ghost', type: 'button' }, 'Load more');
   const note = h('p', { class: 'muted' }, 'Loading…');
   let next = null;
-  const targetOf = (e) => (e.target_type === 'user' ? personLink(e.target_id, 'person ' + e.target_id.slice(0, 6)) : e.target_type === 'event' ? h('a', { href: '#/events/' + encodeURIComponent(e.target_id) }, 'event ' + e.target_id.slice(0, 6)) : e.target_type ? e.target_type + ' ' + (e.target_id || '').slice(0, 6) : '');
+  const targetOf = (e) => (e.target_type === 'user' ? personLink(e.target_id, 'person ' + e.target_id.slice(0, 6)) : e.target_type === 'event' ? h('a', { href: '#/events/' + encodeURIComponent(e.target_id) }, 'event ' + e.target_id.slice(0, 6)) : e.target_type === 'office' ? h('a', { href: '#/offices/' + encodeURIComponent(e.target_id) }, 'office ' + e.target_id.slice(0, 6)) : e.target_type === 'residence' ? h('a', { href: '#/residences/' + encodeURIComponent(e.target_id) }, 'estate ' + e.target_id.slice(0, 6)) : e.target_type ? e.target_type + ' ' + (e.target_id || '').slice(0, 6) : '');
   async function load(first) {
     more.disabled = true;
     try {
