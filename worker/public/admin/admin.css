@@ -122,3 +122,8 @@ body[data-noops] .main[data-view="offices"] .search button,body[data-noops] .mai
 .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
 .dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}.dot.warn{background:var(--warn)}.dot.off{background:var(--line)}
 @media(max-width:640px){.health-row{grid-template-columns:12px minmax(0,1fr)}.health-row span:last-child{grid-column:2}}
+
+.note{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);font-size:14px}
+.stack{display:grid;gap:10px}
+.item .grow>b,.item .grow>span{display:block}
+.item .grow>span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
