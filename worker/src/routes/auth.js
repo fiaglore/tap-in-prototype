@@ -7,6 +7,7 @@ import { audience } from '../lib/hosts.js';
 import { isFull, record, release, take } from '../lib/limits.js';
 import { currentUser, endSession, publicUser, startSession } from '../lib/session.js';
 import { setState } from '../lib/state.js';
+import { staffList } from '../lib/staff.js';
 
 const OTP_TTL = 600; // 10 minutes
 const OTP_MAX_ATTEMPTS = 5;
@@ -22,6 +23,26 @@ function appChallenge(v) {
   return v;
 }
 const appLoginHash = (env, challenge) => hmacHex(env.SECRET_PEPPER, 'applogin|' + challenge);
+
+// POST /api/auth/staff/request  { identifier }   the sign-in the Tap In Support console and app use.
+// Only people on the team are sent a link or code. Anyone else gets exactly the same answer and nothing is sent, no account is made and
+// nothing is recorded, so this cannot be used to find out who is on the team, or to sign up. (The console also refuses anyone not on the
+// team after sign-in, whichever way they signed in.)
+export async function staffOtpRequest(ctx) {
+  const { request, env } = ctx;
+  const body = await readJson(request);
+  const id = parseIdentifier(body.identifier);
+  if (!id) throw new HttpError(400, 'invalid_identifier', 'Enter a valid phone number or email address.');
+  appChallenge(body.app_challenge);
+  let onTeam = staffList(env).includes(id.value);
+  if (!onTeam && id.kind === 'email') {
+    try { onTeam = !!(await env.DB.prepare('SELECT 1 AS x FROM staff_members WHERE identifier = ?1 AND removed_at IS NULL').bind(id.value).first()); } catch { onTeam = false; }
+  }
+  if (onTeam) return otpRequest({ ...ctx, request: new Request(request.url, { method: 'POST', headers: request.headers, body: JSON.stringify(body) }) });
+  // Not on the team: look the same as a real request, but send nothing. Still limited per network so it cannot be used to flood.
+  if (!(await take(env.DB, 'otp:ip:' + clientIp(request), OTP_REQUESTS_PER_NETWORK, 900))) throw new HttpError(429, 'rate_limited', 'Too many sign-in requests from this network just now. Try again in a few minutes.');
+  return json(isFirebase(env) ? { ok: true, channel: 'email-link', expires_in: 3600 } : { ok: true, channel: id.kind === 'email' ? 'email' : 'sms', expires_in: OTP_TTL });
+}
 
 // POST /api/auth/otp/request  { identifier }
 // Same response whether or not the person already has an account, so this cannot be used to find out who is registered.

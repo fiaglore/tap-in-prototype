@@ -69,6 +69,15 @@ td .btn,.actions .btn{white-space:nowrap}
   .side .navs::-webkit-scrollbar{display:none}
   .side a.nav{flex:none;padding:7px 12px;border-radius:99px;font-size:13px;white-space:nowrap}
 }
+
+/* the Tap In Support lockup (sidebar, and above the sign-in, two-step and no-access cards): follows the light/dark theme */
+.brand-top{margin:0 0 18px}
+.brand-top svg.wm,.side .brand svg.wm{width:auto;fill:var(--fg)}
+.brand-top svg.wm{height:56px}
+.side .brand svg.wm{height:44px}
+.brand-top svg.wm .wm-n,.side .brand svg.wm .wm-n{fill:var(--signal)}
+.brand-top svg.wm .wm-cut,.side .brand svg.wm .wm-cut{fill:var(--ink)}
+.brand-top svg.wm .wm-res-text,.side .brand svg.wm .wm-res-text{fill:var(--signal)}
 }
 
 .side .navs{display:flex;flex-direction:column;gap:6px}
@@ -127,3 +136,7 @@ body[data-noops] .main[data-view="offices"] .search button,body[data-noops] .mai
 .stack{display:grid;gap:10px}
 .item .grow>b,.item .grow>span{display:block}
 .item .grow>span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+
+.getapp{margin-top:14px}
+.getapp .hint{margin:0 0 8px}
+.getapp .row{margin-bottom:8px}

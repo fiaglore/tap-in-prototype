@@ -39,6 +39,7 @@ import { requireStaff } from './lib/staff.js';
 import { enforceTier } from './lib/tiers.js';
 import * as adminSupport from './routes/admin-support.js';
 import * as adminRequests from './routes/admin-requests.js';
+import * as adminOrders from './routes/admin-orders.js';
 import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
@@ -56,6 +57,7 @@ import { NOTICE_KEEP_DAYS } from './routes/residence-notices.js';
 const ROUTES = [
   ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), office_url: env.OFFICE_HOST ? `https://${String(env.OFFICE_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
   ['POST', '/api/auth/otp/request', 'none', auth.otpRequest],
+  ['POST', '/api/auth/staff/request', 'none', auth.staffOtpRequest],
   ['POST', '/api/auth/otp/verify', 'none', auth.otpVerify],
   ['POST', '/api/auth/email-link/complete', 'none', auth.emailLinkComplete],
   ['POST', '/api/auth/app/redeem', 'none', auth.appRedeem],
@@ -299,6 +301,9 @@ const ROUTES = [
   ['GET', '/api/admin/data-requests', 'staff', adminRequests.listRequests],
   ['POST', '/api/admin/data-requests', 'staff', adminRequests.createRequest],
   ['POST', '/api/admin/data-requests/:id/update', 'staff', adminRequests.updateRequest],
+  ['GET', '/api/admin/orders', 'staff', adminOrders.searchOrders],
+  ['GET', '/api/admin/orders/attention', 'staff', adminOrders.attention],
+  ['GET', '/api/admin/orders/:id', 'staff', adminOrders.getOrder],
   ['GET', '/api/admin/health', 'staff', adminSupport.health],
   ['POST', '/api/admin/health/test-email', 'staff', adminSupport.testEmail],
   ['POST', '/api/admin/team/:id/tier', 'staff', admin.setSupportTier],

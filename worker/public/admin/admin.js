@@ -16,7 +16,7 @@ const ACTIONS = {
   'user.view': 'Opened a person’s page', 'user.export': 'Exported a person’s data', 'user.sign_out': 'Signed a person out everywhere', 'user.send_link': 'Emailed a sign-in link',
   'user.clear_limits': 'Cleared sign-in limits', 'user.rename': 'Fixed a name', 'user.suspend': 'Suspended an account', 'user.restore': 'Restored an account', 'user.delete': 'Deleted an account',
   'pass.revoke': 'Revoked a pass', 'pass.restore': 'Restored a pass', 'invite.lookup': 'Looked up an invite', 'invite.revoke': 'Revoked an invite',
-  'user.note': 'Left a note', 'user.note_delete': 'Deleted a note', 'request.create': 'Logged a data request', 'request.in_progress': 'Started a data request', 'request.done': 'Finished a data request', 'request.refused': 'Declined a data request',
+  'order.view': 'Opened an order', 'user.note': 'Left a note', 'user.note_delete': 'Deleted a note', 'request.create': 'Logged a data request', 'request.in_progress': 'Started a data request', 'request.done': 'Finished a data request', 'request.refused': 'Declined a data request',
   'user.end_device': 'Signed one device out', 'user.notify_test': 'Sent a test notification', 'health.test_email': 'Sent a test email',
   'team.add': 'Added a support person', 'team.remove': 'Removed a support person', 'team.tier': 'Changed a support person’s tier',
   'event.unlist': 'Took an event off the public list', 'event.relist': 'Put an event back on the public list',
@@ -54,21 +54,33 @@ async function boot() {
     // Staff must pass a second step. They are on the team list, so the server says why.
     if (ex.status === 403 && (ex.code === 'mfa_required' || ex.code === 'mfa_setup_required')) {
       const box = h('div', { class: 'card' });
-      mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, h('p', { class: 'eyebrow' }, 'Tap In team'), box));
+      mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, lockup(), box));
       return ex.code === 'mfa_required' ? mfaVerify(box, { onDone: () => boot() }) : mfaSetup(box, { onDone: () => boot() });
     }
     return mount(root, h('main', { class: 'main' }, h('div', { class: 'error' }, ex.message)));
   }
   route();
 }
+const lockup = () => h('div', { class: 'brand-top', role: 'img', 'aria-label': 'Tap In Support' }, wordmarkText());
+// Get the app: install it from the browser, or download the Android app. Not shown inside the app itself.
+const APK = 'https://github.com/fiaglore/tap-in-prototype/releases/download/support-latest/tap-in-support.apk';
+function getTheApp() {
+  if (document.documentElement.classList.contains('is-native')) return null;
+  const T = window.TapInstall || {};
+  const android = /android/i.test(navigator.userAgent);
+  const install = h('button', { class: 'btn ghost small', type: 'button', 'data-install': '', hidden: !(T.canPrompt && T.canPrompt()) }, 'Install as an app');
+  return h('div', { class: 'getapp' }, h('p', { class: 'hint' }, 'Use it as an app on your phone or computer.'),
+    h('div', { class: 'row' }, install, android ? h('a', { class: 'btn ghost small', href: APK, rel: 'noopener' }, 'Get the Android app') : null),
+    T.ios && !(T.standalone && T.standalone()) ? h('p', { class: 'hint' }, 'On iPhone: tap Share, then Add to Home Screen.') : null);
+}
 function signIn() {
   const box = h('div', { class: 'card' });
-  mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, h('p', { class: 'eyebrow' }, 'Tap In team'), box));
-  signInFlow(box, { title: 'Team sign in', lede: 'Sign in with your Tap In team email. This area is only for the team.', onDone: () => boot() });
+  mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, lockup(), box, getTheApp()));
+  signInFlow(box, { title: 'Team sign in', lede: 'Only the Tap In team can sign in here. Use your team email: if it is on the team, a link is sent to it. Nothing is sent to any other address.', requestPath: '/auth/staff/request', onDone: () => boot() });
 }
 function noAccess(who) {
   mount(root, h('main', { class: 'main', style: 'max-width:520px;margin:8vh auto 0' },
-    h('div', { class: 'card' }, h('h1', {}, 'No access'),
+    lockup(), h('div', { class: 'card' }, h('h1', {}, 'No access'),
       h('p', { class: 'lede', style: 'margin-top:8px' }, 'You are signed in as ' + (who.identifier || 'someone') + ', but this account cannot open the support console.'),
       h('p', { class: 'hint' }, 'Either it is not on the team list, or your admin session is older than 8 hours. Sign out and sign in again. If this keeps happening, ask an engineer to add your email to the team list.'),
       h('button', { class: 'btn primary', style: 'margin-top:14px', type: 'button', onclick: signOut }, 'Sign out'))));
@@ -77,11 +89,12 @@ async function signOut() { await post('/auth/logout').catch(() => {}); me = null
 
 // ---- the frame --------------------------------------------------------------------------------------------------------
 function shell(active, ...content) {
-  const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['requests', 'Requests'], ['team', 'Team'], ['audit', 'Audit log']];
+  const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['orders', 'Orders'], ['requests', 'Requests'], ['team', 'Team'], ['audit', 'Audit log']];
+  const navShown = nav.filter(([k]) => k !== 'orders' || allowed('orders'));
   mount(root, h('div', { class: 'adm' },
     h('aside', { class: 'side' },
-      h('div', { class: 'brand' }, wordmarkText(), h('small', {}, 'Support')),
-      h('nav', { class: 'navs', 'aria-label': 'Support console' }, nav.map(([k, label]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': active === k ? 'page' : null }, label))),
+      h('div', { class: 'brand' }, wordmarkText()),
+      h('nav', { class: 'navs', 'aria-label': 'Support console' }, navShown.map(([k, label]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': active === k ? 'page' : null }, label))),
       h('div', { class: 'me' },
         h('span', { class: 'me-who' }, 'Signed in as ', h('b', {}, me.staff.identifier), ' · ' + (me.staff.tier_label || '')),
         h('span', { class: 'me-ends' }, 'Session ends ' + when(me.session_expires)),
@@ -92,7 +105,7 @@ function shell(active, ...content) {
 }
 function route() {
   const [, area, id] = location.hash.replace(/^#/, '').split('/');
-  const views = { overview: viewOverview, people: viewPeople, invites: viewInvites, events: viewEvents, offices: viewOffices, residences: viewResidences, requests: viewRequests, team: viewTeam, audit: viewAudit };
+  const views = { overview: viewOverview, people: viewPeople, invites: viewInvites, events: viewEvents, offices: viewOffices, residences: viewResidences, orders: viewOrders, requests: viewRequests, team: viewTeam, audit: viewAudit };
   (views[area] || viewOverview)(id ? decodeURIComponent(id) : null);
 }
 window.addEventListener('hashchange', () => me && route());
@@ -162,6 +175,7 @@ async function viewOverview() {
   try { o = await adm('GET', '/overview'); } catch (ex) { return shell('overview', h('h1', {}, 'Overview'), h('div', { class: 'error' }, ex.message)); }
   const tile = (n, label, warn = false) => h('div', { class: 'tile' + (warn ? ' warn' : '') }, h('b', {}, String(n)), h('span', {}, label));
   const reqTile = (d) => (d && d.open ? h('a', { class: 'tile' + (d.overdue ? ' warn' : ''), href: '#/requests', style: 'text-decoration:none;color:inherit' }, h('b', {}, String(d.open)), h('span', {}, 'Data requests open' + (d.overdue ? ', ' + d.overdue + ' late' : ''))) : null);
+  const ordTile = (n) => (allowed('orders') && n ? h('a', { class: 'tile warn', href: '#/orders', style: 'text-decoration:none;color:inherit' }, h('b', {}, String(n)), h('span', {}, 'Orders needing a person')) : null);
   const search = h('input', { class: 'input', id: 'q', placeholder: 'Name, email, phone or id', 'aria-label': 'Find a person' });
   const find = h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); if (search.value.trim().length < 2) return toast('Type at least two characters.'); pending.people = search.value.trim(); location.hash = '#/people'; } }, search, h('button', { class: 'btn primary', type: 'submit' }, 'Find a person'));
   let hl = null;
@@ -175,7 +189,7 @@ async function viewOverview() {
       tile(o.people.total, 'People'), tile(o.people.new_7d, 'New this week'), tile(o.people.suspended, 'Suspended', o.people.suspended > 0),
       tile(o.passes_active, 'Active passes'), tile(o.events.upcoming + ' / ' + o.events.listed, 'Upcoming / listed events'),
       tile(o.entries_24h.granted, 'Let in, last 24 hours'), tile(o.entries_24h.denied, 'Turned away, last 24 hours', o.entries_24h.denied > o.entries_24h.granted && o.entries_24h.denied > 10),
-      tile(o.sign_in.requests_last_hour, 'Sign-in requests, last hour'), reqTile(o.data_requests), tile(o.sign_in.people_rate_limited_now, 'People told “too many codes” now', o.sign_in.people_rate_limited_now > 0)),
+      tile(o.sign_in.requests_last_hour, 'Sign-in requests, last hour'), reqTile(o.data_requests), ordTile(o.orders_attention), tile(o.sign_in.people_rate_limited_now, 'People told “too many codes” now', o.sign_in.people_rate_limited_now > 0)),
     h('div', { class: 'cols' },
       h('div', { class: 'card' }, h('h2', {}, 'Why people were turned away (24 hours)'),
         o.entries_24h.denied_reasons.length ? table(['Reason', 'Times'], o.entries_24h.denied_reasons.map((r) => h('tr', {}, h('td', {}, REASONS[r.reason] || r.reason), h('td', {}, String(r.n))))) : empty('Nobody was turned away.')),
@@ -470,7 +484,7 @@ async function viewTeamAudit(nav) {
   const more = h('button', { class: 'btn ghost', type: 'button' }, 'Load more');
   const note = h('p', { class: 'muted' }, 'Loading…');
   let next = null;
-  const targetOf = (e) => (e.target_type === 'user' ? personLink(e.target_id, 'person ' + e.target_id.slice(0, 6)) : e.target_type === 'event' ? h('a', { href: '#/events/' + encodeURIComponent(e.target_id) }, 'event ' + e.target_id.slice(0, 6)) : e.target_type === 'office' ? h('a', { href: '#/offices/' + encodeURIComponent(e.target_id) }, 'office ' + e.target_id.slice(0, 6)) : e.target_type === 'residence' ? h('a', { href: '#/residences/' + encodeURIComponent(e.target_id) }, 'estate ' + e.target_id.slice(0, 6)) : e.target_type === 'request' ? h('a', { href: '#/requests' }, 'data request') : e.target_type ? e.target_type + ' ' + (e.target_id || '').slice(0, 6) : '');
+  const targetOf = (e) => (e.target_type === 'user' ? personLink(e.target_id, 'person ' + e.target_id.slice(0, 6)) : e.target_type === 'event' ? h('a', { href: '#/events/' + encodeURIComponent(e.target_id) }, 'event ' + e.target_id.slice(0, 6)) : e.target_type === 'office' ? h('a', { href: '#/offices/' + encodeURIComponent(e.target_id) }, 'office ' + e.target_id.slice(0, 6)) : e.target_type === 'residence' ? h('a', { href: '#/residences/' + encodeURIComponent(e.target_id) }, 'estate ' + e.target_id.slice(0, 6)) : e.target_type === 'order' ? h('a', { href: '#/orders/' + encodeURIComponent(e.target_id) }, 'order ' + e.target_id.slice(0, 6)) : e.target_type === 'request' ? h('a', { href: '#/requests' }, 'data request') : e.target_type ? e.target_type + ' ' + (e.target_id || '').slice(0, 6) : '');
   async function load(first) {
     more.disabled = true;
     try {
@@ -521,6 +535,44 @@ function notesCard(id) {
     box, h('div', {}, h('button', { class: 'btn primary small', type: 'submit' }, 'Add note')));
   draw();
   return h('div', { class: 'card' }, h('h2', {}, 'Notes (only the team sees these)'), list, form);
+}
+
+// ---- orders and payments (read only) -------------------------------------------------------------------------------------
+const ORDER_STATUS = { pending: 'Waiting for payment', paid: 'Paid', fulfilled: 'Tickets issued', failed: 'Failed', expired: 'Expired', review: 'Held for review', refund_due: 'Refund owed', refunding: 'Refunding', refunded: 'Refunded' };
+const orderBadge = (o) => badge(ORDER_STATUS[o.status] || o.status, o.status === 'fulfilled' || o.status === 'refunded' ? 'ok' : ['review', 'refund_due', 'refunding'].includes(o.status) || o.dispute ? 'bad' : o.status === 'paid' ? 'warn' : '');
+function viewOrders(id) {
+  if (id) return viewOrder(id);
+  const input = h('input', { class: 'input', id: 'q', placeholder: 'Order id, payment reference, or the buyer’s name, email or phone', 'aria-label': 'Find an order', autocomplete: 'off' });
+  const attn = h('div', {}), results = h('div', {});
+  const line = (o) => h('a', { class: 'item', href: '#/orders/' + encodeURIComponent(o.id) },
+    h('div', { class: 'grow' }, h('b', {}, o.event.name + ' · ' + o.qty + (o.qty === 1 ? ' ticket' : ' tickets') + ' · ' + naira(o.total_kobo)), h('span', {}, (o.buyer.name || o.buyer.identifier || 'Unknown buyer') + ' · ' + when(o.created_at, { dateStyle: 'medium', timeStyle: 'short' })), o.attention ? h('span', { style: 'color:var(--bad)' }, o.attention) : null),
+    h('div', { class: 'row' }, orderBadge(o)));
+  adm('GET', '/orders/attention').then((r) => mount(attn, h('div', { class: 'card' }, h('h2', {}, 'Needs a person' + (r.orders.length ? ' (' + r.orders.length + ')' : '')),
+    r.orders.length ? h('div', { class: 'list' }, r.orders.map(line)) : empty(r.payments_off ? 'Payments are off, so there are no orders yet.' : 'Nothing is waiting. No order is held, owed a refund, disputed or stuck.')))).catch((ex) => mount(attn, h('div', { class: 'error' }, ex.message)));
+  async function run(e) { e.preventDefault(); if (input.value.trim().length < 3) return toast('Type at least three characters.'); mount(results, empty('Looking…'));
+    try { const r = await adm('GET', '/orders?q=' + encodeURIComponent(input.value.trim())); mount(results, r.orders.length ? h('div', { class: 'list' }, r.orders.map(line)) : empty('No order matches that.')); } catch (ex) { mount(results, h('div', { class: 'error' }, friendly(ex))); } }
+  shell('orders', h('h1', {}, 'Orders and payments'), h('p', { class: 'lede' }, 'Look up what someone paid and where it stands. This page only shows; refunds and payments go through the provider.'),
+    h('form', { class: 'search', onsubmit: run }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Find')), results, attn);
+  input.focus();
+}
+async function viewOrder(id) {
+  shell('orders', h('p', { class: 'muted' }, 'Loading…'));
+  let d;
+  try { d = await adm('GET', '/orders/' + encodeURIComponent(id)); } catch (ex) { return shell('orders', h('p', {}, h('a', { href: '#/orders' }, '← Orders')), h('div', { class: 'error' }, friendly(ex))); }
+  const o = d.order, m = o.money;
+  shell('orders', h('p', {}, h('a', { href: '#/orders' }, '← Orders')),
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start' }, h('div', {}, h('h1', {}, naira(m.total_kobo)), h('p', { class: 'lede', style: 'margin:0' }, d.event.name + ' · ' + o.qty + ' × ' + o.tier + ' · ', h('span', { class: 'mono' }, o.id))), h('div', { class: 'row' }, orderBadge({ status: o.status, dispute: o.dispute }), o.dispute ? badge('Dispute ' + o.dispute, 'bad') : null)),
+    d.attention ? h('div', { class: 'notice warn' }, d.attention) : null,
+    h('div', { class: 'cols' },
+      h('div', { class: 'card' }, h('h2', {}, 'Who and what'), kv([
+        ['Buyer', d.buyer.identifier === 'Deleted account' ? 'Deleted account' : h('a', { href: '#/people/' + encodeURIComponent(d.buyer.id) }, d.buyer.name || d.buyer.identifier || 'Open their page')], ['Event', h('a', { href: '#/events/' + encodeURIComponent(d.event.id) }, d.event.name)],
+        ['Tickets issued', d.passes.issued + ' (' + d.passes.active + ' active)'], ['Provider', o.provider], ['Started', when(o.created_at)], ['Paid', o.paid_at ? when(o.paid_at) : '—'], ['Refunded', o.refunded_at ? when(o.refunded_at) : '—']])),
+      h('div', { class: 'card' }, h('h2', {}, 'The money'), kv([
+        ['Ticket price', naira(m.unit_kobo) + ' × ' + o.qty], ['Subtotal', naira(m.subtotal_kobo)], ['Buyer fee', naira(m.buyer_fee_kobo)], ['Total paid', naira(m.total_kobo)],
+        ['Tap In commission', naira(m.commission_kobo)], ['Provider fee', m.processor_fee_kobo == null ? '—' : naira(m.processor_fee_kobo)], ['Refunded', m.refunded_kobo ? naira(m.refunded_kobo) + ' (' + m.refunded_qty + ' ticket' + (m.refunded_qty === 1 ? '' : 's') + ')' : '—'],
+        ['Books', d.books_add_up === null ? 'Nothing recorded yet' : d.books_add_up ? badge('Add up', 'ok') : badge('Do not add up', 'bad')]]))),
+    d.ledger.length ? h('div', { class: 'card' }, h('h2', {}, 'Ledger'), table(['What', 'Amount', 'Why', 'When'], d.ledger.map((l) => h('tr', {}, h('td', {}, l.kind.replace('_', ' ')), h('td', {}, naira(l.amount_kobo)), h('td', {}, l.reason), h('td', {}, when(l.at)))))) : null,
+    d.payment_events.length ? h('div', { class: 'card' }, h('h2', {}, 'What the payment provider told us'), table(['Event', 'What we did', 'When'], d.payment_events.map((e) => h('tr', {}, h('td', {}, e.type), h('td', {}, e.outcome || '—'), h('td', {}, when(e.at)))))) : null);
 }
 
 // ---- data requests ------------------------------------------------------------------------------------------------------

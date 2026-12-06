@@ -1,4 +1,4 @@
-import { officeWordmark, isOfficeContext, isResidenceContext, residenceWordmark } from './brand.js';
+import { officeWordmark, isOfficeContext, isResidenceContext, residenceWordmark, isSupportContext, supportWordmark } from './brand.js';
 // Tiny element builder. Everything the server sends goes in as text nodes, never as HTML.
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -55,6 +55,7 @@ export function download(filename, text, type = 'text/csv') {
 
 // The Tap In lettering from the logo, drawn as SVG so it follows the light/dark theme.
 export function wordmarkText() {
+  if (isSupportContext()) return supportWordmark();
   if (isResidenceContext()) return residenceWordmark();
   if (isOfficeContext()) return officeWordmark();
   const s = document.createElement('span');
