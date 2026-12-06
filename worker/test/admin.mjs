@@ -304,6 +304,88 @@ await test('ordinary sign-in and sessions are unchanged for everyone else', asyn
   assert.equal((await c.post('/api/auth/logout')).status, 200); assert.equal((await c.get('/api/me')).status, 401);
 });
 
+group('Tap In Office and Tap In Residence support pages');
+const run = (sql, ...a) => env.DB.raw.prepare(sql).run(...a);
+const now = Math.floor(Date.now() / 1000);
+const hq = (await org.post('/api/events', { kind: 'workplace', name: 'Acme HQ', require_photo: false, zones: ['Door'], tiers: [{ name: 'Staff', zones: ['Door'] }] })).body;
+const staffPass = q('SELECT id FROM passes LIMIT 1') || { id: 'p1' };
+run("UPDATE events SET checkin_enabled = 1 WHERE id = ?1", hq.event.id);
+run("INSERT INTO checkins (id, event_id, pass_id, user_id, day, at, status, reason, distance_m, flags) VALUES ('ck1', ?1, ?2, ?3, 20000, ?4, 'ok', NULL, 20, ''), ('ck2', ?1, ?2, ?3, 19999, ?4, 'rejected', 'outside_location', 900, 'weak_gps')", hq.event.id, staffPass.id, ada.id, now);
+const tapSecret = "secret-selfie";
+run("UPDATE checkins SET selfie_b64 = ?1 WHERE id = 'ck1'", tapSecret);
+run("INSERT INTO estates (id, name, city, owner_id, created_at) VALUES ('es1', 'Palm Court', 'Lagos', ?1, ?2)", bola.id, now);
+run("INSERT INTO estate_units (id, estate_id, label, label_key, created_at) VALUES ('u1', 'es1', 'House 4', 'house 4', ?1)", now);
+run("INSERT INTO estate_staff (id, estate_id, identifier, name, role, created_at) VALUES ('st1', 'es1', 'guard@example.com', 'Gate Guard', 'security', ?1)", now);
+run("INSERT INTO visits (id, estate_id, unit_id, created_by, type, name, valid_from, word_hash, word_enc, created_at) VALUES ('v1', 'es1', 'u1', ?1, 'guest', 'Uncle Tunde', ?2, 'hash', 'ENCRYPTEDWORD', ?2)", bola.id, now);
+for (let i = 0; i < 3; i++) run("INSERT INTO gate_events (id, estate_id, unit_id, kind, at) VALUES (?1, 'es1', 'u1', 'not_valid', ?2)", 'g' + i, now - 30);
+
+await test('the Office and Residence pages are for the team only', async () => {
+  for (const c of [ada, org, bola]) for (const p of ['/offices?q=ac', '/offices/' + hq.event.id, '/residences?q=pa', '/residences/es1']) assert.equal((await c.get('/api/admin' + p)).status, 404, p);
+  for (const p of ['/offices/' + hq.event.id + '/checkin', '/residences/es1/join', '/residences/es1/units/u1/unlock', '/residences/es1/visits/v1/cancel']) assert.equal((await ada.post('/api/admin' + p, { enabled: false, reason })).status, 404, p);
+});
+await test('an office can be found and its check-in trouble read: who, what was refused, why', async () => {
+  const f = await staff.get('/api/admin/offices?q=acme'); assert.equal(f.status, 200); assert.equal(f.body.offices[0].id, hq.event.id);
+  assert.equal((await staff.get('/api/admin/offices?q=a')).status, 400);
+  assert.equal((await staff.get('/api/admin/offices?q=Palm')).body.offices.length, 0, 'an estate is not an office');
+  const d = (await staff.get('/api/admin/offices/' + hq.event.id)).body;
+  assert.equal(d.checkins.week.ok, 1); assert.equal(d.checkins.recent.length, 2);
+  assert.equal(d.checkins.recent.find((c) => c.status === 'rejected').reason, 'outside_location');
+  assert.ok(!JSON.stringify(d).includes(tapSecret), 'no selfie leaves the office');
+  assert.ok(!JSON.stringify(d).includes(hq.gate_key || 'no-key-set'), 'no gate key either');
+});
+await test('self check-in can be switched off and on, with a reason, and it is logged', async () => {
+  const p = '/api/admin/offices/' + hq.event.id + '/checkin';
+  assert.equal((await staff.post(p, { enabled: false })).status, 400, 'a reason is needed');
+  assert.equal((await staff.post(p, { enabled: false, reason })).status, 200);
+  assert.equal(q('SELECT checkin_enabled AS v FROM events WHERE id = ?1', hq.event.id).v, 0);
+  assert.equal((await staff.post(p, { enabled: false, reason })).status, 409);
+  assert.equal((await staff.post(p, { enabled: true, reason })).status, 200);
+  assert.equal(q("SELECT COUNT(*) AS n FROM audit_log WHERE action IN ('office.checkin_off', 'office.checkin_on') AND target_id = ?1 AND reason = ?2", hq.event.id, reason).n, 2);
+});
+await test('an accepted check-in can be cleared so the person can try again; a refused one cannot', async () => {
+  const base = '/api/admin/offices/' + hq.event.id + '/checkins/';
+  assert.equal((await staff.post(base + 'ck2/clear', { reason })).status, 409);
+  assert.equal((await staff.post(base + 'nope/clear', { reason })).status, 404);
+  assert.equal((await staff.post(base + 'ck1/clear', {})).status, 400);
+  assert.equal((await staff.post(base + 'ck1/clear', { reason })).status, 200);
+  assert.equal(q("SELECT COUNT(*) AS n FROM checkins WHERE id = 'ck1'").n, 0);
+  assert.equal(q("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'office.clear_checkin'").n, 1);
+});
+await test('an estate can be found and read: its people, active visits (never the words), locked houses and the gate', async () => {
+  const f = await staff.get('/api/admin/residences?q=palm'); assert.equal(f.body.residences[0].id, 'es1'); assert.equal(f.body.residences[0].units, 1);
+  assert.equal((await staff.get('/api/admin/residences?q=acme')).body.residences.length, 0);
+  const d = (await staff.get('/api/admin/residences/es1')).body;
+  assert.equal(d.counts.units, 1); assert.equal(d.counts.active_visits, 1); assert.equal(d.staff.length, 1);
+  assert.deepEqual(d.locked_houses.map((x) => x.label), ['House 4']);
+  assert.ok(!JSON.stringify(d).includes('ENCRYPTEDWORD') && !JSON.stringify(d).includes('"hash"'), 'no visit word is ever shown');
+  assert.equal((await staff.get('/api/admin/residences/missing')).status, 404);
+});
+await test('the estate join link, a locked house, a visit and a guard can each be fixed, with a reason, once', async () => {
+  const b = '/api/admin/residences/es1';
+  assert.equal((await staff.post(b + '/join', { enabled: false, reason })).status, 200);
+  assert.equal(q("SELECT join_enabled AS v FROM estates WHERE id = 'es1'").v, 0);
+  assert.equal((await staff.post(b + '/join', { enabled: false, reason })).status, 409);
+  assert.equal((await staff.post(b + '/join', { enabled: true })).status, 400);
+  assert.equal((await staff.post(b + '/units/u1/unlock', { reason })).status, 200);
+  assert.equal((await staff.get(b)).body.locked_houses.length, 0);
+  assert.equal((await staff.post(b + '/units/u1/unlock', { reason })).status, 409, 'nothing left to unlock');
+  assert.equal((await staff.post(b + '/visits/v1/cancel', { reason })).status, 200);
+  const v = q("SELECT status, word_enc FROM visits WHERE id = 'v1'"); assert.equal(v.status, 'cancelled'); assert.equal(v.word_enc, null);
+  assert.equal((await staff.post(b + '/visits/v1/cancel', { reason })).status, 409);
+  assert.equal((await staff.post(b + '/staff/st1/status', { status: 'removed', reason })).status, 200);
+  assert.equal(q("SELECT status FROM estate_staff WHERE id = 'st1'").status, 'removed');
+  assert.equal((await staff.post(b + '/staff/st1/status', { status: 'active', reason })).status, 200);
+  assert.equal((await staff.post(b + '/staff/other/status', { status: 'active', reason })).status, 404);
+  const acts = all("SELECT action FROM audit_log WHERE target_id = 'es1'").map((r) => r.action).sort();
+  assert.deepEqual(acts, ['residence.cancel_visit', 'residence.join_off', 'residence.remove_staff', 'residence.restore_staff', 'residence.unlock']);
+});
+await test('the console page has the Office and Residence tabs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const js = readFileSync(new URL('../public/admin/admin.js', import.meta.url), 'utf8');
+  assert.match(js, /\['offices', 'Office'\], \['residences', 'Residence'\]/);
+  for (const a of ['office.clear_checkin', 'residence.unlock', 'residence.cancel_visit']) assert.ok(js.includes("'" + a + "'"), a + ' reads as words in the audit log');
+});
+
 globalThis.fetch = realFetch;
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) { console.log('Failed: ' + failures.join('; ')); process.exit(1); }

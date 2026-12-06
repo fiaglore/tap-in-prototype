@@ -39,6 +39,7 @@ import { requireStaff } from './lib/staff.js';
 import { ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
+import * as adminProducts from './routes/admin-products.js';
 import * as residence from './routes/residence.js';
 import * as visits from './routes/residence-visits.js';
 import * as join from './routes/residence-join.js';
@@ -252,6 +253,16 @@ const ROUTES = [
   ['GET', '/api/admin/events', 'staff', admin.searchEvents],
   ['GET', '/api/admin/events/:id', 'staff', admin.getEvent],
   ['POST', '/api/admin/events/:id/listed', 'staff', admin.setListed],
+  ['GET', '/api/admin/offices', 'staff', adminProducts.searchOffices],
+  ['GET', '/api/admin/offices/:id', 'staff', adminProducts.getOffice],
+  ['POST', '/api/admin/offices/:id/checkin', 'staff', adminProducts.setOfficeCheckin],
+  ['POST', '/api/admin/offices/:id/checkins/:cid/clear', 'staff', adminProducts.clearOfficeCheckin],
+  ['GET', '/api/admin/residences', 'staff', adminProducts.searchResidences],
+  ['GET', '/api/admin/residences/:id', 'staff', adminProducts.getResidence],
+  ['POST', '/api/admin/residences/:id/join', 'staff', adminProducts.setResidenceJoin],
+  ['POST', '/api/admin/residences/:id/units/:uid/unlock', 'staff', adminProducts.unlockHouse],
+  ['POST', '/api/admin/residences/:id/visits/:vid/cancel', 'staff', adminProducts.cancelVisit],
+  ['POST', '/api/admin/residences/:id/staff/:sid/status', 'staff', adminProducts.setResidenceStaff],
   ['GET', '/api/admin/audit', 'staff', admin.auditLog],
   ['GET', '/api/admin/team', 'staff', admin.listTeam],
   ['POST', '/api/admin/team', 'staff', admin.addSupport],
