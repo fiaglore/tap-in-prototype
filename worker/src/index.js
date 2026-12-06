@@ -36,6 +36,7 @@ import { remindAbsences, remindEvents, remindExpiring } from './lib/reminders.js
 import { checkoutMode } from './lib/payments/provider.js';
 import { audience, routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
+import { enforceTier } from './lib/tiers.js';
 import { ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
@@ -267,6 +268,7 @@ const ROUTES = [
   ['GET', '/api/admin/audit', 'staff', admin.auditLog],
   ['GET', '/api/admin/team', 'staff', admin.listTeam],
   ['POST', '/api/admin/team', 'staff', admin.addSupport],
+  ['POST', '/api/admin/team/:id/tier', 'staff', admin.setSupportTier],
   ['POST', '/api/admin/team/:id/remove', 'staff', admin.removeSupport]
 ];
 
@@ -321,7 +323,7 @@ async function handleApi(request, env, ctx) {
     user = await currentUser(env, request);
     if (!user) throw new HttpError(401, 'unauthorised', 'Sign in to continue.');
   }
-  if (found.authLevel === 'staff') user = staff;
+  if (found.authLevel === 'staff') { enforceTier(staff, request.method, path); user = staff; }
   let key = null;
   // API keys are for programs, not browsers: no cookies, and cross-site checks do not apply (there is no ambient credential to abuse).
   if (found.authLevel === 'apikey') ({ key, user } = await authenticateKey(env, request));
