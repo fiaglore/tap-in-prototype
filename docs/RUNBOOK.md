@@ -32,7 +32,8 @@ One-time staging setup is in the comment block in `worker/wrangler.jsonc`.
 13. Migration `0026_join_link.sql` (two columns on `estates` and the `estate_join_requests` table) is read by `GET /api/residence/me` (which every Residence page calls) and by the manager's Estate tab: **apply it before deploying code that reads it**, or sign-in to every Residence side fails. It only adds. Migration `0027_unique_words.sql` (two columns on `visits` and a unique index) is read by every new visit; apply it before deploying that code too. Back up the D1 database first, as for any migration.
 14. Migration `0028_support_team.sql` (the `staff_members` table for support people added in the console) is safe to apply before or after the code: without it only owners get in, and the Team page lists nobody. Apply it first anyway so adding people works the moment the code is live.
 15. Migration `0029_support_tiers.sql` adds `staff_members.tier` (default `care`, so people already added keep what they could do). Apply it **before** the code that reads it: without the column only owners get in (support people are refused until it is applied).
-16. Migrations only ever add (apart from the one table rebuild in item 12). If a migration must be undone, restore (section 4) rather than editing it.
+16. Migration `0030_support_tools.sql` adds `sessions.device` and the `system_state` table. Apply it **before** deploying: until the column exists, signing in falls back to storing no device label (it still works), and the health card reads as 'nothing known'.
+17. Migrations only ever add (apart from the one table rebuild in item 12). If a migration must be undone, restore (section 4) rather than editing it.
 
 Rollback of code only: `npx wrangler rollback` (Cloudflare keeps recent versions). Rollback does not undo database changes.
 

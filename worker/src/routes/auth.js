@@ -6,10 +6,11 @@ import { completeSignIn, sendSignInLink } from '../lib/firebase.js';
 import { audience } from '../lib/hosts.js';
 import { isFull, record, release, take } from '../lib/limits.js';
 import { currentUser, endSession, publicUser, startSession } from '../lib/session.js';
+import { setState } from '../lib/state.js';
 
 const OTP_TTL = 600; // 10 minutes
 const OTP_MAX_ATTEMPTS = 5;
-const OTP_REQUESTS_PER_PERSON = 5; // sign-in codes or links one address can ask for in 15 minutes
+export const OTP_REQUESTS_PER_PERSON = 5; // sign-in codes or links one address can ask for in 15 minutes
 const OTP_REQUESTS_PER_NETWORK = 40; // and one network address (a carrier shares one between many phones)
 const APP_LOGIN_TTL = 600; // the note the browser leaves for the phone app lasts 10 minutes
 const APP_TOKEN = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
@@ -50,6 +51,7 @@ export async function otpRequest({ request, env }) {
     } catch (err) {
       // Firebase's daily cap on sign-in emails is used up. If our own email provider is set up, send a 6-digit code with it instead,
       // so sign-in keeps working. Anything else, or no provider: the email was never sent, so this request does not count.
+      if (err && err.code === 'email_quota') await setState(env, 'email.firebase_quota', {});
       if (!(err && err.code === 'email_quota' && emailConfigured(env))) {
         await release(env.DB, 'otp:id:' + id.value); await release(env.DB, 'otp:ip:' + ip);
         throw err;

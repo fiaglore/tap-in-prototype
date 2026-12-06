@@ -17,6 +17,7 @@
 // For text messages (Nigerian numbers), Termii or Africa's Talking are common choices; implement sendSms below the same way.
 
 import { HttpError } from './util.js';
+import { setState } from './state.js';
 
 async function sendSms(/* env, to, text */) {
   throw new HttpError(503, 'otp_provider_not_configured', 'Text message sending is not set up yet.');
@@ -25,7 +26,7 @@ async function sendSms(/* env, to, text */) {
 // True when Resend is set up: an API key and a From address.
 export const emailConfigured = (env) => !!(env.RESEND_API_KEY && env.EMAIL_FROM);
 
-async function sendEmail(env, to, subject, text) {
+export async function sendEmail(env, to, subject, text) {
   if (!emailConfigured(env)) throw new HttpError(503, 'otp_provider_not_configured', 'Email sending is not set up yet.');
   let res;
   try {
@@ -36,12 +37,14 @@ async function sendEmail(env, to, subject, text) {
       signal: AbortSignal.timeout(8000)
     });
   } catch {
+    await setState(env, 'email.resend_fail', { code: 'unreachable' });
     throw new HttpError(502, 'email_unreachable', 'Could not reach the email service. Try again.');
   }
   if (!res.ok) {
     let detail = '';
     try { detail = String((await res.json()).message || '').slice(0, 200); } catch { /* no body */ }
     console.error('Resend failed:', res.status, detail); // never the key, never the code
+    await setState(env, 'email.resend_fail', { code: 'http_' + res.status, detail: res.status === 403 || res.status === 422 ? detail.slice(0, 120) : undefined });
     throw new HttpError(502, 'email_failed', 'The email could not be sent. Try again in a moment.');
   }
 }
