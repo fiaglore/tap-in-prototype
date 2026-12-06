@@ -16,6 +16,7 @@ const ACTIONS = {
   'user.view': 'Opened a person’s page', 'user.export': 'Exported a person’s data', 'user.sign_out': 'Signed a person out everywhere', 'user.send_link': 'Emailed a sign-in link',
   'user.clear_limits': 'Cleared sign-in limits', 'user.rename': 'Fixed a name', 'user.suspend': 'Suspended an account', 'user.restore': 'Restored an account', 'user.delete': 'Deleted an account',
   'pass.revoke': 'Revoked a pass', 'pass.restore': 'Restored a pass', 'invite.lookup': 'Looked up an invite', 'invite.revoke': 'Revoked an invite',
+  'user.end_device': 'Signed one device out', 'user.notify_test': 'Sent a test notification', 'health.test_email': 'Sent a test email',
   'team.add': 'Added a support person', 'team.remove': 'Removed a support person', 'team.tier': 'Changed a support person’s tier',
   'event.unlist': 'Took an event off the public list', 'event.relist': 'Put an event back on the public list',
   'office.checkin_on': 'Switched an office’s self check-in on', 'office.checkin_off': 'Switched an office’s self check-in off', 'office.clear_checkin': 'Cleared a check-in so the person can try again',
@@ -161,10 +162,13 @@ async function viewOverview() {
   const tile = (n, label, warn = false) => h('div', { class: 'tile' + (warn ? ' warn' : '') }, h('b', {}, String(n)), h('span', {}, label));
   const search = h('input', { class: 'input', id: 'q', placeholder: 'Name, email, phone or id', 'aria-label': 'Find a person' });
   const find = h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); if (search.value.trim().length < 2) return toast('Type at least two characters.'); pending.people = search.value.trim(); location.hash = '#/people'; } }, search, h('button', { class: 'btn primary', type: 'submit' }, 'Find a person'));
+  let hl = null;
+  if (allowed('tech')) { try { hl = await adm('GET', '/health'); } catch { hl = null; } }
   const mode = { firebase: 'Emailed sign-in link (Firebase)', live: 'Codes by text or email', demo: 'Demo: codes shown on screen' }[o.config.otp_mode] || o.config.otp_mode;
   shell('overview',
     h('h1', {}, 'Overview'), h('p', { class: 'lede' }, 'How Tap In is doing right now, and where to start.'),
     find,
+    hl ? healthCard(hl) : null,
     h('div', { class: 'grid tiles', style: 'margin-bottom:16px' },
       tile(o.people.total, 'People'), tile(o.people.new_7d, 'New this week'), tile(o.people.suspended, 'Suspended', o.people.suspended > 0),
       tile(o.passes_active, 'Active passes'), tile(o.events.upcoming + ' / ' + o.events.listed, 'Upcoming / listed events'),
@@ -175,6 +179,15 @@ async function viewOverview() {
         o.entries_24h.denied_reasons.length ? table(['Reason', 'Times'], o.entries_24h.denied_reasons.map((r) => h('tr', {}, h('td', {}, REASONS[r.reason] || r.reason), h('td', {}, String(r.n))))) : empty('Nobody was turned away.')),
       h('div', { class: 'card' }, h('h2', {}, 'How it is set up'),
         kv([['Sign-in', mode], ['Payments', o.config.payments ? 'On' : 'Off'], ['Email service key', o.config.firebase_key_set ? 'Set' : badge('Missing', 'bad')], ['Team members', String(o.config.team_size)]]))));
+}
+
+// Is the service's own email and push plumbing working? For engineers and owners.
+function healthCard(hl) {
+  const dot = (st) => h('span', { class: 'dot ' + st, 'aria-hidden': 'true' });
+  return h('div', { class: 'card' }, h('h2', {}, 'Service health'),
+    h('div', { class: 'health' }, hl.items.map((i) => h('div', { class: 'health-row' }, dot(i.status), h('b', {}, i.name), h('span', {}, i.text)))),
+    h('p', { class: 'hint', style: 'margin-top:8px' }, hl.sign_in_emails_last_hour + ' sign-in requests in the last hour · ' + hl.people_limited_now + ' people limited now · ' + hl.signed_in_sessions + ' signed-in devices'),
+    hl.can_test_email ? h('button', { class: 'btn ghost small', type: 'button', style: 'margin-top:8px', onclick: () => change({ title: 'Send a test email to yourself', text: 'Checks that our own email provider can deliver. It goes to your own address.', confirmLabel: 'Send it' }, (v) => adm('POST', '/health/test-email', { reason: v.reason }), () => {}, (r) => 'Sent to ' + r.to) }, 'Send myself a test email') : null);
 }
 
 // ---- people -------------------------------------------------------------------------------------------------------------
@@ -237,6 +250,7 @@ async function viewProfile(id) {
     protect ? h('div', { class: 'notice warn' }, 'This is a member of the team. They cannot be suspended or deleted here.') : null,
     u.deleted ? h('div', { class: 'notice warn' }, 'This account was deleted. What is left is anonymous.') : null,
     h('div', { class: 'card' }, h('h2', {}, 'What you can do'), actions),
+    allowed('signin_read') && !u.deleted ? supportCards(id, u, again) : null,
     h('div', { class: 'cols' },
       h('div', { class: 'card' }, h('h2', {}, 'Account'), kv([
         ['Email', u.email && !u.deleted ? u.email : '—'], ['Phone', u.phone || '—'], ['Joined', when(u.created_at)],
@@ -467,6 +481,25 @@ async function viewTeamAudit(nav) {
   shell('audit', h('h1', {}, 'Audit log'), nav, h('p', { class: 'lede' }, 'Everything the team does, who did it, to whom and why, newest first. Entries can only be added, never changed or removed. Opening a person’s page is recorded too.'),
     h('div', { class: 'card' }, table(AUDIT_HEAD, body, 'audit'), note), h('div', { style: 'margin-top:12px' }, more));
   load(true);
+}
+
+// ---- sign-in help, devices and notifications (a person's page) ----------------------------------------------------------
+const findings = (list) => h('div', { class: 'findings' }, list.map((f) => h('p', { class: 'finding ' + f.level }, f.text)));
+function supportCards(id, u, again) {
+  const mk = (title) => { const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…')); return { body, card: h('div', { class: 'card' }, h('h2', {}, title), body) }; };
+  const a = mk('Why can’t they sign in?'), b = mk('Where they are signed in'), c = mk('Notifications');
+  const fail = (box) => (ex) => mount(box, h('p', { class: 'hint' }, ex.message));
+  adm('GET', '/users/' + encodeURIComponent(id) + '/signin').then((r) => mount(a.body, findings(r.findings),
+    r.limits.length ? kv(r.limits.map((l) => [l.identifier, l.asked_15min + ' of ' + l.limit + ' emails asked for in 15 minutes' + (l.blocked ? ' (blocked)' : '')])) : null,
+    r.recent_codes.length ? h('p', { class: 'hint', style: 'margin-top:8px' }, 'Latest requests: ' + r.recent_codes.map((x) => ago(x.asked_at) + (x.used ? ' (used)' : x.expired ? ' (expired)' : x.wrong_tries ? ' (' + x.wrong_tries + ' wrong tries)' : '')).join(', ')) : null)).catch(fail(a.body));
+  adm('GET', '/users/' + encodeURIComponent(id) + '/devices').then((r) => mount(b.body, r.sessions.length ? table(['Where', 'Area', 'Signed in', ''], r.sessions.map((s) => h('tr', {},
+    h('td', {}, s.device || 'Unknown device'), h('td', {}, s.area === 'console' ? 'Security / manager / organiser' : 'App'), h('td', {}, ago(s.signed_in_at)),
+    h('td', {}, allowed('signin') ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => change({ title: 'Sign this device out', text: (s.device || 'This device') + ' is signed out straight away. Their other devices stay signed in.', confirmLabel: 'Sign it out' }, (v) => adm('POST', '/users/' + encodeURIComponent(id) + '/sessions/' + s.id + '/end', { reason: v.reason }), again, 'Device signed out') }, 'Sign out') : '')))) : empty('Not signed in anywhere right now.'))).catch(fail(b.body));
+  adm('GET', '/users/' + encodeURIComponent(id) + '/notifications').then((r) => mount(c.body, findings(r.findings),
+    r.devices.length ? table(['Device', 'Added', 'Last worked', 'Failures'], r.devices.map((d) => h('tr', {}, h('td', {}, d.service), h('td', {}, ago(d.added_at)), h('td', {}, d.last_ok_at ? ago(d.last_ok_at) : 'never'), h('td', {}, String(d.failures))))) : null,
+    r.recent.length ? h('p', { class: 'hint', style: 'margin-top:8px' }, 'Latest sent: ' + r.recent.slice(0, 4).map((n) => n.title + ' (' + ago(n.at) + (n.pushed ? ', pushed' : ', in app only') + ')').join('; ')) : null,
+    allowed('signin') ? h('div', { class: 'actions', style: 'margin-top:10px' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => change({ title: 'Send a test notification', text: 'A harmless test goes to ' + (u.name || 'them') + ' now. Ask them to tell you if it arrives.', confirmLabel: 'Send the test' }, (v) => adm('POST', '/users/' + encodeURIComponent(id) + '/notify-test', { reason: v.reason }), () => {}, 'Test sent') }, 'Send a test notification')) : null)).catch(fail(c.body));
+  return h('div', { class: 'cols' }, a.card, b.card, c.card);
 }
 
 // ---- the team ---------------------------------------------------------------------------------------------------------

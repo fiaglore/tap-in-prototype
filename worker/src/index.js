@@ -37,6 +37,7 @@ import { checkoutMode } from './lib/payments/provider.js';
 import { audience, routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
 import { enforceTier } from './lib/tiers.js';
+import * as adminSupport from './routes/admin-support.js';
 import { ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
@@ -270,6 +271,13 @@ const ROUTES = [
   ['GET', '/api/admin/audit', 'staff', admin.auditLog],
   ['GET', '/api/admin/team', 'staff', admin.listTeam],
   ['POST', '/api/admin/team', 'staff', admin.addSupport],
+  ['GET', '/api/admin/users/:id/signin', 'staff', adminSupport.userSignin],
+  ['GET', '/api/admin/users/:id/devices', 'staff', adminSupport.userDevices],
+  ['POST', '/api/admin/users/:id/sessions/:rid/end', 'staff', adminSupport.endDevice],
+  ['GET', '/api/admin/users/:id/notifications', 'staff', adminSupport.userNotifications],
+  ['POST', '/api/admin/users/:id/notify-test', 'staff', adminSupport.notifyTest],
+  ['GET', '/api/admin/health', 'staff', adminSupport.health],
+  ['POST', '/api/admin/health/test-email', 'staff', adminSupport.testEmail],
   ['POST', '/api/admin/team/:id/tier', 'staff', admin.setSupportTier],
   ['POST', '/api/admin/team/:id/remove', 'staff', admin.removeSupport]
 ];

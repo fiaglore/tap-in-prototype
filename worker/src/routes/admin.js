@@ -16,7 +16,7 @@ import { paymentsOff } from '../lib/money.js';
 import { take } from '../lib/limits.js';
 
 // ---- small helpers ---------------------------------------------------------------------------------------------------
-const reasonOf = (body) => {
+export const reasonOf = (body) => {
   const r = typeof body.reason === 'string' ? body.reason.trim() : '';
   if (r.length < 5 || r.length > 300) throw new HttpError(400, 'reason_required', 'Write a short reason (5 to 300 characters). It goes in the audit log.');
   return r;

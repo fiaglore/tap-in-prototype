@@ -316,6 +316,8 @@ Both live in the `guests` table (migration 0009) and need no Tap In account. Con
 | Finance | read everything, orders and payments | change people, passes, events, or anything else |
 | Auditor | read everything, including the audit log | change anything |
 
+**Sign-in help, devices, notifications and health.** On a person's page: *Why can't they sign in?* (their limit and when it clears, a locked code, suspension, Firebase's daily cap, our provider failing, with a plain next step), *Where they are signed in* (each device with a coarse label such as "Android · Chrome", and a button to sign one device out), and *Notifications* (whether any phone or browser allowed pushes, failing devices, topics they turned off, and a test notification limited to three an hour). The label is worked out from the browser's description at sign-in and only the label is stored (`sessions.device`). On Overview, engineers and owners see **Service health** (sign-in mode, Firebase email and whether its cap was hit, our email provider and its last failure, push keys, payments) and can send themselves a test email. What the service last saw fail is kept in `system_state` (migration 0030), one overwritten row per fact. Tests: `node test/admin-support.mjs`.
+
 Anything that changes something and is not in the table needs Owner or Customer care, so a new route is safe by default. A tier change, removal or add takes effect on the person's next click, ends their sessions on removal, and is in the audit log with a reason. Support rows are kept (`staff_members`, migrations 0028 and 0029) so the record of who was ever on the team stays. If the migrations are not yet applied, owners still get in and nobody else does. Tests: `node test/admin-team.mjs`, `node test/admin-tiers.mjs`.
 
 ```
