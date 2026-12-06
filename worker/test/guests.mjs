@@ -196,7 +196,8 @@ await test('before the day of the event the invitation shows no entry code, in t
 });
 await test('it appears on the day of the event, from the start of that day, and stays after', async () => {
   const t = tokenOf(inv[0].link);
-  setDate(nowS() + 3600);
+  // Just after the start of today (the day is counted in UTC+1), so this holds at any time of day. "An hour from now" fails late in the evening, when it is already tomorrow.
+  setDate(Math.floor((nowS() + 3600) / 86400) * 86400 - 3600 + 60);
   assert.match((await anon().post('/api/invitation', { token: t })).body.code, /^TG-/);
   setDate(nowS() - 2 * 86400);
   const after = await anon().post('/api/invitation', { token: t });
