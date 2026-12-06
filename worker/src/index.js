@@ -40,6 +40,8 @@ import { enforceTier } from './lib/tiers.js';
 import * as adminSupport from './routes/admin-support.js';
 import * as adminRequests from './routes/admin-requests.js';
 import * as adminOrders from './routes/admin-orders.js';
+import * as notice from './routes/notice.js';
+import { purgeErrors, recordError } from './lib/errors.js';
 import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
@@ -56,6 +58,7 @@ import { NOTICE_KEEP_DAYS } from './routes/residence-notices.js';
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
 const ROUTES = [
   ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), office_url: env.OFFICE_HOST ? `https://${String(env.OFFICE_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
+  ['GET', '/api/notice', 'none', notice.publicNotice],
   ['POST', '/api/auth/otp/request', 'none', auth.otpRequest],
   ['POST', '/api/auth/staff/request', 'none', auth.staffOtpRequest],
   ['POST', '/api/auth/otp/verify', 'none', auth.otpVerify],
@@ -304,6 +307,10 @@ const ROUTES = [
   ['GET', '/api/admin/orders', 'staff', adminOrders.searchOrders],
   ['GET', '/api/admin/orders/attention', 'staff', adminOrders.attention],
   ['GET', '/api/admin/orders/:id', 'staff', adminOrders.getOrder],
+  ['GET', '/api/admin/errors', 'staff', adminSupport.errors],
+  ['GET', '/api/admin/notice', 'staff', notice.getNotice],
+  ['POST', '/api/admin/notice', 'staff', notice.setNotice],
+  ['POST', '/api/admin/notice/clear', 'staff', notice.clearNotice],
   ['GET', '/api/admin/health', 'staff', adminSupport.health],
   ['POST', '/api/admin/health/test-email', 'staff', adminSupport.testEmail],
   ['POST', '/api/admin/team/:id/tier', 'staff', admin.setSupportTier],
@@ -405,6 +412,9 @@ export async function purge(env) {
   ]);
 }
 
+// Run something after the answer has gone, when the platform lets us; otherwise just start it.
+const later = (ctx, p) => { if (ctx && ctx.waitUntil) ctx.waitUntil(p); };
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -420,9 +430,11 @@ export default {
       return await handleApi(request, env, ctx);
     } catch (err) {
       if (err instanceof HttpError) {
+        if (err.status >= 500) later(ctx, recordError(env, request, err, err.status));
         return json({ error: { code: err.code, message: err.message, ...(err.extra || {}) } }, err.status);
       }
       console.error('Unhandled error', err && err.stack ? err.stack : err);
+      later(ctx, recordError(env, request, err, 500));
       return json({ error: { code: 'server_error', message: 'Something went wrong on our side. Try again.' } }, 500);
     }
   },
@@ -432,6 +444,6 @@ export default {
     ctx.waitUntil(remindEvents(env, ctx)); // every run: event reminders that are due (each is sent once)
     ctx.waitUntil(remindAbsences(env, ctx)); // every run: offices that asked to hear who has not arrived
     ctx.waitUntil(endExpiredVisits(env)); // every run: visits whose window has passed give their words back and lose the sealed copy
-    if (event.cron !== '*/15 * * * *') { ctx.waitUntil(purge(env)); ctx.waitUntil(adminRequests.purgeRequests(env).catch(() => {})); ctx.waitUntil(remindExpiring(env, ctx)); } // the daily run also clears expired rows
+    if (event.cron !== '*/15 * * * *') { ctx.waitUntil(purge(env)); ctx.waitUntil(adminRequests.purgeRequests(env).catch(() => {})); ctx.waitUntil(purgeErrors(env).catch(() => {})); ctx.waitUntil(remindExpiring(env, ctx)); } // the daily run also clears expired rows
   }
 };

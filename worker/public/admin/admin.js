@@ -16,7 +16,7 @@ const ACTIONS = {
   'user.view': 'Opened a person’s page', 'user.export': 'Exported a person’s data', 'user.sign_out': 'Signed a person out everywhere', 'user.send_link': 'Emailed a sign-in link',
   'user.clear_limits': 'Cleared sign-in limits', 'user.rename': 'Fixed a name', 'user.suspend': 'Suspended an account', 'user.restore': 'Restored an account', 'user.delete': 'Deleted an account',
   'pass.revoke': 'Revoked a pass', 'pass.restore': 'Restored a pass', 'invite.lookup': 'Looked up an invite', 'invite.revoke': 'Revoked an invite',
-  'order.view': 'Opened an order', 'user.note': 'Left a note', 'user.note_delete': 'Deleted a note', 'request.create': 'Logged a data request', 'request.in_progress': 'Started a data request', 'request.done': 'Finished a data request', 'request.refused': 'Declined a data request',
+  'notice.set': 'Put up a site notice', 'notice.clear': 'Took down the site notice', 'order.view': 'Opened an order', 'user.note': 'Left a note', 'user.note_delete': 'Deleted a note', 'request.create': 'Logged a data request', 'request.in_progress': 'Started a data request', 'request.done': 'Finished a data request', 'request.refused': 'Declined a data request',
   'user.end_device': 'Signed one device out', 'user.notify_test': 'Sent a test notification', 'health.test_email': 'Sent a test email',
   'team.add': 'Added a support person', 'team.remove': 'Removed a support person', 'team.tier': 'Changed a support person’s tier',
   'event.unlist': 'Took an event off the public list', 'event.relist': 'Put an event back on the public list',
@@ -89,8 +89,8 @@ async function signOut() { await post('/auth/logout').catch(() => {}); me = null
 
 // ---- the frame --------------------------------------------------------------------------------------------------------
 function shell(active, ...content) {
-  const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['orders', 'Orders'], ['requests', 'Requests'], ['team', 'Team'], ['audit', 'Audit log']];
-  const navShown = nav.filter(([k]) => k !== 'orders' || allowed('orders'));
+  const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['orders', 'Orders'], ['errors', 'Errors'], ['requests', 'Requests'], ['team', 'Team'], ['audit', 'Audit log']];
+  const navShown = nav.filter(([k]) => (k !== 'orders' || allowed('orders')) && (k !== 'errors' || allowed('tech')));
   mount(root, h('div', { class: 'adm' },
     h('aside', { class: 'side' },
       h('div', { class: 'brand' }, wordmarkText()),
@@ -105,7 +105,7 @@ function shell(active, ...content) {
 }
 function route() {
   const [, area, id] = location.hash.replace(/^#/, '').split('/');
-  const views = { overview: viewOverview, people: viewPeople, invites: viewInvites, events: viewEvents, offices: viewOffices, residences: viewResidences, orders: viewOrders, requests: viewRequests, team: viewTeam, audit: viewAudit };
+  const views = { overview: viewOverview, people: viewPeople, invites: viewInvites, events: viewEvents, offices: viewOffices, residences: viewResidences, orders: viewOrders, errors: viewErrors, requests: viewRequests, team: viewTeam, audit: viewAudit };
   (views[area] || viewOverview)(id ? decodeURIComponent(id) : null);
 }
 window.addEventListener('hashchange', () => me && route());
@@ -175,6 +175,7 @@ async function viewOverview() {
   try { o = await adm('GET', '/overview'); } catch (ex) { return shell('overview', h('h1', {}, 'Overview'), h('div', { class: 'error' }, ex.message)); }
   const tile = (n, label, warn = false) => h('div', { class: 'tile' + (warn ? ' warn' : '') }, h('b', {}, String(n)), h('span', {}, label));
   const reqTile = (d) => (d && d.open ? h('a', { class: 'tile' + (d.overdue ? ' warn' : ''), href: '#/requests', style: 'text-decoration:none;color:inherit' }, h('b', {}, String(d.open)), h('span', {}, 'Data requests open' + (d.overdue ? ', ' + d.overdue + ' late' : ''))) : null);
+  const errTile = (n) => (allowed('tech') && n ? h('a', { class: 'tile warn', href: '#/errors', style: 'text-decoration:none;color:inherit' }, h('b', {}, String(n)), h('span', {}, 'Server errors, last hour')) : null);
   const ordTile = (n) => (allowed('orders') && n ? h('a', { class: 'tile warn', href: '#/orders', style: 'text-decoration:none;color:inherit' }, h('b', {}, String(n)), h('span', {}, 'Orders needing a person')) : null);
   const search = h('input', { class: 'input', id: 'q', placeholder: 'Name, email, phone or id', 'aria-label': 'Find a person' });
   const find = h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); if (search.value.trim().length < 2) return toast('Type at least two characters.'); pending.people = search.value.trim(); location.hash = '#/people'; } }, search, h('button', { class: 'btn primary', type: 'submit' }, 'Find a person'));
@@ -185,11 +186,12 @@ async function viewOverview() {
     h('h1', {}, 'Overview'), h('p', { class: 'lede' }, 'How Tap In is doing right now, and where to start.'),
     find,
     hl ? healthCard(hl) : null,
+    allowed('tech') ? noticeCard() : null,
     h('div', { class: 'grid tiles', style: 'margin-bottom:16px' },
       tile(o.people.total, 'People'), tile(o.people.new_7d, 'New this week'), tile(o.people.suspended, 'Suspended', o.people.suspended > 0),
       tile(o.passes_active, 'Active passes'), tile(o.events.upcoming + ' / ' + o.events.listed, 'Upcoming / listed events'),
       tile(o.entries_24h.granted, 'Let in, last 24 hours'), tile(o.entries_24h.denied, 'Turned away, last 24 hours', o.entries_24h.denied > o.entries_24h.granted && o.entries_24h.denied > 10),
-      tile(o.sign_in.requests_last_hour, 'Sign-in requests, last hour'), reqTile(o.data_requests), ordTile(o.orders_attention), tile(o.sign_in.people_rate_limited_now, 'People told “too many codes” now', o.sign_in.people_rate_limited_now > 0)),
+      tile(o.sign_in.requests_last_hour, 'Sign-in requests, last hour'), reqTile(o.data_requests), ordTile(o.orders_attention), errTile(o.errors_last_hour), tile(o.sign_in.people_rate_limited_now, 'People told “too many codes” now', o.sign_in.people_rate_limited_now > 0)),
     h('div', { class: 'cols' },
       h('div', { class: 'card' }, h('h2', {}, 'Why people were turned away (24 hours)'),
         o.entries_24h.denied_reasons.length ? table(['Reason', 'Times'], o.entries_24h.denied_reasons.map((r) => h('tr', {}, h('td', {}, REASONS[r.reason] || r.reason), h('td', {}, String(r.n))))) : empty('Nobody was turned away.')),
@@ -535,6 +537,41 @@ function notesCard(id) {
     box, h('div', {}, h('button', { class: 'btn primary small', type: 'submit' }, 'Add note')));
   draw();
   return h('div', { class: 'card' }, h('h2', {}, 'Notes (only the team sees these)'), list, form);
+}
+
+// ---- the site notice, and the errors page (engineers and owners) ---------------------------------------------------------------
+function noticeCard() {
+  const box = h('div', {});
+  const draw = async () => {
+    let r;
+    try { r = await adm('GET', '/notice'); } catch (ex) { return mount(box, h('p', { class: 'hint' }, ex.message)); }
+    const msg = h('textarea', { class: 'input', id: 'nt-msg', maxlength: '240', placeholder: 'What people should know, in a sentence or two. Shown at the top of every Tap In page and app.', 'aria-label': 'Notice', style: 'min-height:64px' });
+    const level = h('select', { class: 'input', id: 'nt-level', 'aria-label': 'Kind' }, [['info', 'Heads-up'], ['warn', 'Warning'], ['bad', 'Problem']].map(([v, l]) => h('option', { value: v }, l)));
+    const hours = h('select', { class: 'input', id: 'nt-hours', 'aria-label': 'For how long' }, [['1', 'For 1 hour'], ['4', 'For 4 hours'], ['24', 'For 24 hours'], ['72', 'For 3 days'], ['', 'Until I clear it']].map(([v, l]) => h('option', { value: v }, l)));
+    const form = h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); change({ title: 'Show this notice to everyone', text: 'It appears at the top of every Tap In page and app within a minute.', confirmLabel: 'Show it' }, (v) => adm('POST', '/notice', { message: msg.value, level: level.value, hours: hours.value, reason: v.reason }), draw, 'Notice is live'); } },
+      msg, h('div', { class: 'row' }, level, hours), h('div', {}, h('button', { class: 'btn primary small', type: 'submit' }, r.notice ? 'Replace the notice' : 'Show a notice')));
+    mount(box, r.notice ? h('div', { class: 'finding ' + (r.notice.level === 'bad' ? 'bad' : r.notice.level === 'warn' ? 'warn' : 'ok') }, h('b', {}, 'Showing now: '), r.notice.message, h('div', { class: 'hint' }, r.notice.until ? 'Ends ' + when(r.notice.until) : 'Stays until you clear it'),
+      h('button', { class: 'btn ghost small', type: 'button', style: 'margin-top:6px', onclick: () => change({ title: 'Take the notice down', text: 'It disappears from every page within a minute.', confirmLabel: 'Take it down' }, (v) => adm('POST', '/notice/clear', { reason: v.reason }), draw, 'Notice cleared') }, 'Take it down')) : h('p', { class: 'hint' }, 'No notice is showing.'), form);
+  };
+  draw();
+  return h('div', { class: 'card' }, h('h2', {}, 'Site notice'), h('p', { class: 'hint' }, 'A short message at the top of every Tap In page and app, for maintenance or an outage.'), box);
+}
+async function viewErrors() {
+  let hours = 24;
+  const out = h('div', {});
+  async function draw() {
+    let r;
+    try { r = await adm('GET', '/errors?hours=' + hours); } catch (ex) { return mount(out, h('div', { class: 'error' }, ex.message)); }
+    const pick = (hrs, label) => h('button', { class: 'btn ' + (hours === hrs ? 'primary' : 'ghost') + ' small', type: 'button', onclick: () => { hours = hrs; draw(); } }, label);
+    mount(out, h('div', { class: 'row', style: 'margin-bottom:10px' }, pick(1, '1 hour'), pick(24, '24 hours'), pick(168, '7 days')),
+      r.total ? [h('div', { class: 'card' }, h('h2', {}, r.total + (r.total === 1 ? ' failure' : ' failures') + ' in the last ' + (hours === 1 ? 'hour' : hours === 24 ? '24 hours' : '7 days')),
+        table(['Where', 'What', 'Times', 'Last'], r.groups.map((g) => h('tr', {}, h('td', {}, h('span', { class: 'mono' }, g.method + ' ' + g.path)), h('td', {}, g.status + ' · ' + g.code), h('td', {}, String(g.n)), h('td', {}, ago(g.last_at)))))),
+        h('div', { class: 'card' }, h('h2', {}, 'Latest'), table(['When', 'Where', 'Message'], r.recent.map((e) => h('tr', {}, h('td', {}, when(e.at, { dateStyle: 'medium', timeStyle: 'short' })), h('td', {}, h('span', { class: 'mono' }, e.method + ' ' + e.path)), h('td', {}, e.message || '—')))))]
+        : h('div', { class: 'card' }, empty('No server errors in that time. Nothing has failed on our side.')),
+      h('p', { class: 'hint' }, 'Only failures on our side are listed (not a wrong password or a missing page). No names, addresses or numbers are kept; emails and numbers in a message are blanked. Entries are removed after 14 days.'));
+  }
+  shell('errors', h('h1', {}, 'Errors'), h('p', { class: 'lede' }, 'What the server has been failing at, so a problem shows up here before anyone has to report it.'), out);
+  draw();
 }
 
 // ---- orders and payments (read only) -------------------------------------------------------------------------------------

@@ -153,3 +153,21 @@ export async function testEmail({ request, env, user: staff }) {
   await audit(env, staff, 'health.test_email', { type: 'system', id: 'email', reason });
   return json({ ok: true, to: staff.email });
 }
+
+// GET /api/admin/errors?hours=24   what the server has been failing at: grouped, then the latest
+export async function errors({ env, url }) {
+  const hours = Math.min(168, Math.max(1, Number(url.searchParams.get('hours')) || 24));
+  const since = nowSec() - hours * 3600;
+  let groups = [], recent = [], total = 0;
+  try {
+    groups = (await env.DB.prepare('SELECT method, path, status, code, COUNT(*) AS n, MAX(at) AS last_at FROM error_events WHERE at > ?1 GROUP BY method, path, status, code ORDER BY n DESC, last_at DESC LIMIT 30').bind(since).all()).results;
+    recent = (await env.DB.prepare('SELECT at, method, path, status, code, message FROM error_events WHERE at > ?1 ORDER BY at DESC, rowid DESC LIMIT 50').bind(since).all()).results;
+    total = (await env.DB.prepare('SELECT COUNT(*) AS n FROM error_events WHERE at > ?1').bind(since).first()).n;
+  } catch { /* the table is not there yet */ }
+  return json({ hours, total, groups, recent });
+}
+
+// How many failures lately, for the Overview.
+export async function errorCount(env, seconds = 3600) {
+  try { return (await env.DB.prepare('SELECT COUNT(*) AS n FROM error_events WHERE at > ?1').bind(nowSec() - seconds).first()).n; } catch { return 0; }
+}

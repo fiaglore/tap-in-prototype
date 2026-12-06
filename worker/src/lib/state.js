@@ -14,3 +14,6 @@ export async function getState(env, key) {
     return r ? { ...JSON.parse(r.value), at: r.at } : null;
   } catch { return null; }
 }
+export async function clearState(env, key) {
+  try { await env.DB.prepare('DELETE FROM system_state WHERE key = ?1').bind(key).run(); } catch { /* nothing to clear */ }
+}
