@@ -54,21 +54,33 @@ async function boot() {
     // Staff must pass a second step. They are on the team list, so the server says why.
     if (ex.status === 403 && (ex.code === 'mfa_required' || ex.code === 'mfa_setup_required')) {
       const box = h('div', { class: 'card' });
-      mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, h('p', { class: 'eyebrow' }, 'Tap In team'), box));
+      mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, lockup(), box));
       return ex.code === 'mfa_required' ? mfaVerify(box, { onDone: () => boot() }) : mfaSetup(box, { onDone: () => boot() });
     }
     return mount(root, h('main', { class: 'main' }, h('div', { class: 'error' }, ex.message)));
   }
   route();
 }
+const lockup = () => h('div', { class: 'brand-top', role: 'img', 'aria-label': 'Tap In Support' }, wordmarkText());
+// Get the app: install it from the browser, or download the Android app. Not shown inside the app itself.
+const APK = 'https://github.com/fiaglore/tap-in-prototype/releases/download/support-latest/tap-in-support.apk';
+function getTheApp() {
+  if (document.documentElement.classList.contains('is-native')) return null;
+  const T = window.TapInstall || {};
+  const android = /android/i.test(navigator.userAgent);
+  const install = h('button', { class: 'btn ghost small', type: 'button', 'data-install': '', hidden: !(T.canPrompt && T.canPrompt()) }, 'Install as an app');
+  return h('div', { class: 'getapp' }, h('p', { class: 'hint' }, 'Use it as an app on your phone or computer.'),
+    h('div', { class: 'row' }, install, android ? h('a', { class: 'btn ghost small', href: APK, rel: 'noopener' }, 'Get the Android app') : null),
+    T.ios && !(T.standalone && T.standalone()) ? h('p', { class: 'hint' }, 'On iPhone: tap Share, then Add to Home Screen.') : null);
+}
 function signIn() {
   const box = h('div', { class: 'card' });
-  mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, h('p', { class: 'eyebrow' }, 'Tap In team'), box));
+  mount(root, h('main', { class: 'main', style: 'max-width:460px;margin:8vh auto 0' }, lockup(), box, getTheApp()));
   signInFlow(box, { title: 'Team sign in', lede: 'Only the Tap In team can sign in here. Use your team email: if it is on the team, a link is sent to it. Nothing is sent to any other address.', requestPath: '/auth/staff/request', onDone: () => boot() });
 }
 function noAccess(who) {
   mount(root, h('main', { class: 'main', style: 'max-width:520px;margin:8vh auto 0' },
-    h('div', { class: 'card' }, h('h1', {}, 'No access'),
+    lockup(), h('div', { class: 'card' }, h('h1', {}, 'No access'),
       h('p', { class: 'lede', style: 'margin-top:8px' }, 'You are signed in as ' + (who.identifier || 'someone') + ', but this account cannot open the support console.'),
       h('p', { class: 'hint' }, 'Either it is not on the team list, or your admin session is older than 8 hours. Sign out and sign in again. If this keeps happening, ask an engineer to add your email to the team list.'),
       h('button', { class: 'btn primary', style: 'margin-top:14px', type: 'button', onclick: signOut }, 'Sign out'))));
@@ -81,7 +93,7 @@ function shell(active, ...content) {
   const navShown = nav.filter(([k]) => k !== 'orders' || allowed('orders'));
   mount(root, h('div', { class: 'adm' },
     h('aside', { class: 'side' },
-      h('div', { class: 'brand' }, wordmarkText(), h('small', {}, 'Support')),
+      h('div', { class: 'brand' }, wordmarkText()),
       h('nav', { class: 'navs', 'aria-label': 'Support console' }, navShown.map(([k, label]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': active === k ? 'page' : null }, label))),
       h('div', { class: 'me' },
         h('span', { class: 'me-who' }, 'Signed in as ', h('b', {}, me.staff.identifier), ' · ' + (me.staff.tier_label || '')),

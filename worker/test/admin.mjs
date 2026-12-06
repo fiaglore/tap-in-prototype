@@ -485,6 +485,16 @@ await test('the menu is one swipeable row and tables become cards (the audit log
   assert.match(css, /table\.audit \.c-what[\s\S]*table\.audit \.c-reason/);
   assert.match(js, /class: 'navs'/); assert.match(js, /labelCells/); assert.match(js, /table\(AUDIT_HEAD, body, 'audit'\)/);
 });
+group('The console is called Tap In Support');
+await test('the page, the logo and the sign-in screens all say Tap In Support', async () => {
+  const { readFileSync } = await import('node:fs');
+  const f = (p) => readFileSync(new URL('../public/' + p, import.meta.url), 'utf8');
+  assert.match(f('admin/index.html'), /<title>Tap In Support<\/title>/);
+  const { SUPPORT_WORDMARK } = await import('../public/js/brand.js');
+  assert.match(SUPPORT_WORDMARK, /aria-label="Tap In Support"/); assert.match(SUPPORT_WORDMARK, /wm-res-text/);
+  assert.match(f('js/dom.js'), /isSupportContext\(\)\) return supportWordmark\(\)/);
+  const a = f('admin/admin.js'); assert.ok((a.match(/lockup\(\)/g) || []).length >= 3, 'sign-in, two-step and no-access show the logo');
+});
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) { console.log('Failed: ' + failures.join('; ')); process.exit(1); }
