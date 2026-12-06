@@ -5,6 +5,7 @@ import { h, mount, toast } from '/js/dom.js';
 import { get, post } from '/js/api.js';
 import { noAccess, startSide } from '/residence/side.js';
 import { housePicker } from '/residence/picker.js';
+import { noticesView } from '/residence/notices.js';
 
 const QUEUE = 'res-gate-queue';
 const queue = () => { try { return JSON.parse(localStorage.getItem(QUEUE) || '[]'); } catch { return []; } };
@@ -124,6 +125,6 @@ async function logView(ctx) {
 
 startSide({
   side: 'security', title: 'The gate', defaultTab: 'gate',
-  tabs: [{ id: 'gate', label: 'Gate' }, { id: 'log', label: 'Log' }],
-  build: (ctx, id) => (id === 'log' ? logView(ctx) : gateView(ctx))
+  tabs: [{ id: 'gate', label: 'Gate' }, { id: 'log', label: 'Log' }, { id: 'notices', label: 'Notices' }],
+  build: (ctx, id) => (id === 'log' ? logView(ctx) : id === 'notices' ? noticesView() : gateView(ctx))
 });

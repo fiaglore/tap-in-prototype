@@ -4,6 +4,7 @@ import { h, mount, toast, copy, when } from '/js/dom.js';
 import { get, post } from '/js/api.js';
 import { noAccess, startSide } from '/residence/side.js';
 import { installCard, notifyCard } from '/residence/prompts.js';
+import { noticesView } from '/residence/notices.js';
 
 const TYPES = [['guest', 'Guest'], ['delivery', 'Delivery'], ['contractor', 'Contractor']];
 const MODES = [['single', 'One entry', 'Works once, then stops.'], ['reentry', 'In and out', 'Works as many times as needed during the visit.'], ['standing', 'Standing access', 'No end time. Cancel it when you want it to stop.']];
@@ -154,6 +155,6 @@ async function newVisitView(ctx) {
 
 startSide({
   side: 'resident', title: 'Your home', defaultTab: 'home',
-  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }],
-  build: (ctx, id) => (id === 'new' ? newVisitView(ctx) : homeView(ctx))
+  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }, { id: 'notices', label: 'Notices' }],
+  build: (ctx, id) => (id === 'new' ? newVisitView(ctx) : id === 'notices' ? noticesView() : homeView(ctx))
 });

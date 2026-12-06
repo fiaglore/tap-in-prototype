@@ -2,6 +2,7 @@
 import { h, mount, toast, download, copy } from '/js/dom.js';
 import { get, patch, post, del } from '/js/api.js';
 import { startSide } from '/residence/side.js';
+import { noticeCard } from '/residence/notices.js';
 import { inviteMessage, currentIndex, advance } from '/residence/invite-messages.js';
 
 const KEY = 'res-estate';
@@ -89,6 +90,7 @@ async function estateView(ctx) {
       h('div', { class: 'stat-row' },
         [['Houses', c.units], ['People', c.residents], ['Signed in', c.claimed], ['Security', c.security], ['Managers', c.managers]].map(([k, v]) => h('div', { class: 'stat' }, h('b', {}, v), h('span', {}, k)))),
       steps.some(([d]) => !d) && h('ul', { class: 'steps-todo', 'aria-label': 'Setup' }, steps.map(([d, t]) => h('li', { class: d ? 'done' : '' }, h('span', { class: 'tick', 'aria-hidden': 'true' }, d ? '✓' : ''), h('span', {}, t))))),
+    editEstateCard(estate, reload),
     inviteCard(estate, join, reload, ctx),
     h('div', { class: 'card pad' }, h('h3', {}, 'Houses and flats'),
       h('p', { class: 'muted', style: 'margin:4px 0 10px' }, 'One per line. Houses are also created when you import residents, so you can skip this and go to People.'),
@@ -114,6 +116,22 @@ async function estateView(ctx) {
         try { await post(`/residence/estates/${estate.id}/staff`, { contact: sContact.value, name: sName.value, role: sRole.value }); reload(); } catch (ex) { fail(sErr, ex); }
       } }, sContact, sName, sRole, sErr, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Add')))),
     h('details', { class: 'card pad' }, h('summary', {}, 'Set up another estate'), h('div', { style: 'margin-top:10px' }, createEstateCard(ctx, false))));
+}
+
+// Change the estate's name, city or address.
+function editEstateCard(estate, reload) {
+  const name = h('input', { class: 'input', maxlength: '80', required: true, value: estate.name, 'aria-label': 'Estate or block name' });
+  const city = h('input', { class: 'input', maxlength: '60', value: estate.city || '', 'aria-label': 'City' });
+  const address = h('input', { class: 'input', maxlength: '160', value: estate.address || '', 'aria-label': 'Address' });
+  const err = h('div', { class: 'error', role: 'alert', hidden: true });
+  return h('details', { class: 'card pad' }, h('summary', {}, 'Edit estate details'),
+    h('form', { style: 'margin-top:10px;display:grid;gap:8px', onsubmit: async (e) => {
+      e.preventDefault(); err.hidden = true;
+      const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+      try { await patch('/residence/estates/' + estate.id, { name: name.value, city: city.value, address: address.value }); toast('Saved'); reload(); } catch (ex) { fail(err, ex); btn.disabled = false; }
+    } }, field('Estate or block name', name), field('City', city), field('Address', address), err,
+    h('p', { class: 'hint' }, 'Residents see the new name straight away, in their app and in alerts.'),
+    h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Save'))));
 }
 
 // The link to share with residents so they register themselves.
@@ -206,6 +224,17 @@ async function peopleView(ctx) {
         h('div', { class: 'grow' }, h('b', {}, r.name || r.contact), h('span', {}, (r.name ? r.contact + ' · ' : '') + r.unit.label)),
         h('span', { class: 'chip tag-role' }, r.role), h('span', { class: 'chip ' + (r.claimed ? 'ok' : 'warn') }, r.claimed ? 'Signed in' : 'Not yet'),
         h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+          const house = prompt('Move ' + (r.name || r.contact) + ' to which house? (It must already be on the list.)', r.unit.label);
+          if (house === null || !house.trim() || house.trim() === r.unit.label) return;
+          if (!confirm('Move to ' + house.trim() + '? Visitors they invited for ' + r.unit.label + ' are cancelled.')) return;
+          try { await patch(`${base}/residents/${r.id}`, { house }); toast('Moved'); drawPeople(); } catch (ex) { alert(ex.message); }
+        } }, 'Move'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+          const name = prompt('Name', r.name || '');
+          if (name === null || name.trim() === (r.name || '')) return;
+          try { await patch(`${base}/residents/${r.id}`, { name }); drawPeople(); } catch (ex) { alert(ex.message); }
+        } }, 'Edit'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
           if (!confirm('Remove ' + (r.name || r.contact) + ' from ' + r.unit.label + '? They lose access at once.')) return;
           try { await post(`${base}/residents/${r.id}/remove`, {}); drawPeople(); } catch (ex) { alert(ex.message); }
         } }, 'Remove'))).concat(residents.length >= 200 ? [h('p', { class: 'hint' }, 'Showing the first 200. Search to narrow it down.')] : [])
@@ -261,8 +290,34 @@ async function logView(ctx) {
     h('p', { class: 'hint' }, 'Wrong words are logged without the word that was said. Entries are kept for 180 days.'));
 }
 
+// The notice board: post to every resident (and the gate), pin, and take down.
+async function noticesView(ctx) {
+  const est = await currentEstate(ctx);
+  if (!est) return createEstateCard(ctx, true);
+  const { notices } = await get(`/residence/estates/${est.id}/notices`);
+  const title = h('input', { class: 'input', maxlength: '100', required: true, placeholder: 'Water supply off Saturday 9am to 1pm', 'aria-label': 'Title' });
+  const body = h('textarea', { class: 'input', rows: '4', maxlength: '1500', placeholder: 'More detail (optional)', 'aria-label': 'Message' });
+  const audience = h('select', { class: 'input', 'aria-label': 'Who sees it' }, h('option', { value: 'all' }, 'Residents and security'), h('option', { value: 'residents' }, 'Residents only'));
+  const days = h('select', { class: 'input', 'aria-label': 'How long it stays up' }, [['', 'Until I remove it'], ['1', '1 day'], ['7', '1 week'], ['30', '1 month']].map(([v, l]) => h('option', { value: v }, l)));
+  const pinned = h('input', { type: 'checkbox' });
+  const err = h('div', { class: 'error', role: 'alert', hidden: true });
+  return h('div', { class: 'stack' }, h('p', { class: 'eyebrow' }, est.name),
+    h('form', { class: 'card pad', style: 'display:grid;gap:8px', onsubmit: async (e) => {
+      e.preventDefault(); err.hidden = true;
+      const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+      try { await post(`/residence/estates/${est.id}/notices`, { title: title.value, body: body.value, audience: audience.value, days: days.value || null, pinned: pinned.checked }); toast('Posted. Residents have been alerted.'); ctx.rerender(); }
+      catch (ex) { fail(err, ex); btn.disabled = false; }
+    } }, h('h3', {}, 'Post a notice'), title, body, audience, days,
+    h('label', { class: 'row', style: 'gap:8px;align-items:center' }, pinned, 'Pin to the top'), err,
+    h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Post and alert residents'))),
+    notices.length ? notices.map((n) => noticeCard(n, h('div', { class: 'row', style: 'gap:8px;margin-top:10px' },
+      h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { await post(`/residence/estates/${est.id}/notices/${n.id}/pin`, { pinned: !n.pinned }); ctx.rerender(); } catch (ex) { alert(ex.message); } } }, n.pinned ? 'Unpin' : 'Pin'),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { if (!confirm('Take this notice down?')) return; try { await del(`/residence/estates/${est.id}/notices/${n.id}`); ctx.rerender(); } catch (ex) { alert(ex.message); } } }, 'Delete'))))
+      : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing posted yet.')));
+}
+
 startSide({
   side: 'manager', title: 'Run your estate', defaultTab: 'estate',
-  tabs: [{ id: 'estate', label: 'Estate' }, { id: 'people', label: 'People' }, { id: 'log', label: 'Gate log' }],
-  build: (ctx, id) => (id === 'people' ? peopleView(ctx) : id === 'log' ? logView(ctx) : estateView(ctx))
+  tabs: [{ id: 'estate', label: 'Estate' }, { id: 'people', label: 'People' }, { id: 'notices', label: 'Notices' }, { id: 'log', label: 'Gate log' }],
+  build: (ctx, id) => (id === 'people' ? peopleView(ctx) : id === 'log' ? logView(ctx) : id === 'notices' ? noticesView(ctx) : estateView(ctx))
 });
