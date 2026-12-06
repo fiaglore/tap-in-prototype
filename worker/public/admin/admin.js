@@ -309,7 +309,8 @@ async function viewEvent(id) {
       allowed('account') && h('button', { class: 'btn ' + (e.listed ? 'danger' : 'primary') + ' small', type: 'button',
         onclick: () => change(e.listed ? { title: 'Take this event off the public list', text: 'It disappears from the Events page. People who already have tickets keep them, and its own page still opens for anyone with the link.', confirmLabel: 'Take it off the list', danger: true } : { title: 'Put this event back on the public list', text: 'It shows on the Events page again.', confirmLabel: 'List it' },
           (v) => adm('POST', '/events/' + encodeURIComponent(id) + '/listed', { listed: !e.listed, reason: v.reason }), again, e.listed ? 'Taken off the list' : 'Back on the list') }, e.listed ? 'Take off the public list' : 'Put back on the public list'),
-      h('a', { class: 'btn ghost small', href: '/e/?id=' + encodeURIComponent(id), target: '_blank', rel: 'noopener' }, 'Open its public page'))),
+      h('a', { class: 'btn ghost small', href: '/e/?id=' + encodeURIComponent(id), target: '_blank', rel: 'noopener' }, 'Open its public page'),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => { pending.actevents = id; location.hash = '#/audit/events'; } }, 'Every change here'))),
     h('div', { class: 'cols' },
       h('div', { class: 'card' }, h('h2', {}, 'The organiser'), kv([['Name', personLink(e.owner_id, e.owner_name || 'No name')], ['Email', e.owner_email || '—'], ['Phone', e.owner_phone || '—'], ['Event id', h('span', { class: 'mono' }, e.id)], ['Gate key ends', e.gate_key_hint ? h('span', { class: 'mono' }, '…' + e.gate_key_hint) : '—'], ['Selfie at the door', e.require_photo ? 'Required' : 'No']])),
       h('div', { class: 'card' }, h('h2', {}, 'Numbers'), kv([['Active passes', String(d.passes.active)], ['Revoked passes', String(d.passes.revoked)], ['Let in', d.entries.granted + ' (' + d.entries.granted_24h + ' in the last 24 hours)'], ['Turned away', d.entries.denied + ' (' + d.entries.denied_24h + ' in the last 24 hours)']]),
@@ -355,7 +356,8 @@ async function viewOffice(id) {
       h('button', { class: 'btn ' + (o.checkin_enabled ? 'danger' : 'primary') + ' small', type: 'button',
         onclick: () => change(o.checkin_enabled ? { title: 'Switch self check-in off', text: 'Staff can no longer check in from their phones. Door scans still work. Use this when a wrong office location is turning everyone away, and ask the office to fix it.', confirmLabel: 'Switch it off', danger: true } : { title: 'Switch self check-in on', text: 'Staff can check in from their phones again.', confirmLabel: 'Switch it on' },
           (v) => adm('POST', base + '/checkin', { enabled: !o.checkin_enabled, reason: v.reason }), again, o.checkin_enabled ? 'Self check-in is off' : 'Self check-in is on') }, o.checkin_enabled ? 'Switch self check-in off' : 'Switch self check-in on'),
-      h('a', { class: 'btn ghost small', href: '#/events/' + encodeURIComponent(id) }, 'Open as an event'))),
+      h('a', { class: 'btn ghost small', href: '#/events/' + encodeURIComponent(id) }, 'Open as an event'),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => { pending.actevents = id; location.hash = '#/audit/events'; } }, 'Every change here'))),
     h('div', { class: 'cols' },
       h('div', { class: 'card' }, h('h2', {}, 'Who runs it'), kv([['Owner', personLink(o.owner_id, o.owner_name || 'No name')], ['Email', o.owner_email || '—'], ['Phone', o.owner_phone || '—'],
         ['Admins and staff added', d.members.length ? d.members.map((m) => m.identifier + ' (' + m.role + ')').join(', ') : 'None'], ['Office id', h('span', { class: 'mono' }, o.id)]])),
@@ -393,6 +395,7 @@ async function viewResidence(id) {
       h('button', { class: 'btn ' + (r.join_enabled ? 'danger' : 'primary') + ' small', type: 'button',
         onclick: () => change(r.join_enabled ? { title: 'Close the join link', text: 'Nobody can request to join through the estate’s link until it is opened again. Use this if the link was shared somewhere it should not be.', confirmLabel: 'Close the link', danger: true } : { title: 'Open the join link', text: 'Residents can request to join with the estate’s link again.', confirmLabel: 'Open the link' },
           (v) => adm('POST', base + '/join', { enabled: !r.join_enabled, reason: v.reason }), again, r.join_enabled ? 'Join link closed' : 'Join link open') }, r.join_enabled ? 'Close the join link' : 'Open the join link'),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => { pending.actresidence = id; location.hash = '#/audit/residence'; } }, 'Every change here'),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => change({ title: 'Add or restore a manager', text: 'For an estate whose manager lost access. Use the email or phone number they sign in with. A manager who was removed comes back.', confirmLabel: 'Add the manager', fields: [{ name: 'contact', label: 'Email or phone number', max: 120 }] }, (v) => adm('POST', base + '/manager', { contact: v.contact, reason: v.reason }), again, (x) => x.restored ? 'Manager restored' : 'Manager added') }, 'Add a manager'))),
     h('div', { class: 'grid tiles', style: 'margin-bottom:16px' },
       [[d.counts.units, 'Houses'], [d.counts.residents, 'Residents'], [d.counts.unclaimed, 'Not signed in yet'], [d.counts.active_visits, 'Visits active'], [d.counts.pending_join_requests, 'Waiting to join']].map(([n, l]) => h('div', { class: 'tile' }, h('b', {}, String(n)), h('span', {}, l)))),
@@ -411,8 +414,41 @@ async function viewResidence(id) {
 }
 
 // ---- the audit log ------------------------------------------------------------------------------------------------------
+function viewAudit(area) {
+  const tabs = [['', 'Team actions'], ['residence', 'Residence'], ['events', 'Events and Office']];
+  const which = area === 'residence' || area === 'events' ? area : '';
+  const nav = h('div', { class: 'row', style: 'margin-bottom:12px;gap:8px;flex-wrap:wrap' }, tabs.map(([k, label]) => h('a', { class: 'btn ' + (k === which ? 'primary' : 'ghost') + ' small', href: '#/audit' + (k ? '/' + k : '') }, label)));
+  return which ? viewActivity(which, nav) : viewTeamAudit(nav);
+}
+// Everything people did in Residence or Events: who, what and where. What they typed is never kept, only which fields changed.
+const ACT_HEAD = ['When', 'Who', 'What', 'Where', 'Fields'];
+function viewActivity(product, nav) {
+  const body = h('tbody', {});
+  const more = h('button', { class: 'btn ghost', type: 'button' }, 'Load more');
+  const note = h('p', { class: 'muted' }, 'Loading…');
+  const input = h('input', { class: 'input', id: 'q', placeholder: product === 'residence' ? 'Estate id, a person’s email or phone, or words' : 'Event or office id, a person’s email or phone, or words', 'aria-label': 'Filter', autocomplete: 'off', value: pending['act' + product] || '' });
+  let next = null;
+  const where = (e) => (e.scope_id ? h('a', { href: product === 'residence' ? '#/residences/' + encodeURIComponent(e.scope_id) : '#/events/' + encodeURIComponent(e.scope_id) }, (product === 'residence' ? 'estate ' : 'event ') + e.scope_id.slice(0, 6)) : '');
+  const detail = (d) => (d && d.fields ? d.fields.map((f) => (d.values && f in d.values ? f + ': ' + d.values[f] : f)).join(', ') : d && d.items ? d.items + ' items' : '');
+  async function load(first) {
+    if (first) { body.replaceChildren(); next = null; }
+    more.disabled = true;
+    try {
+      const r = await adm('GET', '/activity?product=' + product + '&q=' + encodeURIComponent(input.value.trim()) + (next ? '&before=' + next : ''));
+      for (const e of r.entries) body.append(labelCells(h('tr', {}, h('td', {}, when(e.at, { dateStyle: 'medium', timeStyle: 'short' })), h('td', {}, e.actor || 'Not signed in'), h('td', {}, e.summary), h('td', {}, where(e)), h('td', { class: 'hint' }, detail(e.detail))), ACT_HEAD));
+      next = r.next; more.style.display = next ? '' : 'none'; note.textContent = first && !r.entries.length ? 'Nothing matches.' : '';
+    } catch (ex) { note.textContent = ex.message; }
+    more.disabled = false;
+  }
+  more.onclick = () => load(false);
+  shell('audit', h('h1', {}, 'Audit log'), nav,
+    h('p', { class: 'lede' }, 'Every change made in ' + (product === 'residence' ? 'Tap In Residence' : 'Events and Tap In Office') + ', who made it and where. It lists what changed, never what was typed: no visit words, contact details, codes or selfies. Kept for 400 days.'),
+    h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); pending['act' + product] = input.value.trim(); load(true); } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Filter')),
+    h('div', { class: 'card' }, table(ACT_HEAD, body, 'audit'), note), h('div', { style: 'margin-top:12px' }, more));
+  load(true);
+}
 const AUDIT_HEAD = ['When', 'Who', 'What', 'About', 'Reason'];
-async function viewAudit() {
+async function viewTeamAudit(nav) {
   const body = h('tbody', {});
   const more = h('button', { class: 'btn ghost', type: 'button' }, 'Load more');
   const note = h('p', { class: 'muted' }, 'Loading…');
@@ -428,7 +464,7 @@ async function viewAudit() {
     more.disabled = false;
   }
   more.onclick = () => load(false);
-  shell('audit', h('h1', {}, 'Audit log'), h('p', { class: 'lede' }, 'Everything the team does, who did it, to whom and why, newest first. Entries can only be added, never changed or removed. Opening a person’s page is recorded too.'),
+  shell('audit', h('h1', {}, 'Audit log'), nav, h('p', { class: 'lede' }, 'Everything the team does, who did it, to whom and why, newest first. Entries can only be added, never changed or removed. Opening a person’s page is recorded too.'),
     h('div', { class: 'card' }, table(AUDIT_HEAD, body, 'audit'), note), h('div', { style: 'margin-top:12px' }, more));
   load(true);
 }

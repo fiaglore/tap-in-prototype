@@ -400,6 +400,72 @@ await test('an estate that lost its manager can be given one again; opening an e
   for (let i = 0; i < 70; i++) run("INSERT INTO estate_staff (id, estate_id, identifier, role, created_at) VALUES (?1, 'es1', ?2, 'security', 1)", 'cap' + i, 'cap' + i + '@example.com');
   assert.equal((await staff.post(b, { contact: 'one.more@example.com', reason })).body.error.code, 'staff_limit');
 });
+group('The activity log: every change in Residence and Events');
+await test('every change in an event, an estate or an office leaves a line: who, what, where, which fields; failed changes and plain reads leave nothing', async () => {
+  const n = () => q('SELECT COUNT(*) AS n FROM activity_log').n;
+  const n0 = n();
+  const ev2 = (await org.post('/api/events', { name: 'Logged Fest', venue: 'Hall', city: 'Lagos', zones: ['Gate'], tiers: [{ name: 'GA', zones: ['Gate'] }] })).body;
+  assert.equal(n(), n0 + 1);
+  const made = q("SELECT * FROM activity_log WHERE summary = 'Created an event or office' ORDER BY at DESC, rowid DESC LIMIT 1");
+  assert.equal(made.product, 'events'); assert.equal(made.actor, 'host@example.com'); assert.equal(made.actor_id, org.id); assert.equal(made.target_id, ev2.event.id);
+  assert.ok(JSON.parse(made.detail).fields.includes('name'));
+  await org.get('/api/events/' + ev2.event.id); assert.equal(n(), n0 + 1, 'reading logs nothing');
+  assert.equal((await ada.patch('/api/events/' + ev2.event.id, { name: 'Hijack' })).status >= 400, true);
+  assert.equal(n(), n0 + 1, 'a refused change logs nothing');
+  assert.equal((await org.patch('/api/events/' + ev2.event.id, { name: 'Logged Fest 2' })).status, 200);
+  const ch = q("SELECT * FROM activity_log WHERE summary = 'Changed an event or office' ORDER BY rowid DESC LIMIT 1");
+  assert.equal(ch.scope_id, ev2.event.id); assert.equal(JSON.parse(ch.detail).values.name, 'Logged Fest 2');
+  const tier = await org.post('/api/events/' + ev2.event.id + '/tiers', { name: 'VIP', zone_ids: [ev2.zones[0].id] }); assert.equal(tier.status, 201, JSON.stringify(tier.body));
+  assert.ok(q("SELECT 1 AS x FROM activity_log WHERE summary = 'Added a ticket or access group' AND scope_id = ?1", ev2.event.id));
+  assert.equal((await org.post('/api/events/' + ev2.event.id + '/invites', { tier_id: ev2.tiers[0].id, count: 2 })).status, 201);
+  assert.ok(q("SELECT 1 AS x FROM activity_log WHERE summary = 'Made invite codes'"));
+  assert.ok([200, 201].includes((await ada.post('/api/claim', { code: (await mint(ev))[0] })).status));
+  assert.ok(q("SELECT 1 AS x FROM activity_log WHERE summary = 'Claimed an invite' AND actor = 'ada.obi@example.com'"));
+  assert.equal(q("SELECT COUNT(*) AS n FROM activity_log WHERE action LIKE '%/api/admin%'").n, 0, 'the team’s own work is in the team log, not here');
+});
+await test('what people typed is never stored: not codes, not contacts, not words', async () => {
+  const everything = JSON.stringify(all('SELECT * FROM activity_log'));
+  for (const secret of [adaCode, 'new.manager@example.com', 'secret@example.com']) assert.ok(!everything.includes(secret), secret + ' is not in the activity log');
+  const inv = q("SELECT detail FROM activity_log WHERE summary = 'Made invite codes'"); assert.deepEqual(Object.keys(JSON.parse(inv.detail)), ['fields', 'values'].filter((k) => k in JSON.parse(inv.detail)));
+  assert.ok(!('code' in (JSON.parse(q("SELECT detail FROM activity_log WHERE summary = 'Claimed an invite'").detail).values || {})));
+});
+await test('residence changes are logged too, with the estate as the place', async () => {
+  const c = client(env, ip(), { host: 'residence.example.test' });
+  void c;
+  const before = q("SELECT COUNT(*) AS n FROM activity_log WHERE product = 'residence'").n;
+  const { recordActivity, productOf, describe } = await import('../src/lib/activity.js');
+  assert.equal(productOf('POST', '/api/residence/estates/:id/units'), 'residence');
+  assert.equal(productOf('GET', '/api/residence/estates'), null);
+  assert.equal(productOf('POST', '/api/residence/estates/:id/gate/check'), null);
+  assert.equal(productOf('POST', '/api/admin/residences/:id/join'), null);
+  assert.equal(productOf('POST', '/api/me/mfa/enable'), null);
+  assert.equal(describe('POST', '/api/residence/visits/:id/cancel'), 'Cancelled a visit');
+  assert.equal(describe('POST', '/api/residence/odd/thing'), 'Changed: residence › odd › thing');
+  await recordActivity(env, { product: 'residence', method: 'POST', pattern: '/api/residence/estates/:id/residents', params: { id: 'es1' }, user: bola, status: 200, body: { contact: 'secret@example.com', name: 'Ife', role: 'tenant' }, response: new Response('{}') });
+  const row = q("SELECT * FROM activity_log WHERE product = 'residence' ORDER BY rowid DESC LIMIT 1");
+  assert.equal(row.scope_id, 'es1'); assert.equal(row.summary, 'Added a resident'); assert.ok(!row.detail.includes('secret@example.com')); assert.deepEqual(JSON.parse(row.detail).values, { name: 'Ife', role: 'tenant' });
+  assert.equal(q("SELECT COUNT(*) AS n FROM activity_log WHERE product = 'residence'").n, before + 1);
+});
+await test('the team reads it in the console, filtered by place or person; nobody else can', async () => {
+  assert.equal((await ada.get('/api/admin/activity')).status, 404);
+  const all_ = (await staff.get('/api/admin/activity?product=events')).body; assert.ok(all_.entries.length > 3);
+  assert.ok(all_.entries.every((e) => e.product === 'events'));
+  const evId = q("SELECT scope_id AS s FROM activity_log WHERE summary = 'Added a ticket or access group'").s;
+  const one = (await staff.get('/api/admin/activity?product=events&q=' + evId)).body; assert.ok(one.entries.length >= 3 && one.entries.every((e) => e.scope_id === evId || e.target_id === evId));
+  assert.ok((await staff.get('/api/admin/activity?q=ada.obi')).body.entries.some((e) => e.actor === 'ada.obi@example.com'));
+  assert.equal((await staff.get('/api/admin/activity?product=bogus')).status, 400);
+  const page = (await staff.get('/api/admin/activity?product=events')).body; if (page.next) assert.ok((await staff.get('/api/admin/activity?product=events&before=' + page.next)).body.entries.length > 0);
+  const { readFileSync } = await import('node:fs');
+  const js = readFileSync(new URL('../public/admin/admin.js', import.meta.url), 'utf8');
+  assert.match(js, /#\/audit\/residence/); assert.match(js, /#\/audit\/events/);
+});
+await test('the daily clean-up erases activity older than 400 days and keeps the rest', async () => {
+  run("INSERT INTO activity_log (id, at, product, action, summary, status) VALUES ('old1', ?1, 'events', 'POST /x', 'Old', 200)", now - 401 * 86400);
+  const { purge } = await import('../src/index.js'); await purge(env);
+  assert.equal(q("SELECT COUNT(*) AS n FROM activity_log WHERE id = 'old1'").n, 0);
+  assert.ok(q('SELECT COUNT(*) AS n FROM activity_log').n > 3);
+});
+
 await test('the console page has the Office and Residence tabs', async () => {
   const { readFileSync } = await import('node:fs');
   const js = readFileSync(new URL('../public/admin/admin.js', import.meta.url), 'utf8');
