@@ -22,7 +22,8 @@ export const SUPPORT_TIERS = ['engineer', 'care', 'finance', 'auditor'];   // wh
 
 // capability -> tiers that have it
 export const CAPS = {
-  account: ['owner', 'care'],                       // suspend, rename, passes, invites, events, notes, data requests
+  account: ['owner', 'care'],                       // suspend, rename, passes, invites, events, data requests
+  notes: ['owner', 'care', 'engineer', 'finance'],  // leaving and deleting your own case notes
   signin: ['owner', 'care', 'engineer'],            // sign out, send a link, clear limits, devices, test notifications
   ops: ['owner', 'care', 'engineer'],               // Office and Residence tools
   tech: ['owner', 'engineer'],                      // errors, site notice, system health
@@ -42,6 +43,7 @@ const RULES = [
   [/^POST \/api\/admin\/users\/[^/]+\/delete$/, 'delete'],
   [/^POST \/api\/admin\/users\/[^/]+\/(sign-out|send-link|clear-limits)$/, 'signin'],
   [/^POST \/api\/admin\/invites\/lookup$/, null],                 // a read, sent as a POST
+  [/^POST \/api\/admin\/users\/[^/]+\/notes(\/[^/]+\/delete)?$/, 'notes'],
   [/^(POST|PATCH|PUT|DELETE) \/api\/admin\/team(\/|$)/, 'team'],
   [/^(POST|PATCH|PUT|DELETE) \/api\/admin\/(offices|residences)\//, 'ops'],
   [/^GET \/api\/admin\/orders(\/|$)/, 'orders'],

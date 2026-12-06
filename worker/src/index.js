@@ -38,6 +38,7 @@ import { audience, routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
 import { enforceTier } from './lib/tiers.js';
 import * as adminSupport from './routes/admin-support.js';
+import * as adminRequests from './routes/admin-requests.js';
 import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, REQUEST_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
@@ -307,6 +308,12 @@ const ROUTES = [
   ['POST', '/api/admin/users/:id/sessions/:rid/end', 'staff', adminSupport.endDevice],
   ['GET', '/api/admin/users/:id/notifications', 'staff', adminSupport.userNotifications],
   ['POST', '/api/admin/users/:id/notify-test', 'staff', adminSupport.notifyTest],
+  ['GET', '/api/admin/users/:id/notes', 'staff', adminRequests.listNotes],
+  ['POST', '/api/admin/users/:id/notes', 'staff', adminRequests.addNote],
+  ['POST', '/api/admin/users/:id/notes/:nid/delete', 'staff', adminRequests.deleteNote],
+  ['GET', '/api/admin/data-requests', 'staff', adminRequests.listRequests],
+  ['POST', '/api/admin/data-requests', 'staff', adminRequests.createRequest],
+  ['POST', '/api/admin/data-requests/:id/update', 'staff', adminRequests.updateRequest],
   ['GET', '/api/admin/health', 'staff', adminSupport.health],
   ['POST', '/api/admin/health/test-email', 'staff', adminSupport.testEmail],
   ['POST', '/api/admin/team/:id/tier', 'staff', admin.setSupportTier],
@@ -437,6 +444,6 @@ export default {
     ctx.waitUntil(remindEvents(env, ctx)); // every run: event reminders that are due (each is sent once)
     ctx.waitUntil(remindAbsences(env, ctx)); // every run: offices that asked to hear who has not arrived
     ctx.waitUntil(endExpiredVisits(env)); // every run: visits whose window has passed give their words back and lose the sealed copy
-    if (event.cron !== '*/15 * * * *') { ctx.waitUntil(purge(env)); ctx.waitUntil(remindExpiring(env, ctx)); } // the daily run also clears expired rows
+    if (event.cron !== '*/15 * * * *') { ctx.waitUntil(purge(env)); ctx.waitUntil(adminRequests.purgeRequests(env).catch(() => {})); ctx.waitUntil(remindExpiring(env, ctx)); } // the daily run also clears expired rows
   }
 };

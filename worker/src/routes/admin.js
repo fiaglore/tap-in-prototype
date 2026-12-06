@@ -9,6 +9,7 @@ import { json, readJson } from '../lib/http.js';
 import { hashInvite } from '../lib/codes.js';
 import { STAFF_SESSION_MAX, audit, isStaffUser, staffList, teamRole } from '../lib/staff.js';
 import { SUPPORT_TIERS, TIERS, capsOf } from '../lib/tiers.js';
+import { requestCounts } from './admin-requests.js';
 import { assertCanDelete, deleteAccountData } from './auth.js';
 import { sendSignInLink } from '../lib/firebase.js';
 import { isFirebase, otpMode } from '../lib/otp-delivery.js';
@@ -66,6 +67,7 @@ export async function overview({ env }) {
     events: { upcoming: events.n, listed: listed.n },
     entries_24h: { granted: scans.granted, denied: scans.denied, denied_reasons: reasons.results },
     sign_in: { requests_last_hour: attempts.n, people_rate_limited_now: limited.n },
+    data_requests: await requestCounts(env),
     config: { otp_mode: otpMode(env), payments: !paymentsOff(env), firebase_key_set: !!env.FIREBASE_API_KEY, team_size: await teamSize(env) }
   });
 }

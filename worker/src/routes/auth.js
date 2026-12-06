@@ -295,6 +295,8 @@ export async function deleteAccountData(env, user) {
     // The row stays so records that point at it keep working; nothing in it identifies anyone, and the address can sign up afresh.
     env.DB.prepare("UPDATE users SET email = 'deleted-' || id || '@deleted.invalid', phone = NULL, name = NULL, suspended_at = NULL WHERE id = ?1").bind(user.id)
   ]);
+  // The team's private notes about them go too. Separate, so an older database without the table still deletes the account.
+  try { await env.DB.prepare('DELETE FROM staff_notes WHERE user_id = ?1').bind(user.id).run(); } catch { /* no table yet */ }
 }
 
 // Used by claim and gate routes to count a failure against a bucket.

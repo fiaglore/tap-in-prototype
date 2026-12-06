@@ -33,7 +33,8 @@ One-time staging setup is in the comment block in `worker/wrangler.jsonc`.
 14. Migration `0028_support_team.sql` (the `staff_members` table for support people added in the console) is safe to apply before or after the code: without it only owners get in, and the Team page lists nobody. Apply it first anyway so adding people works the moment the code is live.
 15. Migration `0029_support_tiers.sql` adds `staff_members.tier` (default `care`, so people already added keep what they could do). Apply it **before** the code that reads it: without the column only owners get in (support people are refused until it is applied).
 16. Migration `0030_support_tools.sql` adds `sessions.device` and the `system_state` table. Apply it **before** deploying: until the column exists, signing in falls back to storing no device label (it still works), and the health card reads as 'nothing known'.
-17. Migrations only ever add (apart from the one table rebuild in item 12). If a migration must be undone, restore (section 4) rather than editing it.
+17. Migration `0031_notes_requests.sql` adds `staff_notes` and `data_requests`. Apply it **before** deploying: until then the Notes card and the Requests page show an error, and deleting an account still works (the notes clean-up is separate and skipped if the table is missing).
+18. Migrations only ever add (apart from the one table rebuild in item 12). If a migration must be undone, restore (section 4) rather than editing it.
 
 Rollback of code only: `npx wrangler rollback` (Cloudflare keeps recent versions). Rollback does not undo database changes.
 
