@@ -252,7 +252,10 @@ const ROUTES = [
   ['GET', '/api/admin/events', 'staff', admin.searchEvents],
   ['GET', '/api/admin/events/:id', 'staff', admin.getEvent],
   ['POST', '/api/admin/events/:id/listed', 'staff', admin.setListed],
-  ['GET', '/api/admin/audit', 'staff', admin.auditLog]
+  ['GET', '/api/admin/audit', 'staff', admin.auditLog],
+  ['GET', '/api/admin/team', 'staff', admin.listTeam],
+  ['POST', '/api/admin/team', 'staff', admin.addSupport],
+  ['POST', '/api/admin/team/:id/remove', 'staff', admin.removeSupport]
 ];
 
 const isConfigured = (env) => !!env.SECRET_PEPPER && env.SECRET_PEPPER.length >= 32;

@@ -306,6 +306,8 @@ Both live in the `guests` table (migration 0009) and need no Tap In account. Con
 
 **Who gets in.** The team list is the Worker secret `STAFF_IDENTIFIERS` (comma-separated emails or phone numbers). Nothing is in the repository. It fails closed: with no list, in `demo` sign-in mode, signed out, or not on the list, every `/api/admin/*` route answers a plain 404, so the console's existence is not revealed. Team members sign in with the normal verified sign-in (Firebase email link or live code). Console sessions last 8 hours, then ask again.
 
+**Owners and support people.** The secret list are the **owners**. An owner opens **Team** in the console and adds support people by email (up to 25); each must sign in with that verified email and set up two-step sign-in like everyone else. Support people can do all the support work but cannot change the team or delete accounts (deleting stays with owners). Removing someone takes effect on their next click and ends their sessions. Adds and removals are in the audit log with a reason, and a removed person's row is kept (`staff_members`, migration 0028) so the record of who was ever on the team stays. If the migration is not yet applied, owners still get in and nobody else does. Tests: `node test/admin-team.mjs`.
+
 ```
 cd worker
 npx wrangler d1 migrations apply tap-in-db --remote   # 0013 first

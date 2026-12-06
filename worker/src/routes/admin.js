@@ -4,10 +4,10 @@
 // Reading a person's page is logged. Changing anything needs a written reason, and is logged with who did it, to whom and why.
 // The team cannot suspend or delete each other. Nothing here can sign in as someone else or change what email an account uses.
 
-import { HttpError, cleanText, nowSec, normaliseCode } from '../lib/util.js';
+import { HttpError, cleanText, newId, nowSec, normaliseCode } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { hashInvite } from '../lib/codes.js';
-import { STAFF_SESSION_MAX, audit, isStaffUser, staffList } from '../lib/staff.js';
+import { STAFF_SESSION_MAX, audit, isStaffUser, staffList, teamRole } from '../lib/staff.js';
 import { assertCanDelete, deleteAccountData } from './auth.js';
 import { sendSignInLink } from '../lib/firebase.js';
 import { isFirebase, otpMode } from '../lib/otp-delivery.js';
@@ -37,7 +37,7 @@ const needQuery = (url) => {
 // ---- who am I, and the state of things -------------------------------------------------------------------------------
 // GET /api/admin/me
 export async function adminMe({ env, user }) {
-  return json({ staff: { id: user.id, name: user.name || null, identifier: user.email || user.phone }, session_started: user.session_at, session_expires: user.session_at + STAFF_SESSION_MAX, team_size: staffList(env).length });
+  return json({ staff: { id: user.id, name: user.name || null, identifier: user.email || user.phone, role: user.staff_role }, session_started: user.session_at, session_expires: user.session_at + STAFF_SESSION_MAX, team_size: await teamSize(env) });
 }
 
 // GET /api/admin/overview
@@ -65,7 +65,7 @@ export async function overview({ env }) {
     events: { upcoming: events.n, listed: listed.n },
     entries_24h: { granted: scans.granted, denied: scans.denied, denied_reasons: reasons.results },
     sign_in: { requests_last_hour: attempts.n, people_rate_limited_now: limited.n },
-    config: { otp_mode: otpMode(env), payments: !paymentsOff(env), firebase_key_set: !!env.FIREBASE_API_KEY, team_size: staffList(env).length }
+    config: { otp_mode: otpMode(env), payments: !paymentsOff(env), firebase_key_set: !!env.FIREBASE_API_KEY, team_size: await teamSize(env) }
   });
 }
 
@@ -141,7 +141,7 @@ export async function getUser({ env, params, user: staff }) {
   const u = await loadUser(env, params.id);
   await audit(env, staff, 'user.view', { type: 'user', id: u.id });
   const out = await profileOf(env, u);
-  out.target_is_staff = isStaffUser(env, u);
+  out.target_is_staff = !!(await teamRole(env, u));
   return json(out);
 }
 
@@ -203,9 +203,9 @@ export async function renameUser({ request, env, params, user: staff }) {
   return json({ ok: true, name });
 }
 
-function protectStaff(env, u, staff) {
+async function protectStaff(env, u, staff) {
   if (u.id === staff.id) throw new HttpError(400, 'is_you', 'You cannot do this to your own account.');
-  if (isStaffUser(env, u)) throw new HttpError(400, 'is_staff', 'This is a member of the team. Ask an engineer to change a team account.');
+  if (await teamRole(env, u)) throw new HttpError(400, 'is_staff', 'This is a member of the team. Ask an engineer to change a team account.');
 }
 
 // POST /api/admin/users/:id/suspend  { reason }   cannot sign in; every session ends
@@ -213,7 +213,7 @@ export async function suspendUser({ request, env, params, user: staff }) {
   const body = await readJson(request);
   const reason = reasonOf(body);
   const u = await loadUser(env, params.id);
-  protectStaff(env, u, staff);
+  await protectStaff(env, u, staff);
   if (isDeleted(u)) throw new HttpError(409, 'deleted', 'This account has been deleted.');
   if (u.suspended_at) throw new HttpError(409, 'already_suspended', 'This account is already suspended.');
   await env.DB.batch([
@@ -240,9 +240,10 @@ export async function restoreUser({ request, env, params, user: staff }) {
 export async function deleteUser({ request, env, params, user: staff }) {
   const body = await readJson(request);
   const reason = reasonOf(body);
+  if (staff.staff_role !== 'owner') throw new HttpError(403, 'owner_only', 'Only an owner can delete an account.');
   if (body.confirm !== 'DELETE') throw new HttpError(400, 'confirm_required', 'Type DELETE to confirm.');
   const u = await loadUser(env, params.id);
-  protectStaff(env, u, staff);
+  await protectStaff(env, u, staff);
   if (isDeleted(u)) throw new HttpError(409, 'deleted', 'This account has already been deleted.');
   await assertCanDelete(env, u);
   const cancelled = (await env.DB.prepare("SELECT COUNT(*) AS n FROM passes WHERE user_id = ?1 AND status = 'active'").bind(u.id).first()).n;
@@ -381,4 +382,58 @@ export async function auditLog({ env, url }) {
   const more = rows.length > 50;
   const page = rows.slice(0, 50).map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null }));
   return json({ entries: page, next: more ? page[page.length - 1].seq : null });
+}
+
+// ---- the team -----------------------------------------------------------------------------------------------------------
+const teamSize = async (env) => {
+  try { return staffList(env).length + (await env.DB.prepare('SELECT COUNT(*) AS n FROM staff_members WHERE removed_at IS NULL').first()).n; } catch { return staffList(env).length; }
+};
+const MAX_SUPPORT = 25;
+const EMAIL = /^[^\s@,;<>]{1,64}@[^\s@,;<>]{1,190}\.[^\s@,;<>]{2,}$/;
+const ownerOnly = (staff) => { if (staff.staff_role !== 'owner') throw new HttpError(403, 'owner_only', 'Only an owner can change the team.'); };
+
+// GET /api/admin/team   everyone can see who is on the team; only owners can change it
+export async function listTeam({ env, user }) {
+  const rows = (await env.DB.prepare('SELECT id, identifier, added_by, added_at, removed_at, removed_by FROM staff_members ORDER BY removed_at IS NOT NULL, added_at DESC').all()).results;
+  return json({
+    can_manage: user.staff_role === 'owner',
+    owners: staffList(env).map((identifier) => ({ identifier })),
+    support: rows.filter((r) => !r.removed_at).map((r) => ({ id: r.id, identifier: r.identifier, added_by: r.added_by, added_at: r.added_at })),
+    removed: rows.filter((r) => r.removed_at).slice(0, 20).map((r) => ({ identifier: r.identifier, removed_at: r.removed_at, removed_by: r.removed_by })),
+    max_support: MAX_SUPPORT
+  });
+}
+
+// POST /api/admin/team  { email, reason }   an owner adds a support person by email
+export async function addSupport({ request, env, user: staff }) {
+  ownerOnly(staff);
+  const body = await readJson(request);
+  const reason = reasonOf(body);
+  const email = String(body.email || '').trim().toLowerCase();
+  if (!EMAIL.test(email)) throw new HttpError(400, 'invalid_email', 'Enter a full email address, like name@company.com.');
+  if (staffList(env).includes(email)) throw new HttpError(409, 'already_owner', 'That address is already an owner.');
+  const active = (await env.DB.prepare('SELECT COUNT(*) AS n FROM staff_members WHERE removed_at IS NULL').first()).n;
+  const existing = await env.DB.prepare('SELECT id, removed_at FROM staff_members WHERE identifier = ?1').bind(email).first();
+  if (existing && !existing.removed_at) throw new HttpError(409, 'already_support', 'That person is already on the team.');
+  if (active >= MAX_SUPPORT) throw new HttpError(409, 'team_full', `The team can have up to ${MAX_SUPPORT} support people. Remove someone first.`);
+  const who = staff.email || staff.phone || staff.id;
+  if (existing) await env.DB.prepare('UPDATE staff_members SET removed_at = NULL, removed_by = NULL, added_by = ?1, added_at = ?2 WHERE id = ?3').bind(who, nowSec(), existing.id).run();
+  else await env.DB.prepare('INSERT INTO staff_members (id, identifier, added_by, added_at) VALUES (?1, ?2, ?3, ?4)').bind(newId(10), email, who, nowSec()).run();
+  await audit(env, staff, 'team.add', { type: 'team', id: email, reason });
+  return json({ ok: true, identifier: email });
+}
+
+// POST /api/admin/team/:id/remove  { reason }   takes effect on their next click
+export async function removeSupport({ request, env, params, user: staff }) {
+  ownerOnly(staff);
+  const body = await readJson(request);
+  const reason = reasonOf(body);
+  const m = await env.DB.prepare('SELECT id, identifier FROM staff_members WHERE id = ?1 AND removed_at IS NULL').bind(params.id).first();
+  if (!m) throw new HttpError(404, 'member_not_found', 'No such support person.');
+  await env.DB.prepare('UPDATE staff_members SET removed_at = ?1, removed_by = ?2 WHERE id = ?3').bind(nowSec(), staff.email || staff.phone || staff.id, m.id).run();
+  // Their open console session ends too, so they are not mid-way through something when access goes.
+  const u = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?1').bind(m.identifier).first();
+  if (u) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(u.id).run();
+  await audit(env, staff, 'team.remove', { type: 'team', id: m.identifier, reason });
+  return json({ ok: true });
 }
