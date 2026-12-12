@@ -68,7 +68,7 @@ await test('it asks for a real email and a reason, and refuses repeats and owner
 await test('the team is capped at 25 support people', async () => {
   for (let i = 0; i < 24; i++) env.DB.raw.prepare('INSERT INTO staff_members (id, identifier, added_by, added_at) VALUES (?1, ?2, ?3, 1)').run('f' + i, `fill${i}@tap-in.test`, 'x');
   const r = await owner.post(A + '/team', { email: 'one-too-many@tap-in.test', reason }); assert.equal(r.status, 409); assert.equal(r.body.error.code, 'team_full');
-  env.DB.raw.prepare("DELETE FROM staff_members WHERE id LIKE 'f%'").run();
+  env.DB.raw.prepare("DELETE FROM staff_members WHERE identifier LIKE 'fill%@tap-in.test'").run(); // by the filler emails: LIKE ignores case, so id LIKE 'f%' also caught real ids starting with F
 });
 
 group('Removing them');
