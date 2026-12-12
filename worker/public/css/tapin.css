@@ -37,16 +37,16 @@
   --fg:#3A1708; --muted:#7A5A47; --signal:#A94400; --plum:#B8480A;
   --primary:#B8480A; --primary-ink:#FFFFFF; --card:rgba(255,255,255,.92); --card-on:rgba(184,72,10,.08); --glow:rgba(184,72,10,.18);
 }
-/* Tap In Support (the team's console, /admin/): meadow-green background with a teal logo and accents. */
+/* Tap In Support (the team's console, /admin/): meadow-green background with a lime logo and accents. */
 :root[data-brand="support"]{
   --ink:#0F2E1D; --deep:#164028; --raise:#1D5233; --line:#3C7A52;
-  --fg:#F2FBF4; --muted:#B5D6BF; --signal:#2DD4BF; --plum:#164028;
-  --primary:#0F8F85; --primary-ink:#FFFFFF; --card:rgba(22,64,40,.82); --card-on:rgba(45,212,191,.13); --glow:rgba(45,212,191,.26);
+  --fg:#F2FBF4; --muted:#B5D6BF; --signal:#7BC93A; --plum:#164028; --logo-a:#6DB82A; --logo-b:#D2F5A4;
+  --primary:#4F9E1F; --primary-ink:#FFFFFF; --card:rgba(22,64,40,.82); --card-on:rgba(123,201,58,.13); --glow:rgba(123,201,58,.26);
 }
 :root[data-brand="support"][data-mode="light"]{
   --ink:#EAF6E4; --deep:#DCEFD4; --raise:#FFFFFF; --line:#BBD9B0;
-  --fg:#11301E; --muted:#4F6F58; --signal:#0F766E; --plum:#DCEFD4;
-  --primary:#0F766E; --primary-ink:#FFFFFF; --card:rgba(255,255,255,.88); --card-on:rgba(15,118,110,.09); --glow:rgba(15,118,110,.18);
+  --fg:#11301E; --muted:#4F6F58; --signal:#3F6B0C; --plum:#DCEFD4; --logo-a:#3F6B0C; --logo-b:#86C232;
+  --primary:#3F6B0C; --primary-ink:#FFFFFF; --card:rgba(255,255,255,.88); --card-on:rgba(63,107,12,.09); --glow:rgba(63,107,12,.18);
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
