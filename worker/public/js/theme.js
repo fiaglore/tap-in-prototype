@@ -1,6 +1,9 @@
 // Classic script loaded in <head> so the right colours apply before first paint.
 (function () {
   document.documentElement.classList.add('js'); // lets pages hide things for scroll reveals only when scripts run
+  // Inside the phone apps, mark the page before first paint (native.js, loaded later, does the rest), so the website-only
+  // splash on /app/ never flashes up while the page loads.
+  try { var C = window.Capacitor; if (C && typeof C.isNativePlatform === 'function' && C.isNativePlatform()) document.documentElement.classList.add('is-native'); } catch (e) {}
   // Each Tap In product has its own colours (css/tapin.css, data-brand): Tap In Office is white and navy. The office hostname, the Office
   // phone app (it opens with ?source=officeapp and remembers it) and anything marked data-brand already on the page.
   try {
