@@ -42,3 +42,19 @@ html.is-native #app .head{position:sticky;top:var(--sat,0px);z-index:5;margin:0 
 .apptabs a{position:relative}
 .apptabs .tabdot{position:absolute;top:5px;left:calc(50% + 6px);width:9px;height:9px;border-radius:50%;background:var(--signal);border:2px solid var(--ink);box-sizing:content-box}
 .apptabs .tabdot[hidden]{display:none}
+
+/* The phones' look, the same in every Tap In app (each keeps its own colour): a floating rounded bar whose current tab is a coloured pill
+   with its name, rounder cards, pill buttons. Only inside the phone app. */
+html.is-native .apptabs{left:12px;right:12px;bottom:max(12px,var(--sab,env(safe-area-inset-bottom,0px)));padding:7px;border:1px solid var(--line);border-radius:34px;background:color-mix(in srgb,var(--ink) 94%,transparent);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+html.is-native .apptabs div{display:flex;align-items:center;gap:2px;padding:0;max-width:none}
+html.is-native .apptabs a{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 10px;border-radius:99px;color:var(--signal)}
+html.is-native .apptabs a svg{width:26px;height:26px}
+html.is-native .apptabs a .lbl{display:none}
+html.is-native .apptabs a[aria-current="page"]{flex:0 0 auto;padding:0 18px;background:var(--primary);color:var(--primary-ink,#fff)}
+html.is-native .apptabs a[aria-current="page"] .lbl{display:inline;font:700 15px var(--body)}
+html.is-native .apptabs .tabdot{top:8px;left:calc(50% + 4px);border-color:var(--ink)}
+html.is-native body.has-apptabs{padding-bottom:calc(96px + var(--sab,env(safe-area-inset-bottom,0px)))}
+html.is-native .card{border-radius:24px}
+html.is-native .btn{border-radius:99px}
+html.is-native .btn.small{border-radius:99px}
+html.is-native .input{border-radius:18px}

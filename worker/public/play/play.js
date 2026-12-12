@@ -84,4 +84,6 @@ function load(repaintBar = false) {
     mount(box, r.events.map(card));
   }).catch((ex) => mount(box, h('div', { class: 'error' }, ex.message || 'Could not load events. Try again.')));
 }
-load();
+// The phone app's Events home is a full-screen slideshow (play/reel.js); the website keeps the searchable list.
+const REEL = document.documentElement.classList.contains('is-native') || /[?&]view=slides\b/.test(location.search);
+if (REEL) { const { startReel } = await import('/play/reel.js'); startReel(box); } else load();

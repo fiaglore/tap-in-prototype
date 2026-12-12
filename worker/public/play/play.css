@@ -21,3 +21,41 @@
 .emptybox{grid-column:1/-1;text-align:center;padding:48px 20px;border:1px dashed var(--line);border-radius:22px;background:var(--card-on)}
 .emptybox h3{font:800 22px var(--display)}
 @media(max-width:560px){.ev{grid-template-columns:auto 1fr;padding:15px}.date{width:60px;height:68px}}
+
+/* The Events app's home: a vertical slideshow of events, one per screen (play/reel.js). */
+body.reel-mode{background:#000;overflow:hidden}
+body.reel-mode .topbar,body.reel-mode .playhead,body.reel-mode .minifoot,body.reel-mode .fx-aurora,body.reel-mode #fx-field,body.reel-mode #liquid{display:none!important}
+body.reel-mode .playwrap{max-width:none;padding:0;margin:0;transform:none!important;animation:none!important;filter:none!important;contain:none!important;will-change:auto!important;perspective:none!important}
+body.reel-mode #events{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100vh;height:100dvh;display:block;margin:0;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+body.reel-mode #events::-webkit-scrollbar{display:none}
+body.reel-mode .evcount{display:none}
+.slide{position:relative;display:block;height:100vh;height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;color:#fff;background:#12081c}
+.sl-img,.sl-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sl-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.62) 0,rgba(0,0,0,0) 26%,rgba(0,0,0,0) 44%,rgba(0,0,0,.82) 80%,#000 100%)}
+.sl-body{position:absolute;left:18px;right:46px;bottom:calc(104px + var(--sab,env(safe-area-inset-bottom,0px)));display:grid;gap:8px}
+.sl-tags{display:flex;gap:8px;flex-wrap:wrap}
+.sl-tags span{background:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:6px 13px;border-radius:99px;font:600 13px var(--body)}
+.sl-tags .hot{background:#E2F58A;color:#1c1b05}
+.slide h2{font:800 clamp(28px,9vw,38px)/1.04 var(--display);letter-spacing:-.03em;text-wrap:balance;text-shadow:0 2px 14px rgba(0,0,0,.45)}
+.sl-line{display:flex;gap:8px;align-items:center;font-size:15px;color:rgba(255,255,255,.88)}
+.sl-line svg,.rchip svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sl-buy{display:flex;align-items:center;gap:14px;margin-top:8px}
+.sl-buy b{font:700 17px var(--body)}
+.sl-cta{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:99px;padding:14px 26px;font:800 16px var(--body);background:#E2F58A;color:#1c1b05;text-decoration:none}
+.sl-cta.off{background:rgba(255,255,255,.2);color:#fff}
+.sl-hint{margin-top:10px;text-align:center;font-size:12.5px;color:rgba(255,255,255,.7)}
+.reel-top{position:fixed;left:0;right:0;top:0;z-index:20;padding:calc(10px + var(--sat,env(safe-area-inset-top,0px))) 14px 0;display:grid;gap:10px;pointer-events:none}
+.reel-top>*{pointer-events:auto}
+.reel-bar{display:flex;justify-content:space-between;align-items:center}
+.reel-title{font:800 24px var(--display);letter-spacing:-.03em;color:#fff;text-shadow:0 1px 10px rgba(0,0,0,.5)}
+.ricon{width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.2);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:grid;place-items:center;color:#fff}
+.ricon svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.rsearch{width:100%;border:0;border-radius:99px;padding:12px 18px;font-size:16px;background:rgba(0,0,0,.55);color:#fff;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.rchips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.rchips::-webkit-scrollbar{display:none}
+.rchip{flex:none;border:0;border-radius:99px;padding:8px 16px;font:600 14px var(--body);background:rgba(255,255,255,.2);color:#fff;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.rchip[aria-pressed="true"]{background:#fff;color:#111}
+.reel-rail{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:15;display:flex;flex-direction:column;gap:7px;pointer-events:none}
+.reel-rail i{display:block;width:5px;height:8px;border-radius:3px;background:rgba(255,255,255,.4);transition:height .2s,background .2s}
+.reel-rail i.on{height:28px;background:#fff}
+@media(prefers-reduced-motion:reduce){.reel-rail i{transition:none}}

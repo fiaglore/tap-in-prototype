@@ -8,11 +8,12 @@ const MIN_SIDE = 96;
 const MAX_SIDE = 640;
 
 // Accepts "data:image/jpeg;base64,...." or bare base64. Returns { b64, bytes, width, height } or throws a 400.
-export function checkPhoto(input) {
+export function checkPhoto(input, limits = {}) {
+  const maxBytes = limits.maxBytes || MAX_PHOTO_BYTES, minSide = limits.minSide || MIN_SIDE, maxSide = limits.maxSide || MAX_SIDE;
   const bad = (code, msg) => new HttpError(400, code, msg);
   if (typeof input !== 'string' || !input) throw bad('invalid_photo', 'Send the photo as a JPEG.');
   const b64 = input.replace(/^data:image\/jpeg;base64,/i, '');
-  if (b64.length > Math.ceil((MAX_PHOTO_BYTES * 4) / 3) + 8) throw bad('photo_too_large', 'That photo is too large. Try again.');
+  if (b64.length > Math.ceil((maxBytes * 4) / 3) + 8) throw bad('photo_too_large', 'That photo is too large. Try again.');
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw bad('invalid_photo', 'That is not a valid photo.');
   let bin;
   try {
@@ -21,7 +22,7 @@ export function checkPhoto(input) {
     throw bad('invalid_photo', 'That is not a valid photo.');
   }
   const n = bin.length;
-  if (n > MAX_PHOTO_BYTES) throw bad('photo_too_large', 'That photo is too large. Try again.');
+  if (n > maxBytes) throw bad('photo_too_large', 'That photo is too large. Try again.');
   const at = (i) => bin.charCodeAt(i);
   if (n < 4 || at(0) !== 0xff || at(1) !== 0xd8 || at(2) !== 0xff) throw bad('invalid_photo', 'The photo must be a JPEG.');
 
@@ -49,11 +50,15 @@ export function checkPhoto(input) {
     i += len;
   }
   if (!width || !height) throw bad('invalid_photo', 'That is not a valid photo.');
-  if (width < MIN_SIDE || height < MIN_SIDE || width > MAX_SIDE || height > MAX_SIDE) {
-    throw bad('photo_size', `The photo must be between ${MIN_SIDE} and ${MAX_SIDE} pixels each way.`);
+  if (width < minSide || height < minSide || width > maxSide || height > maxSide) {
+    throw bad('photo_size', `The photo must be between ${minSide} and ${maxSide} pixels each way.`);
   }
   return { b64, bytes: n, width, height };
 }
+
+// An event's cover picture: bigger than a selfie, still a clean JPEG with nothing hidden in it.
+export const MAX_COVER_BYTES = 250_000;
+export const checkCover = (input) => checkPhoto(input, { maxBytes: MAX_COVER_BYTES, minSide: 400, maxSide: 2000 });
 
 export const photoDataUrl = (b64) => 'data:image/jpeg;base64,' + b64;
 // A photo changed in the last day is worth a second look at the door.

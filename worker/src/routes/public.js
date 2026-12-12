@@ -142,6 +142,7 @@ export async function listUpcoming({ env, url }) {
   const rows = (
     await env.DB.prepare(
       `SELECT e.id, e.name, e.venue, e.city, e.starts_at, e.sales_start, e.sales_end, e.category, e.country, e.region,
+        (SELECT updated_at FROM event_covers c WHERE c.event_id = e.id) AS cover_v,
         (SELECT MIN(t.price_kobo) FROM tiers t WHERE t.event_id = e.id) AS from_kobo,
         (SELECT COUNT(*) FROM tiers t WHERE t.event_id = e.id) AS tier_count,
         (SELECT COUNT(*) FROM tiers t WHERE t.event_id = e.id AND t.capacity IS NOT NULL
@@ -169,7 +170,8 @@ export async function listUpcoming({ env, url }) {
   const events = rows
     .map((e) => ({
       id: e.id, name: e.name, venue: e.venue, city: e.city, region: e.region, country: e.country, category: e.category, starts_at: e.starts_at,
-      sales: salesState(e, now), sold_out: e.tier_count > 0 && e.full_tiers === e.tier_count, from_kobo: e.from_kobo
+      sales: salesState(e, now), sold_out: e.tier_count > 0 && e.full_tiers === e.tier_count, from_kobo: e.from_kobo,
+      cover: e.cover_v ? '/api/public/events/' + e.id + '/cover?v=' + e.cover_v : null
     }))
     .filter((e) => (min === null || (e.from_kobo ?? 0) >= min) && (max === null || (e.from_kobo ?? 0) <= max) && (!free || e.from_kobo === 0) && (!avail || !e.sold_out))
     .slice(0, 60);

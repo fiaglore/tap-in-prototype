@@ -1090,6 +1090,28 @@ function tabEdit(body, data) {
     h('p', { class: 'hint', style: 'margin-top:8px' }, 'Changes show straight away on passes, invitations and the sales page. Tickets and codes already issued keep working.'),
     h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn primary', type: 'submit' }, 'Save details')));
 
+  // 1b. Cover picture: shown on the Play page and as the event's slide in the Events app. Cropped to 4:5 and re-encoded here, so it is small
+  // and carries no camera data (the server checks the bytes again).
+  const coverFile = h('input', { type: 'file', accept: 'image/*', id: 'cv', class: 'sr' });
+  coverFile.addEventListener('change', async () => {
+    const f = coverFile.files && coverFile.files[0]; if (!f) return;
+    try {
+      const bmp = await createImageBitmap(f), W = 1000, H = 1250, c = document.createElement('canvas'); c.width = W; c.height = H;
+      const k = Math.max(W / bmp.width, H / bmp.height), sw = W / k, sh = H / k;
+      c.getContext('2d').drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, W, H);
+      let q = 0.82, url = c.toDataURL('image/jpeg', q);
+      while (url.length > 330000 && q > 0.4) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+      await put('/events/' + id + '/cover', { image: url }); again('Cover picture saved');
+    } catch (ex) { toast(ex.message || 'That picture could not be used. Try a JPEG or PNG.'); }
+  });
+  const cover = !office && h('div', { class: 'card' }, h('h3', {}, 'Cover picture'),
+    h('p', { class: 'muted', style: 'margin-top:4px' }, 'The picture people see first: on the Play page and as this event’s full-screen slide in the Tap In app. A portrait photo works best. It is cropped to 4:5.'),
+    h('div', { class: 'row', style: 'margin-top:10px;align-items:center;gap:14px' },
+      data.event.has_cover && data.event.listed && h('img', { src: '/api/public/events/' + id + '/cover?t=' + Date.now(), alt: 'Cover picture', style: 'width:80px;height:100px;object-fit:cover;border-radius:12px;border:1px solid var(--line)' }),
+      h('label', { class: 'btn ghost small', for: 'cv' }, data.event.has_cover ? 'Change picture' : 'Add a picture'), coverFile,
+      data.event.has_cover && h('button', { class: 'btn ghost small', type: 'button', onclick: act(() => del('/events/' + id + '/cover'), 'Cover picture removed') }, 'Remove'),
+      data.event.has_cover && !data.event.listed && h('span', { class: 'hint' }, 'Saved. It shows once the event is listed on the Play page.')));
+
   // 2. Areas / doors
   const newZone = h('input', { class: 'input', maxlength: '40', placeholder: office ? 'e.g. Server room' : 'e.g. VIP lounge', 'aria-label': 'New ' + W.areaOne });
   const zones = h('div', { class: 'card' }, h('h3', {}, W.area),
@@ -1163,7 +1185,7 @@ function tabEdit(body, data) {
       h('div', { style: 'margin-top:8px' }, addAfter)),
     h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn primary', type: 'submit' }, 'Add ' + W.typeOne)));
 
-  body.append(basics, h('div', { class: 'grid two', style: 'margin-top:14px' }, zones, add), h('div', { style: 'margin-top:14px' }, types));
+  body.append(basics, cover || '', h('div', { class: 'grid two', style: 'margin-top:14px' }, zones, add), h('div', { style: 'margin-top:14px' }, types));
 }
 
 // ---- Visitors (Tap In Office): one-tap visitor links, and everyone who came, invited or walk-in ------

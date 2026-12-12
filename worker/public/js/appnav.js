@@ -71,7 +71,8 @@
     var a = document.createElement('a'), svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
     a.href = t.href; a.setAttribute('data-tab', t.id);
     svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); p.setAttribute('d', t.d); svg.appendChild(p);
-    a.appendChild(svg); a.appendChild(document.createTextNode(t.label));
+    var lbl = document.createElement('span'); lbl.className = 'lbl'; lbl.textContent = t.label;
+    a.appendChild(svg); a.appendChild(lbl);
     a.addEventListener('click', function (e) {
       if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey) return;
       e.preventDefault();
