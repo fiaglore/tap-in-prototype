@@ -454,10 +454,16 @@ await test('the team reads it in the console, filtered by place or person; nobod
   const one = (await staff.get('/api/admin/activity?product=events&q=' + evId)).body; assert.ok(one.entries.length >= 3 && one.entries.every((e) => e.scope_id === evId || e.target_id === evId));
   assert.ok((await staff.get('/api/admin/activity?q=ada.obi')).body.entries.some((e) => e.actor === 'ada.obi@example.com'));
   assert.equal((await staff.get('/api/admin/activity?product=bogus')).status, 400);
+  // Events and Office are separate pages: an event with kind 'workplace' is Office, everything else is Events
+  const wp = q("SELECT id FROM events WHERE kind = 'workplace' LIMIT 1");
+  if (wp) { const off = (await staff.get('/api/admin/activity?product=office')).body.entries; const evs = (await staff.get('/api/admin/activity?product=events')).body.entries;
+    assert.ok(off.every((e) => (e.scope_id || e.target_id) === wp.id || q("SELECT kind FROM events WHERE id = ?1", e.scope_id || e.target_id)?.kind === 'workplace'), 'office lists only office changes');
+    assert.ok(evs.every((e) => q("SELECT kind FROM events WHERE id = ?1", e.scope_id || e.target_id)?.kind !== 'workplace'), 'events lists none of the office changes'); }
+  assert.equal((await staff.get('/api/admin/activity?product=office')).status, 200);
   const page = (await staff.get('/api/admin/activity?product=events')).body; if (page.next) assert.ok((await staff.get('/api/admin/activity?product=events&before=' + page.next)).body.entries.length > 0);
   const { readFileSync } = await import('node:fs');
   const js = readFileSync(new URL('../public/admin/admin.js', import.meta.url), 'utf8');
-  assert.match(js, /#\/audit\/residence/); assert.match(js, /#\/audit\/events/);
+  assert.match(js, /#\/audit\/residence/); assert.match(js, /#\/audit\/events/); assert.match(js, /\['office', 'Office'\]/); assert.match(js, /events: 'events', offices: 'office', residences: 'residence'/);
 });
 await test('the daily clean-up erases activity older than 400 days and keeps the rest', async () => {
   run("INSERT INTO activity_log (id, at, product, action, summary, status) VALUES ('old1', ?1, 'events', 'POST /x', 'Old', 200)", now - 401 * 86400);
