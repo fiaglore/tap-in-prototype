@@ -4,6 +4,12 @@
 .splash{position:fixed;inset:0;background:#6C4A6C;display:grid;place-items:center;z-index:50;animation:fade .5s ease 2.7s forwards}
 .splash img{width:min(60vw,240px)}
 :root[data-mode="light"] .splash{background:#EFE7F4}
+/* Tap In Office (office host or the Office phone app): the navy splash and the Office logo, not the plum Tap In one */
+.splash .sp-office{display:none}
+:root[data-brand="office"] .splash{background:#0A2A5E}
+:root[data-brand="office"][data-mode="light"] .splash{background:#EEF2FA}
+:root[data-brand="office"] .splash .sp-main{display:none}
+:root[data-brand="office"] .splash .sp-office{display:block}
 @keyframes fade{to{opacity:0;visibility:hidden}}
 .hero{padding-top:8vh}
 .hero p{margin-top:12px;color:var(--muted);font-size:16px}
