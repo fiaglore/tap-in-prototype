@@ -143,3 +143,8 @@ body[data-noops] .main[data-view="offices"] .search button,body[data-noops] .mai
 .getapp{margin-top:14px}
 .getapp .hint{margin:0 0 8px}
 .getapp .row{margin-bottom:8px}
+
+/* Tap In Support's logo is two-tone lime: a deeper shade for TAP IN, a lighter one for SUPPORT */
+.brand-top svg.wm-sup,.side .brand svg.wm-sup{fill:var(--logo-a)}
+.brand-top svg.wm-sup .wm-n,.side .brand svg.wm-sup .wm-n{fill:var(--logo-a)}
+.brand-top svg.wm-sup .wm-res-text,.side .brand svg.wm-sup .wm-res-text{fill:var(--logo-b)}
