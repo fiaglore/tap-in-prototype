@@ -210,7 +210,7 @@ const runNav = ({ path, hash = '', classes = ['is-native', 'is-res'] }) => {
 };
 await test('each side has its own few tabs, Switch goes to the Residence chooser, and the first tab lights up', () => {
   const r = runNav({ path: '/resident/' });
-  assert.deepEqual(r.map((t) => t.label), ['Home', 'New visit', 'Security', 'Notices', 'Account', 'Switch']);
+  assert.deepEqual(r.map((t) => t.label), ['Home', 'Regulars', 'Security', 'Notices', 'Account', 'Switch']);
   assert.equal(r.find((t) => t.id === 'switch').href, '/residence/start/');
   assert.equal(r.find((t) => t.current).id, 'home');
   const s = runNav({ path: '/security/' });
@@ -234,6 +234,7 @@ await test('the message tab shows a dot when a conversation is waiting, and the 
   const r = await run('/resident/', { resident: 2, security: 0 });
   assert.equal(r.dot.hidden, false); assert.deepEqual(r.calls[0], ['/api/residence/chat/unread', 'app']);
   assert.ok(r.hrefs.includes('/resident/#security') && r.hrefs.includes('/resident/#notices'));
+  assert.ok(r.hrefs.includes('/resident/#regulars'), 'Regulars has its own tab');
   assert.equal((await run('/resident/', { resident: 0, security: 5 })).dot.hidden, true, 'a guard-side count does not light the resident tab');
   const g = await run('/security/', { resident: 0, security: 1 });
   assert.equal(g.dot.hidden, false); assert.equal(g.calls[0][1], 'console');

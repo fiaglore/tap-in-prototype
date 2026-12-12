@@ -54,6 +54,7 @@ import * as visits from './routes/residence-visits.js';
 import * as join from './routes/residence-join.js';
 import * as notices from './routes/residence-notices.js';
 import * as chat from './routes/residence-chat.js';
+import * as regulars from './routes/residence-regulars.js';
 import { chatCleanup } from './routes/residence-chat.js';
 import { NOTICE_KEEP_DAYS } from './routes/residence-notices.js';
 import * as requests from './routes/residence-requests.js';
@@ -116,6 +117,12 @@ const ROUTES = [
   ['POST', '/api/residence/requests/:id/approve', 'user', requests.approveRequest],
   ['POST', '/api/residence/requests/:id/deny', 'user', requests.denyRequest],
   ['GET', '/api/residence/estates/:id/gate/log', 'user', visits.gateLog],
+  ['GET', '/api/residence/regulars', 'user', regulars.list],
+  ['POST', '/api/residence/regulars', 'user', regulars.create],
+  ['PATCH', '/api/residence/regulars/:id', 'user', regulars.patch],
+  ['POST', '/api/residence/regulars/:id/pause', 'user', regulars.pause],
+  ['POST', '/api/residence/regulars/:id/word', 'user', regulars.newWord],
+  ['DELETE', '/api/residence/regulars/:id', 'user', regulars.remove],
   ['GET', '/api/residence/chat/unread', 'user', chat.unread],
   ['GET', '/api/residence/chat', 'user', chat.residentThread],
   ['POST', '/api/residence/chat', 'user', chat.residentSend],

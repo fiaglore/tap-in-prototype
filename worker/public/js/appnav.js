@@ -50,7 +50,8 @@
     ACCOUNT, RES_SWITCH
   ] : [
     { id: 'home', label: 'Home', href: '/resident/#home', d: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6' },
-    { id: 'new', label: 'New visit', href: '/resident/#new', d: 'M12 5v14M5 12h14' },
+    // New visit stays one tap away on Home (its button at the top of Your visitors); the bar has room for six tabs.
+    { id: 'regulars', label: 'Regulars', href: '/resident/#regulars', d: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M17 8v6M14 11h6' },
     { id: 'security', label: 'Security', href: '/resident/#security', d: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5' },
     NOTICES('/resident/'), ACCOUNT, RES_SWITCH
   ];

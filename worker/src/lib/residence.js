@@ -42,6 +42,11 @@ export const MAX_PENDING_REQUESTS_PER_HOUSE = 3;
 export const REQUESTS_PER_GUARD_PER_HOUR = 30;
 export const REQUEST_KEEP_DAYS = 30;               // requests (and the guard's note about a visitor) are erased this long afterwards
 
+// Regulars: people a resident lets in again and again, each with one word that does not expire (see routes/residence-regulars.js).
+export const MAX_REGULARS_PER_RESIDENT = 20;
+export const REGULAR_KINDS = ['family', 'help', 'driver', 'delivery', 'other'];
+export const REGULAR_LABEL = { family: 'Family', help: 'House help', driver: 'Driver', delivery: 'Regular delivery', other: 'Regular' };
+
 export const RESIDENT_ROLES = ['owner', 'tenant', 'member'];
 export const STAFF_ROLES = ['manager', 'security'];
 

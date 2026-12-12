@@ -324,6 +324,8 @@ export async function deleteAccountData(env, user) {
   ]);
   // The team's private notes about them go too. Separate, so an older database without the table still deletes the account.
   try { await env.DB.prepare('DELETE FROM staff_notes WHERE user_id = ?1').bind(user.id).run(); } catch { /* no table yet */ }
+  // Their regulars (names of house help, drivers, family) go too; the standing visits behind them were cancelled above.
+  try { await env.DB.prepare('DELETE FROM res_regulars WHERE user_id = ?1').bind(user.id).run(); } catch { /* no table yet */ }
 }
 
 // Used by claim and gate routes to count a failure against a bucket.

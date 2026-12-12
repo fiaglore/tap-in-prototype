@@ -28,6 +28,7 @@ export function productOf(method, pattern) {
 
 // What the team reads. Routes not listed get a plain sentence made from their address.
 const WORDS = {
+  'POST /api/residence/regulars': 'Added a regular', 'PATCH /api/residence/regulars/:id': 'Changed a regular', 'POST /api/residence/regulars/:id/pause': 'Paused or resumed a regular', 'POST /api/residence/regulars/:id/word': 'Gave a regular a new word', 'DELETE /api/residence/regulars/:id': 'Removed a regular',
   'POST /api/residence/estates/:id/notices': 'Posted a notice', 'PATCH /api/residence/estates/:id/notices/:nid': 'Edited a notice', 'POST /api/residence/estates/:id/notices/:nid/pin': 'Pinned or unpinned a notice', 'DELETE /api/residence/estates/:id/notices/:nid': 'Deleted a notice',
   'POST /api/residence/estates': 'Created an estate', 'PATCH /api/residence/estates/:id': 'Changed an estate’s details',
   'POST /api/residence/estates/:id/units': 'Added houses', 'PATCH /api/residence/estates/:id/units/:unitId': 'Renamed a house', 'DELETE /api/residence/estates/:id/units/:unitId': 'Deleted a house',
