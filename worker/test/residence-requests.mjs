@@ -175,6 +175,21 @@ await test('the manager can read the log and CSV, which say how each entry was c
   const csv = await mgr.get(E + '/log.csv?days=7');
   assert.equal(csv.status, 200); assert.match(csv.body, /Confirmed by/); assert.match(csv.body, /resident in the app/);
 });
+await test('the manager\'s log screen says who confirmed each entry: the guard by phone, or the resident in the app', async () => {
+  const v = await visit(ada, A);
+  const t = (await check(guard, A, v.word)).body.ticket;
+  assert.equal((await guard.post(E + '/gate/admit', { ticket: t, headcount: 3, confirmed: 'called' })).status, 200);
+  const log = (await mgr.get(E + '/log?days=7')).body.log;
+  const note = (by) => log.find((r) => r.confirmed_by === by)?.confirmed_note;
+  assert.equal(note('called'), 'guard phoned the resident');
+  assert.equal(note('app'), 'resident approved it in the app');
+  assert.equal(note('denied_by_resident'), 'resident denied it in the app');
+  assert.ok(log.filter((r) => !r.confirmed_by).every((r) => r.confirmed_note === null));
+  const { readFileSync } = await import('node:fs');
+  const page = readFileSync(new URL('../public/manager/manager.js', import.meta.url), 'utf8');
+  assert.ok(page.includes('r.confirmed_note'), 'the log screen shows the server\'s wording');
+  assert.ok(!page.includes("'guard phoned the resident'"), 'and no longer says the guard phoned for every confirmed entry');
+});
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

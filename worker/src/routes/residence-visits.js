@@ -346,6 +346,8 @@ export async function gateRefuse({ request, env, user, params }) {
 // ---- The log ----------------------------------------------------------------------------------------------------------------
 const KIND_TEXT = { entry: 'Let in', not_valid: 'Wrong word', locked: 'House locked', alert: 'Alert', refused: 'Turned away' };
 const CONFIRMED_TEXT = { called: 'phone', app: 'resident in the app', denied_by_resident: 'denied by the resident' };
+// The same, as a phrase for the manager's log screen ("3 in · resident approved it in the app · by Musa").
+const CONFIRMED_NOTE = { called: 'guard phoned the resident', app: 'resident approved it in the app', denied_by_resident: 'resident denied it in the app' };
 async function logRows(env, estateId, { since, limit, guard }) {
   return (await env.DB.prepare(
     `SELECT g.id, g.at, g.kind, g.expected, g.arrived, g.confirmed_by, u.label AS house, v.type, v.name, v.entry_mode, (v.regular_id IS NOT NULL) AS regular,
@@ -354,7 +356,7 @@ async function logRows(env, estateId, { since, limit, guard }) {
      WHERE g.estate_id = ?1 AND g.at > ?2 ORDER BY g.at DESC, g.id DESC LIMIT ?3`
   ).bind(estateId, since, limit).all()).results.map((r) => ({
     id: r.id, at: r.at, kind: r.kind, text: KIND_TEXT[r.kind], house: r.house, type: r.type, regular: !!r.regular, name: r.name, expected: r.expected, arrived: r.arrived,
-    confirmed_by: r.confirmed_by, confirmed_text: CONFIRMED_TEXT[r.confirmed_by] || null, ...(guard ? {} : { guard: r.guard })
+    confirmed_by: r.confirmed_by, confirmed_text: CONFIRMED_TEXT[r.confirmed_by] || null, confirmed_note: CONFIRMED_NOTE[r.confirmed_by] || null, ...(guard ? {} : { guard: r.guard })
   }));
 }
 
