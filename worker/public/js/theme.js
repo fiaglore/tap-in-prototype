@@ -37,7 +37,7 @@
     document.documentElement.setAttribute('data-mode', m);
     var meta = document.querySelector('meta[name="theme-color"]');
     var brand = document.documentElement.getAttribute('data-brand');
-    var bar = { office: ['#FFFFFF', '#071E47'], residence: ['#FFF9F4', '#2A1208'] }[brand] || ['#F7F2F8', '#2B1B2D'];
+    var bar = { office: ['#FFFFFF', '#071E47'], residence: ['#FFF9F4', '#2A1208'], support: ['#EAF6E4', '#0F2E1D'] }[brand] || ['#F7F2F8', '#2B1B2D'];
     if (meta) meta.setAttribute('content', m === 'light' ? bar[0] : bar[1]);
   }
   apply();

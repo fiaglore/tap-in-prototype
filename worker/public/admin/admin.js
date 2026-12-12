@@ -88,11 +88,11 @@ function noAccess(who) {
 async function signOut() { await post('/auth/logout').catch(() => {}); me = null; paintBrand(null); location.hash = ''; boot(); }
 
 // ---- the frame --------------------------------------------------------------------------------------------------------
-// The Office and Residence tabs wear their product's colours; every other tab keeps Tap In's plum.
+// The Office and Residence tabs wear their product's colours; every other tab (and the sign-in) is Tap In Support's own teal on meadow green.
 const TAB_BRAND = { offices: 'office', residences: 'residence' };
 function paintBrand(active) {
   const b = TAB_BRAND[active];
-  if (b) document.documentElement.setAttribute('data-brand', b); else document.documentElement.removeAttribute('data-brand');
+  document.documentElement.setAttribute('data-brand', b || 'support');
   if (window.TapTheme && window.TapTheme.refresh) window.TapTheme.refresh();
 }
 function shell(active, ...content) {

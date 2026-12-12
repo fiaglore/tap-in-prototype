@@ -143,3 +143,6 @@ body[data-noops] .main[data-view="offices"] .search button,body[data-noops] .mai
 .getapp{margin-top:14px}
 .getapp .hint{margin:0 0 8px}
 .getapp .row{margin-bottom:8px}
+
+/* Tap In Support's logo is teal throughout (the lettering and the SUPPORT line) */
+.brand-top svg.wm-sup,.side .brand svg.wm-sup{fill:var(--signal)}
