@@ -88,10 +88,11 @@ function noAccess(who) {
 async function signOut() { await post('/auth/logout').catch(() => {}); me = null; paintBrand(null); location.hash = ''; boot(); }
 
 // ---- the frame --------------------------------------------------------------------------------------------------------
-// The Office and Residence tabs wear their product's colours; every other tab (and the sign-in) is Tap In Support's own lime on meadow green.
-const TAB_BRAND = { offices: 'office', residences: 'residence' };
+// The Events, Office and Residence tabs wear their product's colours (Events: Tap In's plum); every other tab (and the sign-in) is Tap In Support's own lime on meadow green.
+const TAB_BRAND = { events: 'events', offices: 'office', residences: 'residence' };   // 'events' has no palette of its own: it is Tap In's original plum
+let auditBrand = null;   // the audit log's Events, Office and Residence pages wear their own product's colours too
 function paintBrand(active) {
-  const b = TAB_BRAND[active];
+  const b = active === 'audit' ? auditBrand : TAB_BRAND[active];
   document.documentElement.setAttribute('data-brand', b || 'support');
   if (window.TapTheme && window.TapTheme.refresh) window.TapTheme.refresh();
 }
@@ -458,8 +459,9 @@ async function viewResidence(id) {
 
 // ---- the audit log ------------------------------------------------------------------------------------------------------
 function viewAudit(area) {
-  const tabs = [['', 'Team actions'], ['residence', 'Residence'], ['events', 'Events and Office']];
-  const which = area === 'residence' || area === 'events' ? area : '';
+  const tabs = [['', 'Team actions'], ['events', 'Events'], ['office', 'Office'], ['residence', 'Residence']];
+  const which = ['events', 'office', 'residence'].includes(area) ? area : '';
+  auditBrand = which ? { events: 'events', office: 'office', residence: 'residence' }[which] : null;
   const nav = h('div', { class: 'row', style: 'margin-bottom:12px;gap:8px;flex-wrap:wrap' }, tabs.map(([k, label]) => h('a', { class: 'btn ' + (k === which ? 'primary' : 'ghost') + ' small', href: '#/audit' + (k ? '/' + k : '') }, label)));
   return which ? viewActivity(which, nav) : viewTeamAudit(nav);
 }
@@ -469,9 +471,9 @@ function viewActivity(product, nav) {
   const body = h('tbody', {});
   const more = h('button', { class: 'btn ghost', type: 'button' }, 'Load more');
   const note = h('p', { class: 'muted' }, 'Loading…');
-  const input = h('input', { class: 'input', id: 'q', placeholder: product === 'residence' ? 'Estate id, a person’s email or phone, or words' : 'Event or office id, a person’s email or phone, or words', 'aria-label': 'Filter', autocomplete: 'off', value: pending['act' + product] || '' });
+  const input = h('input', { class: 'input', id: 'q', placeholder: product === 'residence' ? 'Estate id, a person’s email or phone, or words' : product === 'office' ? 'Office id, a person’s email or phone, or words' : 'Event id, a person’s email or phone, or words', 'aria-label': 'Filter', autocomplete: 'off', value: pending['act' + product] || '' });
   let next = null;
-  const where = (e) => (e.scope_id ? h('a', { href: product === 'residence' ? '#/residences/' + encodeURIComponent(e.scope_id) : '#/events/' + encodeURIComponent(e.scope_id) }, (product === 'residence' ? 'estate ' : 'event ') + e.scope_id.slice(0, 6)) : '');
+  const where = (e) => (e.scope_id ? h('a', { href: (product === 'residence' ? '#/residences/' : product === 'office' ? '#/offices/' : '#/events/') + encodeURIComponent(e.scope_id) }, (product === 'residence' ? 'estate ' : product === 'office' ? 'office ' : 'event ') + e.scope_id.slice(0, 6)) : '');
   const detail = (d) => (d && d.fields ? d.fields.map((f) => (d.values && f in d.values ? f + ': ' + d.values[f] : f)).join(', ') : d && d.items ? d.items + ' items' : '');
   async function load(first) {
     if (first) { body.replaceChildren(); next = null; }
@@ -485,7 +487,7 @@ function viewActivity(product, nav) {
   }
   more.onclick = () => load(false);
   shell('audit', h('h1', {}, 'Audit log'), nav,
-    h('p', { class: 'lede' }, 'Every change made in ' + (product === 'residence' ? 'Tap In Residence' : 'Events and Tap In Office') + ', who made it and where. It lists what changed, never what was typed: no visit words, contact details, codes or selfies. Kept for 400 days.'),
+    h('p', { class: 'lede' }, 'Every change made in ' + (product === 'residence' ? 'Tap In Residence' : product === 'office' ? 'Tap In Office' : 'Events') + ', who made it and where. It lists what changed, never what was typed: no visit words, contact details, codes or selfies. Kept for 400 days.'),
     h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); pending['act' + product] = input.value.trim(); load(true); } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Filter')),
     h('div', { class: 'card' }, table(ACT_HEAD, body, 'audit'), note), h('div', { style: 'margin-top:12px' }, more));
   load(true);

@@ -211,20 +211,23 @@ export async function addResidenceManager({ request, env, params, user: staff })
 }
 
 // ---- the activity log ---------------------------------------------------------------------------------------------------------
-// GET /api/admin/activity?product=residence|events&q=&before=<seq>   every change made in Residence or Events, newest first.
+// GET /api/admin/activity?product=residence|events|office&q=&before=<seq>   every change made in Residence, Events or Tap In Office, newest first.
+// Office is events with kind = 'workplace', so "events" leaves those out and "office" is only those. A change with no event to look up counts as an event.
 // q is an estate or event id, a person's email or phone, or words from the description.
 export async function activityLog({ env, url }) {
   const product = url.searchParams.get('product');
-  if (product !== null && product !== 'residence' && product !== 'events') throw new HttpError(400, 'invalid_product', 'Choose residence or events.');
+  if (product !== null && !['residence', 'events', 'office'].includes(product)) throw new HttpError(400, 'invalid_product', 'Choose residence, events or office.');
+  const office = product === 'office' ? 1 : product === 'events' ? 0 : null;
   const before = Number(url.searchParams.get('before')) || null;
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 80);
   const rows = (
     await env.DB.prepare(
       `SELECT rowid AS seq, at, product, actor_id, actor, summary, action, scope_id, target_id, status, detail FROM activity_log
        WHERE (?1 IS NULL OR product = ?1) AND (?2 IS NULL OR rowid < ?2)
+         AND (?5 IS NULL OR (COALESCE((SELECT kind FROM events ev WHERE ev.id = COALESCE(scope_id, target_id)), 'event') = 'workplace') = ?5)
          AND (?3 = '' OR scope_id = ?3 OR target_id = ?3 OR actor_id = ?3 OR lower(COALESCE(actor, '')) LIKE ?4 ESCAPE '\\' OR lower(summary) LIKE ?4 ESCAPE '\\')
        ORDER BY rowid DESC LIMIT 51`
-    ).bind(product, before, q, likeOf(q)).all()
+    ).bind(product === 'office' ? 'events' : product, before, q, likeOf(q), office).all()
   ).results;
   const page = rows.slice(0, 50).map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null }));
   return json({ entries: page, next: rows.length > 50 ? page[page.length - 1].seq : null });
