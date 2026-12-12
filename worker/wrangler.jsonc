@@ -20,9 +20,9 @@
   ],
   "vars": {
     // "demo": the sign-in code is shown on screen and no SMS or email is sent.
-    // "firebase": email only; Firebase emails a sign-in link (needs FIREBASE_API_KEY below).
-    // "live": codes must be delivered by a provider (see src/lib/otp-delivery.js).
-    "OTP_MODE": "firebase",
+    // "firebase": no longer used. Firebase email-link sign-in is switched off for the whole site; Resend is the only email sign-in.
+    // "live": a 6-digit code is emailed by Resend (RESEND_API_KEY + EMAIL_FROM); see src/lib/otp-delivery.js.
+    "OTP_MODE": "live",
     // "demo": wallets hold play money, top-ups and payouts are recorded but nothing real moves.
     // "live": refuses top-ups and payouts until a payment provider is wired in (see README, Payments).
     // "off": the wallet, vendor console and till are withdrawn (pages 404, API 404) until a licensed partner is signed.
@@ -37,8 +37,7 @@
     // or "africastalking" with AT_USERNAME and the secret AT_API_KEY.
     // Phone-app push: the secret FCM_SERVICE_ACCOUNT (mobile-residence/README.md). STAFF_MFA defaults to on; REQUIRE_ORGANISER_MFA=1 makes
     // two-step sign-in mandatory for organiser refunds.
-    // Firebase "Web API key" (Project settings > General). It is public by design, not a secret.
-    "FIREBASE_API_KEY": "AIzaSyDDz7HRknsyGwJ_x0pX1iCUjZwUn4aSc_4",
+    // Firebase email sign-in is off (no FIREBASE_API_KEY). Phone push still uses FCM_SERVICE_ACCOUNT above.
     // Comma-separated phone numbers or emails allowed to create events. Empty = anyone who signs in.
     "ORGANISER_IDENTIFIERS": "",
     // Tap In Office lives on its own hostname (see src/lib/hosts.js). The office host must be attached to this
