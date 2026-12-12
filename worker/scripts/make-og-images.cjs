@@ -1,6 +1,6 @@
 // Draws the picture shown when a link is shared (WhatsApp, Slack, iMessage, social posts) for a product, in that product's own colours,
 // so a Office or Residence link no longer previews as Tap In's plum.
-//   node scripts/make-og-images.cjs            -> public/office/og.png and public/residence/og.png
+//   node scripts/make-og-images.cjs            -> public/office/og.png, public/residence/og.png and public/admin/og.png
 //   node scripts/make-og-images.cjs office     -> just one
 // Needs Playwright (any version) and a Chromium; run from worker/.
 const { chromium } = require('playwright');
@@ -16,6 +16,11 @@ const BRANDS = {
     out: 'public/residence/og.png', word: 'RESIDENCE_WORDMARK',
     ink: '#2A1208', glowA: '#4B2210', glowB: '#7A3F1D', fg: '#FFF3EA', signal: '#F08A4B', muted: '#E3C4AE',
     lead: 'Tap in.', head: 'Know who is at the gate.', sub: 'Visitor access for gated estates and apartment blocks.'
+  },
+  support: {
+    out: 'public/admin/og.png', word: 'SUPPORT_WORDMARK',
+    ink: '#0F2E1D', glowA: '#1D5233', glowB: '#3C7A52', fg: '#F2FBF4', signal: '#7BC93A', muted: '#B5D6BF', logoA: '#6DB82A', logoB: '#D2F5A4',
+    lead: 'Tap In Support.', head: 'For the team.', sub: 'The Tap In team’s support console. Team members only.'
   }
 };
 
@@ -27,7 +32,7 @@ const BRANDS = {
     const b = BRANDS[key]; if (!b) { console.error('unknown brand ' + key); process.exit(1); }
     const html = `<html><body style="margin:0"><div style="width:1200px;height:630px;position:relative;overflow:hidden;font-family:'Liberation Sans',Arial,Helvetica,sans-serif;
       background:radial-gradient(60% 70% at 0% 0%,${b.glowA},transparent 65%),radial-gradient(70% 80% at 100% 100%,${b.glowB},transparent 62%),${b.ink}">
-      <style>svg.wm{fill:${b.fg};height:164px;width:auto;display:block}svg.wm .wm-n,svg.wm .wm-biz-text,svg.wm .wm-res-text{fill:${b.signal}}svg.wm .wm-cut{fill:${b.ink}}</style>
+      <style>svg.wm{fill:${b.logoA || b.fg};height:164px;width:auto;display:block}svg.wm .wm-n{fill:${b.logoA || b.signal}}svg.wm .wm-biz-text,svg.wm .wm-res-text{fill:${b.logoB || b.signal}}svg.wm .wm-cut{fill:${b.ink}}</style>
       <div style="position:absolute;left:90px;top:96px">${mod[b.word]}</div>
       <div style="position:absolute;left:90px;top:318px;font-weight:700;font-size:58px;letter-spacing:-1px;color:${b.fg};white-space:nowrap"><span style="color:${b.signal}">${b.lead}</span> ${b.head}</div>
       <div style="position:absolute;left:90px;top:424px;font-size:29px;color:${b.muted}">${b.sub}</div></div></body></html>`;

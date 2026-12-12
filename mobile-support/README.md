@@ -26,5 +26,5 @@ cd android && ./gradlew assembleDebug     # android/app/build/outputs/apk/debug/
 It is signed with a debug key, so Android may warn before installing. **It was not built or run on a phone while writing it** (no Android SDK in the development environment): the first workflow run is the first real build.
 
 ## Icon and splash
-The icon is `../logo/tap-in-support-app-icon.svg` (Tap In with SUPPORT under it, dark plum). Regenerate the sources with
+The icon is `../logo/tap-in-support-app-icon.svg` (Tap In with SUPPORT under it, a two-tone lime wordmark on meadow green). Regenerate the sources with
 `NODE_PATH=$(npm root -g) node ../worker/scripts/make-support-assets.cjs`, then `npm run assets`.

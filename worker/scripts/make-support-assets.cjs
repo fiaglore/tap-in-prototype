@@ -4,7 +4,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const svg = fs.readFileSync(path.join(__dirname, '..', '..', 'logo', 'tap-in-support-app-icon.svg'), 'utf8');
-const PLUM = '#2B1B2D';
+const PLUM = '#0F2E1D';   // the meadow-green plate
 const out = path.join(__dirname, '..', '..', 'mobile-support', 'assets');
 fs.mkdirSync(out, { recursive: true });
 const art = svg.replace(/^[\s\S]*?<rect[^>]*\/>/, '').replace(/<\/svg>\s*$/, '');          // the artwork without the plate
