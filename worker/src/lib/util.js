@@ -101,6 +101,12 @@ export async function hmacHex(secret, data) {
   return toHex(await hmacBytes(secret, data));
 }
 
+// HMAC-SHA512, for providers that sign with it (Paystack). Not cached: it runs once per webhook.
+export async function hmacHexSha512(secret, data) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-512' }, false, ['sign']);
+  return toHex(new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(data))));
+}
+
 // Constant-time comparison for equal-length strings.
 export function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;

@@ -28,11 +28,12 @@ const off = (await org.post('/api/events', { kind: 'workplace', name: 'Acme HQ',
 const id = off.event.id;
 const staff = off.tiers[0].id;
 
-async function person(email, name) {
+async function person(email, name, agree = true) {
   const c = await signIn(env, email, freshIp(), name);
   await org.post(`/api/events/${id}/people`, { tier_id: staff, people: [{ contact: email, name }] });
   const w = (await c.get('/api/me')).body.waiting[0];
   await c.post('/api/claim', { invite_id: w.id });
+  if (agree) { const t = (await code()).token; const first = await c.post('/api/checkin', { token: t, ...here }); await c.post('/api/checkin/consent', { token: t, notice_id: first.body.notice.id }); }
   return c;
 }
 const here = { lat: OFFICE.lat + 0.0003, lng: OFFICE.lng, accuracy: 12 }; // about 33 m away
@@ -69,7 +70,8 @@ await test('the screen code is off until the owner turns check-in on, and it nee
   assert.equal((await cfg({ enabled: true })).body.error.code, 'location_required');
   assert.equal((await cfg({ lat: 95, lng: 3 })).status, 400);
   assert.equal((await cfg({ selfie_min_pct: 60, selfie_max_pct: 20 })).body.error.code, 'invalid_selfie_range');
-  const r = await cfg({ lat: OFFICE.lat, lng: OFFICE.lng, radius_m: 150, selfie_mode: 'off', enabled: true });
+  assert.equal((await cfg({ lat: OFFICE.lat, lng: OFFICE.lng, enabled: true })).body.error.code, 'owner_ack_required', 'the owner must accept responsibility first');
+  const r = await cfg({ lat: OFFICE.lat, lng: OFFICE.lng, radius_m: 150, selfie_mode: 'off', enabled: true, owner_ack: true });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.settings.enabled, true);
 });
@@ -211,6 +213,62 @@ await test('selfies are cleared after 30 days; the check-in stays', async () => 
   await purge(env);
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM checkins WHERE selfie_b64 IS NOT NULL').get().n, 0);
   assert.ok(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM checkins').get().n >= 4);
+});
+group('Consent and retention');
+await test('a person is asked to agree first; nothing is recorded until they do; changing retention asks again', async () => {
+  await cfg({ enabled: true, selfie_mode: 'off' });
+  const eve = await person('eve@checkin.test', 'Eve Okon', false);
+  const t = (await code()).token;
+  const before = env.DB.raw.prepare('SELECT COUNT(*) AS n FROM checkins').get().n;
+  const r = await eve.post('/api/checkin', { token: t, ...here });
+  assert.equal(r.body.needs_consent, true);
+  assert.ok(r.body.notice.points.length >= 3 && r.body.notice.points.join(' ').includes('7 days'));
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM checkins').get().n, before, 'nothing recorded yet');
+  assert.equal((await eve.post('/api/checkin/consent', { token: t, notice_id: 'wrong' })).body.error.code, 'notice_changed');
+  assert.equal((await eve.post('/api/checkin/consent', { token: t, notice_id: r.body.notice.id })).status, 200);
+  assert.equal((await eve.post('/api/checkin', { token: t, ...here })).body.recorded, true);
+  assert.equal((await cfg({ selfie_keep_days: 3 })).body.settings.selfie_keep_days, 3);
+  env.DB.raw.prepare("UPDATE checkins SET day = day - 1, at = at - 86400 WHERE user_id = (SELECT id FROM users WHERE name = 'Eve Okon')").run();
+  const again = await eve.post('/api/checkin', { token: (await code()).token, ...here });
+  assert.equal(again.body.needs_consent, true, 'a changed retention means a new notice');
+  assert.equal((await cfg({ selfie_keep_days: 99 })).status, 400);
+  await cfg({ selfie_keep_days: 7 });
+});
+await test('keep-days 0: the live selfie is checked but the picture is not stored', async () => {
+  await cfg({ selfie_keep_days: 0, selfie_mode: 'always' });
+  const fay = await person('fay@checkin.test', 'Fay Eze', false);
+  const t = (await code()).token;
+  const n = (await fay.post('/api/checkin', { token: t, ...here })).body.notice;
+  await fay.post('/api/checkin/consent', { token: t, notice_id: n.id });
+  const need = await fay.post('/api/checkin', { token: t, ...here });
+  assert.equal(need.body.needs_selfie, true);
+  await new Promise((r) => setTimeout(r, 3200));
+  const ok = await fay.post('/api/checkin', { token: t, ...here, selfie: jpeg(), challenge: need.body.challenge });
+  assert.equal(ok.body.recorded, true, JSON.stringify(ok.body));
+  assert.equal(env.DB.raw.prepare("SELECT selfie_b64 FROM checkins WHERE user_id = (SELECT id FROM users WHERE name = 'Fay Eze')").get().selfie_b64, null);
+  await cfg({ selfie_keep_days: 7, selfie_mode: 'off' });
+});
+await test('the purge uses each office\'s own keep-days, and clears where the phone was after 30 days', async () => {
+  const q = (sql, ...a) => env.DB.raw.prepare(sql).run(...a);
+  q("UPDATE checkins SET selfie_b64 = 'QQ==', lat = 6.5, lng = 3.3, at = ? WHERE id = (SELECT id FROM checkins WHERE status = 'ok' LIMIT 1)", Math.floor(Date.now() / 1000) - 10 * 86400);
+  await cfg({ selfie_keep_days: 14 }); await purge(env);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM checkins WHERE selfie_b64 = 'QQ=='").get().n, 1, '10 days old, kept 14');
+  await cfg({ selfie_keep_days: 7 }); await purge(env);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM checkins WHERE selfie_b64 = 'QQ=='").get().n, 0, '10 days old, kept 7');
+  q("UPDATE checkins SET lat = 6.5, lng = 3.3, at = ? WHERE id = (SELECT id FROM checkins WHERE status = 'ok' LIMIT 1)", Math.floor(Date.now() / 1000) - 31 * 86400);
+  await purge(env);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM checkins WHERE lat IS NOT NULL AND at < ?').get(Math.floor(Date.now() / 1000) - 30 * 86400).n, 0);
+});
+await test('withdrawing deletes that person\'s selfies and locations, keeps the attendance, and asks again next time', async () => {
+  const q = (sql, ...a) => env.DB.raw.prepare(sql).run(...a);
+  q("UPDATE checkins SET selfie_b64 = 'QQ==', lat = 6.5, lng = 3.3 WHERE user_id = (SELECT id FROM users WHERE name = 'Eve Okon')");
+  const eve = await signIn(env, 'eve@checkin.test', freshIp());
+  const w = await eve.post('/api/checkin/consent/withdraw', { event_id: id });
+  assert.equal(w.status, 200);
+  assert.ok(w.body.checkins_kept >= 1);
+  const row = env.DB.raw.prepare("SELECT selfie_b64, lat FROM checkins WHERE user_id = (SELECT id FROM users WHERE name = 'Eve Okon') LIMIT 1").get();
+  assert.equal(row.selfie_b64, null); assert.equal(row.lat, null);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM checkin_consents WHERE user_id = (SELECT id FROM users WHERE name = 'Eve Okon')").get().n, 0);
 });
 await test('turning check-in off stops the code and new check-ins', async () => {
   await cfg({ enabled: false });

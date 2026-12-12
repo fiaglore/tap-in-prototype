@@ -38,20 +38,53 @@ function receipt(r) {
       h('p', { class: 'muted' }, [r.employee_ref, r.department].filter(Boolean).join(' · ')),
       h('p', { style: 'margin-top:10px' }, when(r.at, { dateStyle: 'medium', timeStyle: 'medium' })),
       r.already && h('p', { class: 'hint', style: 'margin-top:8px' }, 'You had already checked in today.'),
-      h('p', { class: 'hint', style: 'margin-top:8px' }, 'Your location and selfie are used only to confirm this check-in. The selfie is deleted after 30 days.')),
-    h('a', { class: 'btn primary block', style: 'margin-top:14px', href: BACK, onclick: (e) => { e.preventDefault(); location.replace(BACK); } }, 'Done'));
+      h('p', { class: 'hint', style: 'margin-top:8px' }, 'Your location and selfie are used only to confirm this check-in. The selfie is deleted after the office\'s keep period (shown in the notice you agreed to).'),
+      h('button', { class: 'btn ghost small', type: 'button', style: 'margin-top:8px', onclick: () => withdraw(r) }, 'Withdraw my consent and delete my selfies and locations')),
+    h('a', { class: 'btn primary block', style: 'margin-top:14px', href: BACK, onclick: (e) => { e.preventDefault(); location.replace(BACK); } }, 'Done'),
+    h('button', { class: 'btn ghost block', type: 'button', style: 'margin-top:8px', onclick: leaving }, 'Leaving the office? Check out'));
+}
+
+// Leaving: scan the screen at the office again, from the office.
+let leavingMode = false;
+function leaving() { leavingMode = true; token = ''; try { history.replaceState(null, '', location.pathname); } catch { /* fine */ } scan(); }
+async function runOut() {
+  mount(root, ...head('Checking you out', 'Confirming where you are…'));
+  try {
+    const pos = await where();
+    const r = await post('/checkin/out', { token, ...pos });
+    document.title = 'Checked out · Tap In';
+    mount(root, ...head('Checked out', r.office), h('div', { class: 'card', style: 'text-align:center' }, h('p', {}, when(r.at, { dateStyle: 'medium', timeStyle: 'medium' })), h('p', { class: 'hint', style: 'margin-top:8px' }, 'Your location was used only to confirm you were at the office. It was not stored.')), h('a', { class: 'btn primary block', style: 'margin-top:14px', href: BACK }, 'Done'));
+  } catch (ex) { fail(ex.code === 'not_checked_in' ? 'Nothing to check out of' : 'Could not check out', ex.message, ex.code === 'stale_code' || ex.code === 'not_checked_in' ? null : runOut); }
 }
 
 let selfie = null;
+const noticeCard = (r) => new Promise((resolve) => {
+  mount(root, ...head('Before you check in', r.office),
+    h('div', { class: 'card' },
+      h('h3', {}, 'How your check-in data is used'),
+      h('ul', { style: 'margin:10px 0 0 18px;display:grid;gap:8px' }, r.notice.points.map((t) => h('li', {}, t))),
+      h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: () => resolve(true) }, 'I agree, check me in'),
+      h('p', { class: 'hint', style: 'margin-top:8px' }, 'If you do not agree, close this page. Nothing has been recorded. Ask your office admin how else your attendance can be recorded.')));
+});
+async function withdraw(r) {
+  if (!confirm('Delete your stored selfies and locations for this office? Your attendance times stay on record and you will be asked to agree again before your next check-in.')) return;
+  try { await post('/checkin/consent/withdraw', { event_id: String(token).split('.')[0] }); mount(root, ...head('Consent withdrawn', r.office), h('div', { class: 'card' }, h('p', {}, 'Your selfies and locations for this office were deleted.'))); }
+  catch (ex) { fail('Could not withdraw', ex.message, null); }
+}
 async function run() {
   mount(root, ...head('Checking you in', 'Confirming where you are…'));
   let pos;
   try { pos = await where(); } catch (ex) { return fail('Location needed', ex.message, run); }
   try {
     let r = await post('/checkin', { token, ...pos, ...(selfie ? { selfie } : {}) });
+    if (r.needs_consent) {
+      await noticeCard(r);
+      await post('/checkin/consent', { token, notice_id: r.notice.id });
+      r = await post('/checkin', { token, ...pos });
+    }
     if (r.needs_selfie) {
       // Asked now and then, at random. The selfie is taken live (no photo library) and only used for this check-in.
-      selfie = await selfieModal({ title: 'Quick selfie', liveOnly: true, note: 'A live selfie is needed to finish checking in today. Photos from your gallery are not accepted.', consent: 'This selfie is used only to confirm this check-in. Your office admin can see it, nobody else can, and it is deleted after 30 days. It is not used for automatic face recognition. ' });
+      selfie = await selfieModal({ title: 'Quick selfie', liveOnly: true, note: 'A live selfie is needed to finish checking in today. Photos from your gallery are not accepted.', consent: 'This selfie is used only to confirm this check-in. Your office admin can see it, nobody else can, and it is deleted after the period in the notice you agreed to. It is not used for automatic face recognition. ' });
       if (!selfie) return fail('Selfie needed', 'This check-in needs a selfie. Nothing has been recorded yet.', run);
       r = await post('/checkin', { token, ...pos, selfie, challenge: r.challenge });
     }
@@ -91,7 +124,7 @@ async function scan() {
     try {
       const found = video.readyState >= 2 ? await det.detect(video) : [];
       const hit = found.map((f) => codeFrom(f.rawValue)).find(Boolean);
-      if (hit) { stop(); token = hit; try { history.replaceState(null, '', '#' + hit); } catch { /* fine */ } return run(); }
+      if (hit) { stop(); token = hit; try { history.replaceState(null, '', '#' + hit); } catch { /* fine */ } return leavingMode ? runOut() : run(); }
       if (found.length) msg.textContent = 'That is not a Tap In check-in code. Try the one on the office screen.';
     } catch { /* keep trying */ }
     setTimeout(tick, 250);

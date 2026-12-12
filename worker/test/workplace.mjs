@@ -35,7 +35,7 @@ await test('midnight in Lagos belongs to the next day', () => {
   assert.equal(withinSchedule(parseSchedule({ days: [2], from: '00:00', to: '01:00' }, 'x'), Date.UTC(2026, 9, 13, 23, 30) / 1000), true);
 });
 await test('bad hours are rejected and defaults mean always', () => {
-  assert.throws(() => parseSchedule({ from: '18:00', to: '08:00' }, 'x'), /end after it starts/);
+  assert.throws(() => parseSchedule({ from: '18:00', to: '18:00' }, 'x'), /different time/);
   assert.throws(() => parseSchedule({ days: [] }, 'x'), /at least one day/);
   assert.throws(() => parseSchedule({ days: [7] }, 'x'), /at least one day/);
   assert.throws(() => parseSchedule({ from: '25:00' }, 'x'), /HH:MM/);

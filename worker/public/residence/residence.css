@@ -144,3 +144,8 @@ select.input{appearance:auto}
 .thread-item{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 0;border-bottom:1px solid rgba(127,127,127,.2);color:inherit;font:inherit;cursor:pointer}
 .thread-item .grow{min-width:0}
 .thread-item span.s{display:block;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Approve / deny at the gate */
+.request{border:2px solid var(--warn);background:var(--warn-soft,transparent)}
+.request h3{margin:4px 0 8px}
+.noword{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.noword summary{cursor:pointer;font-weight:700;padding:6px 0}

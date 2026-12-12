@@ -5,6 +5,7 @@
 import { HttpError } from '../lib/util.js';
 import { json } from '../lib/http.js';
 import { accessibleEvent } from './events.js';
+import { minuteInShift, shiftDay } from '../lib/schedule.js';
 
 const MAX_DAYS = 92;
 const MAX_SCANS = 400_000;
@@ -38,8 +39,9 @@ export function computeWindow({ fromDay, toDay, today, nowMin, tz, grace, people
   const minuteOf = (at) => Math.floor(((local(at) % 86400) + 86400) % 86400 / 60);
 
   const firstAt = new Map();
+  const sched = new Map(people.map((p) => [p.id, p]));
   for (const s of scans) {
-    const d = dayOf(s.at);
+    const d = sched.has(s.pass_id) ? shiftDay(sched.get(s.pass_id), s.at, tz) : dayOf(s.at); // overnight shifts count towards the day they began
     if (d < fromDay || d > toDay) continue;
     const k = s.pass_id + '|' + d;
     if (!firstAt.has(k) || s.at < firstAt.get(k)) firstAt.set(k, s.at);
@@ -73,7 +75,7 @@ export function computeWindow({ fromDay, toDay, today, nowMin, tz, grace, people
         present++; day.present++; perWeekday[weekday(d)].present++;
         if (selfDays.has(p.id + '|' + d)) self++;
         if (!always) {
-          const delta = minuteOf(at) - p.from_min; // negative = early
+          const delta = minuteInShift(p, minuteOf(at)) - p.from_min; // negative = early
           deltaSum += delta; deltaN++;
           isLate = delta > grace;
           if (isLate) { late++; day.late++; worstLate = Math.max(worstLate, delta); }

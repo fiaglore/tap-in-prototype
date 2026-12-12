@@ -35,6 +35,13 @@ export const JOIN_REQUEST_KEEP_DAYS = 30;          // decided requests are erase
 export const MAX_PENDING_JOIN_REQUESTS = 300;      // per estate, so a forwarded link cannot flood the manager
 export const JOIN_REQUESTS_PER_PERSON_PER_DAY = 5;
 
+// ---- Approve / deny at the gate (phase 3) ----
+export const REQUEST_TTL_SEC = 180;                // a request waits this long for a resident; after that the guard may ask again
+export const APPROVAL_USE_SEC = 300;               // an approval can be used for this long after it is given
+export const MAX_PENDING_REQUESTS_PER_HOUSE = 3;
+export const REQUESTS_PER_GUARD_PER_HOUR = 30;
+export const REQUEST_KEEP_DAYS = 30;               // requests (and the guard's note about a visitor) are erased this long afterwards
+
 export const RESIDENT_ROLES = ['owner', 'tenant', 'member'];
 export const STAFF_ROLES = ['manager', 'security'];
 

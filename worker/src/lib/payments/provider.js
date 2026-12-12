@@ -7,8 +7,9 @@
 //   refund(env, { provider_ref, amount_kobo, order_id }) -> { refund_ref }
 //
 // A ticket is never issued from a browser redirect or an uploaded screenshot, only from a verified webhook.
-// No real provider is connected yet. "mock" exists for tests and local development and is refused in live mode.
+// Paystack is the first real adapter (paystack.js); it needs PAYSTACK_SECRET_KEY. "mock" exists for tests and local development and is refused in live mode.
 import { HttpError, hmacHex, safeEqual } from '../util.js';
+import paystack from './paystack.js';
 
 const mock = {
   name: 'mock',
@@ -38,7 +39,7 @@ const mock = {
   }
 };
 
-const PROVIDERS = { mock };
+const PROVIDERS = { mock, paystack };
 
 export const checkoutMode = (env) => {
   const m = String(env.TICKET_CHECKOUT || 'off').toLowerCase();
@@ -50,7 +51,7 @@ export function getProvider(env, nameFromUrl = null) {
   const mode = checkoutMode(env);
   const name = nameFromUrl || (mode === 'mock' ? 'mock' : String(env.PAYMENT_PROVIDER || '').toLowerCase());
   const p = PROVIDERS[name];
-  if (!p) throw new HttpError(503, 'payment_not_connected', 'Online payment is not open yet.');
+  if (!p || (p.configured && !p.configured(env))) throw new HttpError(503, 'payment_not_connected', 'Online payment is not open yet.');
   if (name === 'mock' && mode === 'live') throw new HttpError(503, 'payment_not_connected', 'Online payment is not open yet.');
   if (name === 'mock' && mode !== 'mock') throw new HttpError(404, 'not_found', 'Not found.');
   return p;

@@ -383,7 +383,7 @@ await test('the log downloads as a CSV that cannot run formulas', async () => {
   await ada.post(R + '/visits', { unit_id: A, type: 'guest', name: '=HYPERLINK("http://x")' }).then(async (r) => { const t = (await check(guard, '12 Palm Close', r.body.visit.word)).body.ticket; await admit(guard, t, 1); });
   const r = await mgr.get(E + '/log.csv?days=30');
   assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/csv/);
-  assert.match(r.body, /^Time \(UTC\),What,House,Visitor,Type,Expected,Arrived,Confirmed by phone,Guard/);
+  assert.match(r.body, /^Time \(UTC\),What,House,Visitor,Type,Expected,Arrived,Confirmed by,Guard/);
   assert.ok(r.body.includes(`"'=HYPERLINK(""http://x"")"`) || r.body.includes("'=HYPERLINK"), 'formula neutralised');
   assert.equal((await ada.get(E + '/log.csv')).status, 404);
 });

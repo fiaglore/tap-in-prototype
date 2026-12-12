@@ -1,7 +1,7 @@
 import { HttpError, cleanText, hmacHex, newId, nowSec, parseIdentifier, safeEqual, sha256Base64url } from '../lib/util.js';
 import { clientIp, json, readJson } from '../lib/http.js';
 import { hashOtp, makeOtp } from '../lib/codes.js';
-import { deliverOtp, emailConfigured, isDemo, isFirebase } from '../lib/otp-delivery.js';
+import { deliverOtp, demoOnProduction, emailConfigured, isDemo, isFirebase, smsConfigured } from '../lib/otp-delivery.js';
 import { completeSignIn, sendSignInLink } from '../lib/firebase.js';
 import { audience } from '../lib/hosts.js';
 import { isFull, record, release, take } from '../lib/limits.js';
@@ -57,10 +57,13 @@ export async function otpRequest({ request, env }) {
   // address, so this is a flood guard, not a per-person limit.
   const idOk = await take(env.DB, 'otp:id:' + id.value, OTP_REQUESTS_PER_PERSON, 900);
   const ipOk = idOk && (await take(env.DB, 'otp:ip:' + ip, OTP_REQUESTS_PER_NETWORK, 900));
-  if (!idOk) throw new HttpError(429, 'rate_limited', `That address has asked for ${OTP_REQUESTS_PER_PERSON} sign-in ${isFirebase(env) ? 'links' : 'codes'} in the last 15 minutes. Use the latest one in your inbox (check spam), or try again in about 15 minutes.`);
+  if (!idOk) throw new HttpError(429, 'rate_limited', `That address has asked for ${OTP_REQUESTS_PER_PERSON} sign-in ${isFirebase(env) && !(id.kind === 'phone' && smsConfigured(env)) ? 'links' : 'codes'} in the last 15 minutes. Use the latest one in your inbox (check spam), or try again in about 15 minutes.`);
   if (!ipOk) throw new HttpError(429, 'rate_limited', 'Too many sign-in requests from this network just now. Try again in a few minutes.');
 
-  if (isFirebase(env)) {
+  if (demoOnProduction(env)) throw new HttpError(503, 'otp_demo_on_production', 'Sign-in is not set up on this site yet. Please try again later.');
+
+  // Firebase only emails links. A phone number goes the code route below, by text message, once an SMS provider is set up.
+  if (isFirebase(env) && !(id.kind === 'phone' && smsConfigured(env))) {
     if (id.kind !== 'email') {
       throw new HttpError(400, 'email_only', 'Sign in with your email address for now. Phone sign-in is coming.');
     }
@@ -302,6 +305,9 @@ export async function deleteAccountData(env, user) {
     // An invite made for this email or phone must not turn into one that anybody holding the code can use.
     env.DB.prepare("UPDATE invites SET bound_identifier = 'deleted:' || ?1 WHERE bound_identifier IN (?2, ?3)").bind(user.id, email, phone),
     env.DB.prepare('DELETE FROM user_photos WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM device_tokens WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM payout_accounts WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?1').bind(user.id),
     // A place made for this phone or email in an estate must not be claimable by whoever signs up with it next.
     env.DB.prepare("UPDATE estate_residents SET status = 'removed', removed_at = ?3, user_id = NULL WHERE user_id = ?1 OR identifier IN (?2, ?4)").bind(user.id, email, nowSec(), phone),
     env.DB.prepare("UPDATE estate_staff SET status = 'removed' WHERE identifier IN (?1, ?2)").bind(email, phone),
