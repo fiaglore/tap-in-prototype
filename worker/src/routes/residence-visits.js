@@ -8,7 +8,7 @@ import { tell, userIdByIdentifier } from '../lib/inbox.js';
 import { parseSchedule, scheduleOut, withinSchedule } from '../lib/schedule.js';
 import {
   ALERT_REPEAT_SEC, DEFAULT_DELIVERY_HOURS, ENTRY_MODES, ESTATE_FAILS_BEFORE_ALERT, MAX_ACTIVE_VISITS_PER_RESIDENT, MAX_VISIT_ADVANCE_DAYS,
-  MAX_VISIT_DAYS, VISIT_TYPES, WORD_COOLDOWN_DAYS, WRONG_TRIES_BEFORE_LOCK, WRONG_TRY_ESTATE_WINDOW_SEC, WRONG_TRY_WINDOW_SEC, myIdentifiers, listHouses, unitKey
+  MAX_VISIT_DAYS, REGULAR_LABEL, VISIT_TYPES, WORD_COOLDOWN_DAYS, WRONG_TRIES_BEFORE_LOCK, WRONG_TRY_ESTATE_WINDOW_SEC, WRONG_TRY_WINDOW_SEC, myIdentifiers, listHouses, unitKey
 } from '../lib/residence.js';
 import { TICKET_SEC, checkCustomWord, compoundSuggestion, makeTicket, normaliseWord, openWord, pickSuggestions, readTicket, sealWord, wordHash, wordKey } from '../lib/words.js';
 import { residenceOnly } from './residence.js';
@@ -19,7 +19,7 @@ const TYPE_LABEL = { guest: 'Guest', delivery: 'Delivery', contractor: 'Contract
 
 // ---- who may do what ----
 // A resident's own place in a house, or 404.
-async function myUnit(env, user, unitId) {
+export async function myUnit(env, user, unitId) {
   const r = await env.DB.prepare(
     `SELECT r.estate_id, r.unit_id, u.label, e.tz_offset_min FROM estate_residents r
      JOIN estate_units u ON u.id = r.unit_id JOIN estates e ON e.id = r.estate_id
@@ -68,6 +68,8 @@ const wordHeld = async (env, word) => !!(await env.DB.prepare('SELECT 1 AS x FRO
 
 const inWindow = (v, now) => now >= v.valid_from - 0 && (v.valid_until === null || now <= v.valid_until);
 const onSchedule = (v, now, tz) => withinSchedule({ days_mask: v.days_mask, from_min: v.from_min, to_min: v.to_min }, now, tz);
+// The regular behind a standing visit (see residence-regulars.js), or null for an ordinary visit. A visit whose regular is gone counts as paused.
+const regularOf = async (env, v) => (v.regular_id ? (await env.DB.prepare('SELECT kind, paused FROM res_regulars WHERE id = ?1').bind(v.regular_id).first()) || { kind: 'other', paused: 1 } : null);
 
 // ---- Resident: words and visits ----------------------------------------------------------------------------------------------
 // GET /api/residence/words/suggest?unit_id=  -> three random words not in use in that house
@@ -142,7 +144,7 @@ export async function createVisit({ request, env, user }) {
 
   if (!(await take(env.DB, 'res:visit:' + user.id, 60, 3600))) throw new HttpError(429, 'rate_limited', 'Too many visits in a short time. Try again in a few minutes.');
   await endExpiredVisits(env, u.unit_id);
-  const live = (await env.DB.prepare("SELECT COUNT(*) AS n FROM visits WHERE created_by = ?1 AND status = 'active'").bind(user.id).first()).n;
+  const live = (await env.DB.prepare("SELECT COUNT(*) AS n FROM visits WHERE created_by = ?1 AND status = 'active' AND regular_id IS NULL").bind(user.id).first()).n;
   if (live >= MAX_ACTIVE_VISITS_PER_RESIDENT) throw new HttpError(400, 'visit_limit', `You can have up to ${MAX_ACTIVE_VISITS_PER_RESIDENT} active visits. Cancel some first.`);
 
   // The word: their own (checked against the rules), or a suggestion the server picks.
@@ -165,7 +167,7 @@ export async function createVisit({ request, env, user }) {
   }
   throw new HttpError(503, 'try_again', 'Could not find a free word. Try again.');
 }
-async function pickFree(env) {
+export async function pickFree(env) {
   for (const w of pickSuggestions(30)) if (!(await wordHeld(env, w))) return w;
   for (let i = 0; i < 30; i++) { const w = compoundSuggestion(); if (!(await wordHeld(env, w))) return w; }
   throw new HttpError(503, 'try_again', 'Could not find a free word. Try again.');
@@ -180,7 +182,7 @@ export async function myVisits({ request, env, user }) {
             (SELECT COUNT(*) FROM gate_events g WHERE g.visit_id = v.id AND g.kind = 'entry') AS entries,
             (SELECT MAX(g.at) FROM gate_events g WHERE g.visit_id = v.id AND g.kind = 'entry') AS last_entry
      FROM visits v JOIN estate_units u ON u.id = v.unit_id
-     WHERE v.created_by = ?1 AND (v.status = 'active' OR COALESCE(v.ended_at, v.used_at, v.created_at) > ?2)
+     WHERE v.created_by = ?1 AND v.regular_id IS NULL AND (v.status = 'active' OR COALESCE(v.ended_at, v.used_at, v.created_at) > ?2)
      ORDER BY (v.status = 'active') DESC, v.valid_from DESC LIMIT 100`
   ).bind(user.id, nowSec() - 7 * 86400).all()).results;
   const out = [];
@@ -191,7 +193,7 @@ export async function myVisits({ request, env, user }) {
 // POST /api/residence/visits/:id/cancel
 export async function cancelVisit({ request, env, user, params }) {
   residenceOnly(request, env);
-  const r = await env.DB.prepare("UPDATE visits SET status = 'cancelled', word_enc = NULL, ended_at = ?3 WHERE id = ?1 AND created_by = ?2 AND status = 'active'").bind(String(params.id).slice(0, 40), user.id, nowSec()).run();
+  const r = await env.DB.prepare("UPDATE visits SET status = 'cancelled', word_enc = NULL, ended_at = ?3 WHERE id = ?1 AND created_by = ?2 AND status = 'active' AND regular_id IS NULL").bind(String(params.id).slice(0, 40), user.id, nowSec()).run();
   if (r.meta.changes !== 1) throw new HttpError(404, 'not_found', 'Visit not found, or it is already over.');
   return json({ ok: true });
 }
@@ -233,10 +235,16 @@ export async function gateCheck({ request, env, user, params }) {
       // The word is right but it is not the time. Not counted as a wrong try.
       return json({ result: 'not_valid', why: 'time', house: unit.label, message: 'Not valid at this time. Ask the resident.' });
     }
+    const regular = await regularOf(env, v);
+    // A paused regular keeps their word, but the resident has switched them off for now. Not counted as a wrong try.
+    if (regular && regular.paused) return json({ result: 'not_valid', why: 'paused', house: unit.label, message: 'The resident has paused this regular. Ask the resident.' });
     const ticket = await makeTicket(env, { visitId: v.id, guardId: user.id, estateId: e.id, exp: now + TICKET_SEC });
     return json({
       result: 'valid', ticket, house: unit.label,
-      visit: { type: v.type, type_label: TYPE_LABEL[v.type], name: v.name, expected_headcount: v.headcount, entry_mode: v.entry_mode, ...(v.type === 'contractor' ? { company: v.company, plate: v.plate } : {}) }
+      visit: {
+        type: v.type, type_label: regular ? 'Regular · ' + REGULAR_LABEL[regular.kind] : TYPE_LABEL[v.type], name: v.name, expected_headcount: v.headcount, entry_mode: v.entry_mode,
+        ...(regular ? { regular: true } : {}), ...(v.type === 'contractor' ? { company: v.company, plate: v.plate } : regular && v.plate ? { plate: v.plate } : {})
+      }
     });
   }
 
@@ -305,7 +313,7 @@ export async function gateAdmit({ request, env, user, params }) {
   if (arrived !== v.headcount && !confirmed) {
     throw new HttpError(409, 'headcount_differs', `The resident expected ${v.headcount}, not ${arrived}. Ask the resident in the app, or phone them and record that they confirmed.`, { expected: v.headcount, arrived });
   }
-  if (v.status !== 'active' || !inWindow(v, now) || !onSchedule(v, now, e.tz_offset_min)) throw new HttpError(409, 'not_valid_now', 'This visit is not valid any more. Check the word again.');
+  if (v.status !== 'active' || !inWindow(v, now) || !onSchedule(v, now, e.tz_offset_min) || (await regularOf(env, v))?.paused) throw new HttpError(409, 'not_valid_now', 'This visit is not valid any more. Check the word again.');
   if (approval) await useApproval(env, approval.id);
   if (v.entry_mode === 'single') {
     // Only one request can flip the visit to used, so a single-entry word lets one group in once, even when two guards check at the same moment.
@@ -338,15 +346,17 @@ export async function gateRefuse({ request, env, user, params }) {
 // ---- The log ----------------------------------------------------------------------------------------------------------------
 const KIND_TEXT = { entry: 'Let in', not_valid: 'Wrong word', locked: 'House locked', alert: 'Alert', refused: 'Turned away' };
 const CONFIRMED_TEXT = { called: 'phone', app: 'resident in the app', denied_by_resident: 'denied by the resident' };
+// The same, as a phrase for the manager's log screen ("3 in · resident approved it in the app · by Musa").
+const CONFIRMED_NOTE = { called: 'guard phoned the resident', app: 'resident approved it in the app', denied_by_resident: 'resident denied it in the app' };
 async function logRows(env, estateId, { since, limit, guard }) {
   return (await env.DB.prepare(
-    `SELECT g.id, g.at, g.kind, g.expected, g.arrived, g.confirmed_by, u.label AS house, v.type, v.name, v.entry_mode,
+    `SELECT g.id, g.at, g.kind, g.expected, g.arrived, g.confirmed_by, u.label AS house, v.type, v.name, v.entry_mode, (v.regular_id IS NOT NULL) AS regular,
             COALESCE(us.name, us.email, us.phone) AS guard
      FROM gate_events g LEFT JOIN estate_units u ON u.id = g.unit_id LEFT JOIN visits v ON v.id = g.visit_id LEFT JOIN users us ON us.id = g.guard_user_id
      WHERE g.estate_id = ?1 AND g.at > ?2 ORDER BY g.at DESC, g.id DESC LIMIT ?3`
   ).bind(estateId, since, limit).all()).results.map((r) => ({
-    id: r.id, at: r.at, kind: r.kind, text: KIND_TEXT[r.kind], house: r.house, type: r.type, name: r.name, expected: r.expected, arrived: r.arrived,
-    confirmed_by: r.confirmed_by, confirmed_text: CONFIRMED_TEXT[r.confirmed_by] || null, ...(guard ? {} : { guard: r.guard })
+    id: r.id, at: r.at, kind: r.kind, text: KIND_TEXT[r.kind], house: r.house, type: r.type, regular: !!r.regular, name: r.name, expected: r.expected, arrived: r.arrived,
+    confirmed_by: r.confirmed_by, confirmed_text: CONFIRMED_TEXT[r.confirmed_by] || null, confirmed_note: CONFIRMED_NOTE[r.confirmed_by] || null, ...(guard ? {} : { guard: r.guard })
   }));
 }
 

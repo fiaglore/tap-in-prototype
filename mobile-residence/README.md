@@ -11,7 +11,7 @@ and `js/appnav.js` then shows the Residence tabs.
 
 | Side | Page | Tabs | What it is for |
 |---|---|---|---|
-| **Resident** | `/resident/` | Home, New visit, Security (messages), Notices, Account, Switch | Your home, your visitors and the word for each. (Approvals, regulars and parties come next.) |
+| **Resident** | `/resident/` | Home, Regulars, Security (messages), Notices, Account, Switch | Your home, your visitors and the word for each (New visit is a button on Home); regulars (house help, a driver, family) with their own word and schedule; approve or deny someone at the gate. (Parties come next.) |
 | **Security** | `/security/` | Gate, Log, Messages, Notices, Account, Switch | The gate screen: house, word, headcount, entry log. |
 | **Manager** | `/manager/` | Estate, People, Notices, Gate log, Account, Switch | Set up and edit the estate, move residents, post notices, read the entry log. |
 

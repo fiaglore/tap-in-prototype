@@ -140,7 +140,7 @@ async function gateView(ctx) {
     mount(result, h('div', { class: 'answer valid' },
       h('h2', {}, 'Valid'), h('p', {}, h('b', {}, r.house), v.name ? ' · ' + v.name : ''),
       h('p', { class: 'muted' }, `${v.type_label} · expects ${expected} ${expected === 1 ? 'person' : 'people'}`),
-      v.company && h('p', {}, `${v.company}${v.plate ? ' · ' + v.plate : ''}`),
+      (v.company || (v.regular && v.plate)) && h('p', {}, [v.company, v.plate].filter(Boolean).join(' · ')),
       h('div', { class: 'field' }, h('label', {}, 'How many arrived?'), h('div', { class: 'counter' }, h('button', { type: 'button', 'aria-label': 'One fewer', onclick: step(-1) }, '−'), out, h('button', { type: 'button', 'aria-label': 'One more', onclick: step(1) }, '+'))),
       warn, askBtn, confirmRow, letIn,
       h('button', { class: 'btn ghost block', type: 'button', onclick: async () => { try { await post(`${base()}/gate/refuse`, { ticket: r.ticket }); } catch { /* still turn them away */ } toast('Turned away and logged'); reset(); } }, 'Turn away')));
@@ -156,7 +156,8 @@ async function gateView(ctx) {
       if (r.result === 'valid') showValid(r);
       else if (r.result === 'locked') mount(result, h('div', { class: 'answer locked' }, h('h2', {}, 'Locked'), h('p', {}, r.message), h('p', { class: 'hint' }, 'The resident has been told. Wait a few minutes before checking another word at this house, or ask the resident to approve the visitor.'),
         h('button', { class: 'btn primary block', type: 'button', onclick: () => askResident({ reason: 'locked', ...(unit ? { unit_id: unit.id } : { house: houses.input.value }), headcount: Number(noWordCount.value) || 1, note: undefined }, r.house) }, 'Ask the resident in the app')));
-      else if (r.why === 'time') mount(result, h('div', { class: 'answer time' }, h('h2', {}, 'Not valid now'), h('p', {}, r.message)));
+      else if (r.why === 'time' || r.why === 'paused') mount(result, h('div', { class: 'answer time' }, h('h2', {}, r.why === 'paused' ? 'Paused' : 'Not valid now'), h('p', {}, r.message),
+        h('p', { class: 'hint' }, 'To let them in anyway, use Visitor has no word? below and the resident can approve or deny in the app.')));
       else mount(result, h('div', { class: 'answer invalid' }, h('h2', {}, 'Not valid'), h('p', {}, r.tries_left > 0 ? `${r.tries_left} ${r.tries_left === 1 ? 'try' : 'tries'} left for ${r.house}.` : `${r.house} is now locked for a few minutes. The resident has been told.`)));
       word.value = r.result === 'valid' ? word.value : '';
     } catch (ex) {
