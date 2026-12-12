@@ -8,7 +8,7 @@ import { begin as beginAppLogin, clear as clearAppLogin, inApp, pending as pendi
 export function signInFlow(root, { title, lede, onDone, nameHint, requestPath = '/auth/otp/request' }) {
   let identifier = '';
   let config = { otp_mode: 'demo', configured: true };
-  const emailOnly = () => config.otp_mode === 'firebase';
+  const emailOnly = () => config.otp_mode === 'firebase' && !config.sms; // phone numbers work once a text-message provider is set up
 
   // In the phone app the emailed link opens in the browser. This waits for the browser to finish, then signs the app in.
   let poll = null;
@@ -54,7 +54,7 @@ export function signInFlow(root, { title, lede, onDone, nameHint, requestPath = 
         identifier = input.value.trim();
         try {
           let app = null;
-          if (emailOnly() && inApp()) { try { app = await beginAppLogin(identifier.toLowerCase()); } catch {} }
+          if (config.otp_mode === 'firebase' && identifier.includes('@') && inApp()) { try { app = await beginAppLogin(identifier.toLowerCase()); } catch {} }
           const r = await post(requestPath, app ? { identifier, app_challenge: app.challenge } : { identifier });
           if (r.channel === 'email-link') {
             try { localStorage.setItem('tapin-signin', JSON.stringify({ email: identifier.toLowerCase(), ret: location.pathname + (/^#[A-Za-z0-9~_-]{0,80}$/.test(location.hash) ? location.hash : '') })); } catch {}
@@ -147,7 +147,7 @@ export function signInFlow(root, { title, lede, onDone, nameHint, requestPath = 
 
   get('/config').then((c) => { config = c; }).catch(() => {}).finally(() => {
     // The app may have been closed while the person went to their email: carry on waiting for the same link.
-    const waiting = emailOnly() && inApp() ? pendingAppLogin() : null;
+    const waiting = config.otp_mode === 'firebase' && inApp() ? pendingAppLogin() : null;
     if (waiting) { identifier = waiting.email; stepLink({ channel: 'email-link' }, '', waiting); } else stepIdentifier();
   });
 }

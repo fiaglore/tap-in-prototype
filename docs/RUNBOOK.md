@@ -35,7 +35,10 @@ One-time staging setup is in the comment block in `worker/wrangler.jsonc`.
 16. Migration `0030_support_tools.sql` adds `sessions.device` and the `system_state` table. Apply it **before** deploying: until the column exists, signing in falls back to storing no device label (it still works), and the health card reads as 'nothing known'.
 17. Migration `0031_notes_requests.sql` adds `staff_notes` and `data_requests`. Apply it **before** deploying: until then the Notes card and the Requests page show an error, and deleting an account still works (the notes clean-up is separate and skipped if the table is missing).
 18. Migration `0032_error_events.sql` adds `error_events`. Apply it **before** deploying: without the table nothing breaks (failures just are not logged and the Errors page is empty), but the log only starts once it exists. The site notice needs no migration.
-19. Migrations only ever add (apart from the one table rebuild in item 12). If a migration must be undone, restore (section 4) rather than editing it.
+19. Migration `0033_gate_requests.sql` (approve / deny at the gate) only adds a table: apply it before deploying code that reads it (the resident home screen asks for pending requests). Requests are erased after 30 days by the daily purge. Migration `0034_device_tokens.sql` (phone push tokens) also only adds a table; push stays off until the secret `FCM_SERVICE_ACCOUNT` is set (see `mobile-residence/README.md`). Keep `FCM_SERVICE_ACCOUNT` in the password manager list of secrets (section 3).
+20. Migration `0035_payout_accounts.sql` (organiser payout accounts, and which sub-account each order was split to) only adds a table and one column on `orders`: apply it before deploying code that reads it (checkout reads `payout_accounts` when Paystack is the provider). Paystack setup is in `docs/LAUNCH_PLAN.md` item 11; the secret is `PAYSTACK_SECRET_KEY`.
+21. Migration `0036_checkin_consent_exit.sql` (Business: selfie retention, consent, exit scans) adds two columns to `events`, a `checkin_consents` table and an `exits` table. Apply it **before** deploying code that reads it: self check-in reads the new columns on every check-in. Two behaviour changes land with it: (a) selfies are now kept 7 days by default instead of 30 (existing offices are shortened to 7; an owner can set 0 to 30 in the Self check-in tab), and (b) staff must agree to a notice before their next check-in (offices with self check-in already on are treated as owner-acknowledged, but each person is asked once). Tell customers before you deploy. Where a phone was at check-in is now cleared after 30 days by the daily purge (the same cron as the other purges).
+22. Migrations only ever add (apart from the one table rebuild in item 12). If a migration must be undone, restore (section 4) rather than editing it.
 
 Rollback of code only: `npx wrangler rollback` (Cloudflare keeps recent versions). Rollback does not undo database changes.
 
@@ -43,7 +46,7 @@ Rollback of code only: `npx wrangler rollback` (Cloudflare keeps recent versions
 
 - **D1 Time Travel** keeps a point-in-time history of the database. Retention depends on the Cloudflare plan (**VERIFY**: 7 days on Free, 30 days on Paid). Check it: `npx wrangler d1 time-travel info tap-in-db`.
 - **Manual export before every production deploy and weekly:** `npx wrangler d1 export tap-in-db --remote --output=tap-in-$(date +%F).sql`. Store the file in encrypted storage that is **not** on the same Cloudflare account. The export contains personal data and hashed secrets: treat it as confidential, and delete old copies according to the retention policy.
-- Secrets are not in the database. Keep an offline record of which secrets exist (names, not values) and who can reset them: `SECRET_PEPPER`, `STAFF_IDENTIFIERS`, `ORGANISER_IDENTIFIERS`, `RESEND_API_KEY`, `PAYMENT_WEBHOOK_SECRET`, the provider secret key, `APPLE_*`, `GOOGLE_*`.
+- Secrets are not in the database. Keep an offline record of which secrets exist (names, not values) and who can reset them: `SECRET_PEPPER`, `STAFF_IDENTIFIERS`, `ORGANISER_IDENTIFIERS`, `RESEND_API_KEY`, `TERMII_API_KEY` or `AT_API_KEY`, `FCM_SERVICE_ACCOUNT`, `PAYSTACK_SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, the provider secret key, `APPLE_*`, `GOOGLE_*`.
 - **`SECRET_PEPPER` is critical.** Every invite, one-time code, session, gate key and pass check is keyed by it, and two-step secrets are encrypted under it. If it is lost or changed, all existing passes stop verifying and all sessions and two-step enrolments are invalid. Store a copy in the company password manager.
 
 ## 4. Recovery
@@ -58,7 +61,7 @@ Rollback of code only: `npx wrangler rollback` (Cloudflare keeps recent versions
 
 **C. Cloudflare outage:** nothing to do on our side; passes already on phones keep working offline for secure-QR events, and the gate scanner works from its cached list. Tell organisers to use the gate app's offline mode.
 
-**D. Practice it.** Restore into staging at least once a quarter and record the date here: _last tested: never_ (**not yet done**).
+**D. Practice it.** Restore into an empty staging database at least once a quarter with `worker/scripts/restore-drill.sh` (it exports, loads, and compares every table's row count), and log it in `docs/RESTORE_LOG.md`: _last tested: never_ (**not yet done**). The drill copies production data, so do the first one before real users sign up, or use a scratch database and delete it afterwards.
 
 ## 5. After any outage or restore: reconcile payments
 

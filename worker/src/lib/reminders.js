@@ -44,7 +44,8 @@ export async function remindAbsences(env, ctx, now = nowSec()) {
     for (const t of tiers) {
       if (!(t.days_mask & (1 << weekday(day)))) continue;
       const due = t.from_min + GRACE_MIN + o.absence_delay_min;
-      if (nowMin < due || nowMin >= t.to_min) continue; // too early, or the day is over for this group
+      // too early, or the day is over for this group (an overnight shift carries on past midnight, so only the start matters)
+      if (nowMin < due || (t.from_min < t.to_min && nowMin >= t.to_min)) continue;
       const missing = (await env.DB.prepare(
         `SELECT u.name FROM passes p JOIN users u ON u.id = p.user_id
          WHERE p.event_id = ?1 AND p.tier_id = ?2 AND p.status = 'active' AND (p.expires_at IS NULL OR p.expires_at > ?3) AND p.created_at < ?4

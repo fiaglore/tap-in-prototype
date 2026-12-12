@@ -26,6 +26,9 @@
       "backgroundColor": "#2A1208",
       "showSpinner": false
     },
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    },
     "StatusBar": {
       "style": "DARK",
       "backgroundColor": "#2A1208"

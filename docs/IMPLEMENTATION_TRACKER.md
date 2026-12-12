@@ -20,14 +20,14 @@ Decisions (from the owner): neutral payment layer first, no provider chosen yet;
 | Verified webhook, replay-safe, idempotent issuance, wrong-amount hold | 2, 3 | Done, tested |
 | Refund (full) revoking tickets and reversing the ledger | 12 | Done, tested |
 | Ledger and organiser finance summary that reconciles | 11 | Done, tested |
-| Real provider adapter (Paystack or Flutterwave) | live payment | Blocked: provider account and keys |
-| Provider split/subaccount creation per organiser | settlement | Blocked: provider account |
+| Real provider adapter (Paystack) | live payment | Built and tested against a stub (`src/lib/payments/paystack.js`); needs the staging checklist in `docs/LAUNCH_PLAN.md` with a Paystack test key. Flutterwave: not built |
+| Provider split/subaccount creation per organiser | settlement | Built and tested against a stub (`/api/payout-account`, organiser Sales tab); needs the Paystack staging run |
 | Checkout screens on the sales page (discount code, quote, redirect, wait for confirmation) | 1 | Done (needs a real provider to test end to end) |
 | Partial refunds (per ticket, books stay balanced to the kobo) and chargebacks (open blocks refunds; lost reverses the books) | 12 | Done, tested. Payout statements wait on the provider |
-| SMS (OTP, ticket confirmation) | 14 | Blocked: SMS provider |
+| SMS (OTP, ticket confirmation) | 14 | OTP by SMS built (Termii, Africa's Talking), needs an account and sender ID. Ticket-confirmation texts: not built |
 | Tests run in CI (`.github/workflows/worker-tests.yml`) | n/a | Done |
 | MFA (authenticator app, recovery codes): mandatory for staff, required for organiser refunds if turned on (mandatory with `REQUIRE_ORGANISER_MFA=1`) | 13, 15 | Done, tested |
-| Staging environment config and operations runbook (`docs/RUNBOOK.md`) | 16 | Written; staging needs the owner to create its database; restore never practised |
+| Staging environment config and operations runbook (`docs/RUNBOOK.md`) | 16 | Written; staging needs the owner to create its database; restore drill script and log built (`worker/scripts/restore-drill.sh`, `docs/RESTORE_LOG.md`), never run |
 
 Open business decisions: who bears the provider's processing fee (currently recorded as a Tap In cost, see `src/lib/fees.js`); commission rates (checkout stays closed until set); refund policy wording (needs legal review).
 
@@ -55,7 +55,7 @@ Open business decisions: who bears the provider's processing fee (currently reco
 | API key and webhook screens (console: Developers) | Done, browser-checked |
 | Hosted OpenAPI file, per-key limits UI, creating orders via API | Todo |
 | Business: departments and employee IDs (set when adding people or later), attendance filtered and rolled up by department, CSV with both | Done, tested |
-| Business: visitor check-out and an "On site now" emergency list (printable) | Done, tested. Scans record entries only, so staff are "scanned in today" and the page says so; there are no exit scans |
+| Business: visitor check-out and an "On site now" emergency list (printable) | Done, tested. Exit scans now exist (door scanner toggle and self check-out; see launch plan item 15); where an office does not scan people out, staff are only "scanned in today" and the page says so |
 | Business: incident log (security, access, safety, other) with resolve and CSV | Done, tested |
 | Business: team access roles (viewer, security) so colleagues see only what they need; owner-only for changes, gate key and money | Done, tested, browser-checked |
 | Business subscriptions (Starter / Professional / Enterprise) | Blocked: needs the payment provider for billing and decisions on plan limits and prices |
@@ -72,3 +72,16 @@ NFC note: reading a plain NFC tag ID is not safe (IDs can be copied). A safe des
 
 ## Later phases
 Phases 2 to 4 are listed in `docs/TECHNICAL_AUDIT.md` section 7 and are not started. Per the dossier, no phase starts until the previous one passes acceptance.
+
+## Launch plan
+The 17 priority actions, what is built and what each needs from the owner, are in `docs/LAUNCH_PLAN.md`.
+
+### Phase 4 (Business), see `docs/LAUNCH_PLAN.md` items 14 to 17
+| Item | Status |
+|---|---|
+| Positioning (visitor management and attendance, not access control) | Recommendation written; owner's decision |
+| Overnight shifts (hours that end before they start; the shift counts towards the day it began) | Done, tested |
+| Exit scans: scanner toggle, self check-out, `exits` table, hours in attendance and CSV, "left" on the on-site list | Done, tested. Online only; no forgot-to-scan-out handling; not timekeeping for pay |
+| Selfie retention per office (0 to 30 days, default 7), location cleared after 30 days | Done, tested |
+| Staff consent notice before first check-in, withdrawal that deletes selfies and locations, owner acknowledgement before turning on | Done, tested. Wording is a draft for the lawyer; consent as a lawful basis for employees is a legal question |
+| Pricing | Framework only; blocked on the payment provider and the pilot |

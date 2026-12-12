@@ -100,7 +100,8 @@ await test('offices: a group’s days and hours can be changed', async () => {
   const r = await org.patch(`/api/events/${off.event.id}/tiers/${off.tiers[0].id}`, { days: [0, 1, 2, 3, 4, 5], from: '06:00', to: '22:00' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(r.body.tiers[0].schedule, { days: [0, 1, 2, 3, 4, 5], from: '06:00', to: '22:00' });
-  assert.equal((await org.patch(`/api/events/${off.event.id}/tiers/${off.tiers[0].id}`, { from: '20:00', to: '08:00' })).status, 400);
+  assert.equal((await org.patch(`/api/events/${off.event.id}/tiers/${off.tiers[0].id}`, { from: '20:00', to: '20:00' })).status, 400, 'same start and end is refused');
+  assert.equal((await org.patch(`/api/events/${off.event.id}/tiers/${off.tiers[0].id}`, { from: '20:00', to: '08:00' })).status, 200, 'an overnight shift is allowed');
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

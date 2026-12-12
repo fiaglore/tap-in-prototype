@@ -169,6 +169,7 @@ function viewZone() {
     whoBar()));
 }
 
+let scanOut = false; // offices only: scanning people out as they leave (needs a signal)
 function viewScan(result) {
   const zone = info.zones.find((z) => z.id === cfg.zoneId);
   if (!zone) return viewZone();
@@ -187,11 +188,17 @@ function viewScan(result) {
     try {
       let r;
       try {
+        if (scanOut) {
+          if (navigator.onLine === false) throw new ApiError(400, 'offline_exit', 'Exit scans need a signal. Try again when the scanner is back online.');
+          r = await postScan({ token: t, zone_id: zone.id, direction: 'out' });
+          r.exit = true;
+        } else {
         if (navigator.onLine === false) throw new ApiError(0, 'network', 'offline');
         r = await postScan({ token: t, zone_id: zone.id });
         if (offline) { offline = false; syncNow(); }
+        }
       } catch (ex) {
-        if (ex.status !== 0 || !pack) throw ex;
+        if (scanOut || ex.status !== 0 || !pack) throw ex;
         offline = true;
         r = await decideOffline(t, zone);
       }
@@ -212,7 +219,7 @@ function viewScan(result) {
 
   const recentBox = h('div', { class: 'recent' });
   function paintRecent() {
-    mount(recentBox, recent.map((r) => h('div', { class: 'item' }, h('span', {}, r.holder || 'Unknown pass'), h('span', { class: r.result === 'granted' ? 'chip ok' : 'chip bad' }, r.result === 'granted' ? 'Entered' : 'Declined'))));
+    mount(recentBox, recent.map((r) => h('div', { class: 'item' }, h('span', {}, r.holder || 'Unknown pass'), h('span', { class: r.result === 'granted' ? 'chip ok' : 'chip bad' }, r.result === 'granted' ? (r.exit ? 'Left' : 'Entered') : 'Declined'))));
   }
 
   // Online or offline, how fresh the saved list is, and how many scans are waiting to be sent.
@@ -232,6 +239,7 @@ function viewScan(result) {
     statusBox,
     h('div', { class: 'spread' }, h('div', {}, h('p', { class: 'eyebrow' }, info.event.name), h('h2', {}, zone.name)),
       h('button', { class: 'btn ghost small', type: 'button', onclick: viewZone }, 'Change area')),
+    info.event.kind === 'workplace' && h('label', { class: 'row', style: 'gap:8px;margin-top:10px' }, h('input', { type: 'checkbox', checked: scanOut, onchange: (e) => { scanOut = e.target.checked; } }), h('span', {}, 'Scanning people out (exit)')),
     h('form', { style: 'margin-top:14px', onsubmit: (e) => { e.preventDefault(); submit(input.value); } }, input,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn primary', type: 'submit' }, 'Check pass'), camBtn,
         info.event.kind === 'workplace' && h('button', { class: 'btn ghost', type: 'button', onclick: () => walkIn(zone, resBox, paintRecent) }, 'Walk-in visitor'))),

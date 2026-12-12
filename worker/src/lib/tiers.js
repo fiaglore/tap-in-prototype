@@ -48,7 +48,7 @@ const RULES = [
   [/^(POST|PATCH|PUT|DELETE) \/api\/admin\/(offices|residences)\//, 'ops'],
   [/^GET \/api\/admin\/orders(\/|$)/, 'orders'],
   [/^(POST|PATCH|PUT|DELETE) \/api\/admin\/orders(\/|$)/, 'money'],
-  [/^GET \/api\/admin\/(errors|health)(\/|$)/, 'tech'],
+  [/^GET \/api\/admin\/(errors|health|readiness)(\/|$)/, 'tech'],
   [/^(POST|PATCH|PUT|DELETE) \/api\/admin\/(notice|errors|health)(\/|$)/, 'tech'],
   [/^(POST) \/api\/admin\/users\/[^/]+\/(notify-test|sessions\/[^/]+\/end)$/, 'signin'],
   [/^GET \/api\/admin\/users\/[^/]+\/(signin|devices|notifications)$/, 'signin_read']

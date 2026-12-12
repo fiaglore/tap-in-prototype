@@ -3,7 +3,7 @@
 import { HttpError, nowSec } from './lib/util.js';
 import { checkOrigin, json } from './lib/http.js';
 import { currentUser } from './lib/session.js';
-import { otpMode } from './lib/otp-delivery.js';
+import { emailConfigured, otpMode, smsConfigured } from './lib/otp-delivery.js';
 import * as auth from './routes/auth.js';
 import * as me from './routes/me.js';
 import * as events from './routes/events.js';
@@ -20,6 +20,7 @@ import * as till from './routes/till.js';
 import { PAYMENT_API, PAYMENT_PAGES, paymentsOff } from './lib/money.js';
 import * as photo from './routes/photo.js';
 import * as orders from './routes/orders.js';
+import * as payout from './routes/payout.js';
 import * as transfers from './routes/transfers.js';
 import * as discounts from './routes/discounts.js';
 import * as mfa from './routes/mfa.js';
@@ -42,7 +43,7 @@ import * as adminRequests from './routes/admin-requests.js';
 import * as adminOrders from './routes/admin-orders.js';
 import * as notice from './routes/notice.js';
 import { purgeErrors, recordError } from './lib/errors.js';
-import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
+import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, REQUEST_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
 import * as admin from './routes/admin.js';
 import * as adminProducts from './routes/admin-products.js';
@@ -54,10 +55,11 @@ import * as notices from './routes/residence-notices.js';
 import * as chat from './routes/residence-chat.js';
 import { chatCleanup } from './routes/residence-chat.js';
 import { NOTICE_KEEP_DAYS } from './routes/residence-notices.js';
+import * as requests from './routes/residence-requests.js';
 
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
 const ROUTES = [
-  ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), office_url: env.OFFICE_HOST ? `https://${String(env.OFFICE_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
+  ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), office_url: env.OFFICE_HOST ? `https://${String(env.OFFICE_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), sms: smsConfigured(env), email: emailConfigured(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
   ['GET', '/api/notice', 'none', notice.publicNotice],
   ['POST', '/api/auth/otp/request', 'none', auth.otpRequest],
   ['POST', '/api/auth/staff/request', 'none', auth.staffOtpRequest],
@@ -106,6 +108,12 @@ const ROUTES = [
   ['POST', '/api/residence/estates/:id/gate/check', 'user', visits.gateCheck],
   ['POST', '/api/residence/estates/:id/gate/admit', 'user', visits.gateAdmit],
   ['POST', '/api/residence/estates/:id/gate/refuse', 'user', visits.gateRefuse],
+  ['POST', '/api/residence/estates/:id/gate/requests', 'user', requests.createRequest],
+  ['GET', '/api/residence/estates/:id/gate/requests/:rid', 'user', requests.getRequest],
+  ['POST', '/api/residence/estates/:id/gate/requests/:rid/cancel', 'user', requests.cancelRequest],
+  ['GET', '/api/residence/requests', 'user', requests.myRequests],
+  ['POST', '/api/residence/requests/:id/approve', 'user', requests.approveRequest],
+  ['POST', '/api/residence/requests/:id/deny', 'user', requests.denyRequest],
   ['GET', '/api/residence/estates/:id/gate/log', 'user', visits.gateLog],
   ['GET', '/api/residence/chat/unread', 'user', chat.unread],
   ['GET', '/api/residence/chat', 'user', chat.residentThread],
@@ -193,6 +201,9 @@ const ROUTES = [
   ['GET', '/api/events/:id/checkins', 'user', checkin.listCheckins],
   ['GET', '/api/events/:id/checkins/:checkinId/selfie', 'user', checkin.checkinSelfie],
   ['POST', '/api/checkin', 'user', checkin.checkIn],
+  ['POST', '/api/checkin/out', 'user', checkin.checkOut],
+  ['POST', '/api/checkin/consent', 'user', checkin.giveConsent],
+  ['POST', '/api/checkin/consent/withdraw', 'user', checkin.withdrawConsent],
   ['GET', '/api/events/:id/performance', 'user', perfRoutes.performance],
   ['GET', '/api/events/:id/performance.csv', 'user', perfRoutes.performanceCsv],
   ['GET', '/api/me/notifications', 'user', notifications.list],
@@ -203,6 +214,8 @@ const ROUTES = [
   ['GET', '/api/push/key', 'none', notifications.pushKey],
   ['POST', '/api/me/push/subscribe', 'user', notifications.subscribe],
   ['POST', '/api/me/push/unsubscribe', 'user', notifications.unsubscribe],
+  ['POST', '/api/me/devices', 'user', notifications.registerDevice],
+  ['POST', '/api/me/devices/remove', 'user', notifications.removeDevice],
 
   ['GET', '/api/wallet', 'user', wallet.wallet],
   ['POST', '/api/wallet/topup', 'user', wallet.topup],
@@ -252,6 +265,10 @@ const ROUTES = [
   ['POST', '/api/events/:id/discounts', 'user', discounts.createDiscount],
   ['POST', '/api/events/:id/discounts/:discountId/revoke', 'user', discounts.revokeDiscount],
   ['POST', '/api/webhooks/payments/:provider', 'none', orders.webhook],
+  ['GET', '/api/payout-account', 'user', payout.getAccount],
+  ['GET', '/api/payout-account/banks', 'user', payout.banks],
+  ['POST', '/api/payout-account/resolve', 'user', payout.resolve],
+  ['PUT', '/api/payout-account', 'user', payout.saveAccount],
   ['GET', '/api/orders/:id', 'user', orders.getOrder],
   ['POST', '/api/events/:id/orders/:orderId/refund', 'user', orders.refundOrder],
   ['GET', '/api/events/:id/finance', 'user', orders.finance],
@@ -260,6 +277,7 @@ const ROUTES = [
   // The team's support console. 'staff' means: on the STAFF_IDENTIFIERS list, signed in within 8 hours, otherwise "not found".
   ['GET', '/api/admin/me', 'staff', admin.adminMe],
   ['GET', '/api/admin/overview', 'staff', admin.overview],
+  ['GET', '/api/admin/readiness', 'staff', admin.readinessReport],
   ['GET', '/api/admin/users', 'staff', admin.searchUsers],
   ['GET', '/api/admin/users/:id', 'staff', admin.getUser],
   ['PATCH', '/api/admin/users/:id', 'staff', admin.renameUser],
@@ -395,7 +413,7 @@ export async function purge(env) {
          SELECT p.user_id FROM passes p JOIN events e ON e.id = p.event_id
          WHERE p.status = 'active' AND (e.kind = 'workplace' OR e.starts_at IS NULL OR e.starts_at > ?2))`
     ).bind(now - 30 * 86400, now - 7 * 86400),
-    checkin.clearOldSelfies(env, now),
+    ...checkin.clearOldSelfies(env, now),
     env.DB.prepare('DELETE FROM activity_log WHERE at < ?1').bind(now - 400 * 86400),
     env.DB.prepare('DELETE FROM notifications WHERE created_at < ?1').bind(now - 60 * 86400),
     // Tap In Residence: finished visits and the gate's record are erased after their retention periods; an ended visit never keeps its word.
@@ -407,6 +425,7 @@ export async function purge(env) {
     env.DB.prepare('DELETE FROM estate_notices WHERE (expires_at IS NOT NULL AND expires_at < ?1) OR created_at < ?2').bind(now, now - NOTICE_KEEP_DAYS * 86400),
     // Tap In Residence: messages to the gate are erased after CHAT_KEEP_DAYS, and threads left empty with them.
     ...chatCleanup(env, now, CHAT_KEEP_DAYS),
+    env.DB.prepare('DELETE FROM gate_requests WHERE created_at < ?1').bind(now - REQUEST_KEEP_DAYS * 86400),
     // Tap In Residence: a removed resident is erased after a month.
     env.DB.prepare("DELETE FROM estate_residents WHERE status = 'removed' AND removed_at < ?1").bind(now - REMOVED_RESIDENT_KEEP_DAYS * 86400)
   ]);

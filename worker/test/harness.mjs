@@ -19,6 +19,7 @@ export function makeEnv(extra = {}) {
     DB: createD1(schema),
     SECRET_PEPPER: PEPPER,
     OTP_MODE: 'demo',
+    ALLOW_DEMO_OTP: '1', // tests set real-looking hostnames while in demo mode; test/launch-readiness.mjs turns this off to prove the guard
     PAYMENTS_MODE: 'demo',
     TICKET_CHECKOUT: 'demo',
     ORGANISER_IDENTIFIERS: '',
