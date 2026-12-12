@@ -206,7 +206,7 @@ const runNav = ({ path, hash = '', classes = ['is-native', 'is-res'] }) => {
   const ctx = vm.createContext({ window: { addEventListener() {}, scrollTo() {}, innerHeight: 800, innerWidth: 400 }, document: doc, location: { pathname: path, hash, replace() {} } });
   vm.runInContext(read('worker/public/js/appnav.js'), ctx);
   const tabs = made.filter((e) => e.tag === 'a' && e.attrs['data-tab']);
-  return tabs.map((t) => ({ id: t.attrs['data-tab'], href: t.href, label: t.children.find((c) => c.text)?.text, current: t.attrs['aria-current'] === 'page' }));
+  return tabs.map((t) => ({ id: t.attrs['data-tab'], href: t.href, label: ((t.children.find((c) => c.textContent) || {}).textContent || t.children.find((c) => c.text)?.text), current: t.attrs['aria-current'] === 'page' }));
 };
 await test('each side has its own few tabs, Switch goes to the Residence chooser, and the first tab lights up', () => {
   const r = runNav({ path: '/resident/' });

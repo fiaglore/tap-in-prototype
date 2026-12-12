@@ -381,7 +381,7 @@ export async function getEvent({ env, user, params }) {
   const ev = await accessibleEvent(env, user, params.id);
   return json({
     role: ev.role,
-    event: publicEvent(ev),
+    event: { ...publicEvent(ev), has_cover: !!(await env.DB.prepare('SELECT 1 AS x FROM event_covers WHERE event_id = ?1').bind(ev.id).first()) },
     ...(await structure(env, ev.id)),
     stats: await stats(env, ev.id),
     recent: await recentScans(env, ev.id, 12)

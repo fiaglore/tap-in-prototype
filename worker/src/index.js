@@ -19,6 +19,7 @@ import * as vendors from './routes/vendors.js';
 import * as till from './routes/till.js';
 import { PAYMENT_API, PAYMENT_PAGES, paymentsOff } from './lib/money.js';
 import * as photo from './routes/photo.js';
+import * as cover from './routes/cover.js';
 import * as orders from './routes/orders.js';
 import * as payout from './routes/payout.js';
 import * as transfers from './routes/transfers.js';
@@ -145,6 +146,8 @@ const ROUTES = [
   ['PATCH', '/api/events/:id/tiers/:tierId', 'user', events.patchTier],
   ['DELETE', '/api/events/:id/tiers/:tierId', 'user', events.deleteTier],
   ['POST', '/api/events/:id/tiers', 'user', events.addTier],
+  ['PUT', '/api/events/:id/cover', 'user', cover.putCover],
+  ['DELETE', '/api/events/:id/cover', 'user', cover.deleteCover],
   ['POST', '/api/events/:id/zones', 'user', events.addZone],
   ['PATCH', '/api/events/:id/zones/:zoneId', 'user', events.renameZone],
   ['DELETE', '/api/events/:id/zones/:zoneId', 'user', events.deleteZone],
@@ -234,6 +237,7 @@ const ROUTES = [
 
   ['GET', '/api/public/vendors', 'none', vendors.publicVendors],
   ['GET', '/api/public/events', 'none', publicSale.listUpcoming],
+  ['GET', '/api/public/events/:id/cover', 'none', cover.getCover],
   ['GET', '/api/public/events/:id', 'none', publicSale.getEvent],
   ['POST', '/api/public/events/:id/buy', 'user', publicSale.buy],
   ['POST', '/api/public/events/:id/checkout', 'user', orders.checkout],
