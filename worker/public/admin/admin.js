@@ -568,6 +568,15 @@ function noticeCard() {
   draw();
   return h('div', { class: 'card' }, h('h2', {}, 'Site notice'), h('p', { class: 'hint' }, 'A short message at the top of every Tap In page and app, for maintenance or an outage.'), box);
 }
+// Plain words for what an error message usually means, so the page explains itself.
+function explainError(msg, status) {
+  const m = String(msg || '');
+  if (/no such (table|column)/i.test(m)) return 'The database is missing an update: a migration was not applied after the last deploy. An engineer needs to run the pending migrations (npx wrangler d1 migrations apply tap-in-db --remote).';
+  if (/D1_ERROR|SQLITE|database/i.test(m)) return 'The database refused the request. An engineer should look at the message.';
+  if (/timeout|timed out|unreachable|fetch failed|network/i.test(m)) return 'A service we call (email, text messages, payments) did not answer in time.';
+  if (/JSON|Unexpected token/i.test(m)) return 'Something sent data in a shape the server could not read.';
+  return status >= 500 ? 'An unexpected fault on our side. An engineer should look at the message.' : '';
+}
 async function viewErrors() {
   let hours = 24;
   const out = h('div', {});
@@ -577,10 +586,10 @@ async function viewErrors() {
     const pick = (hrs, label) => h('button', { class: 'btn ' + (hours === hrs ? 'primary' : 'ghost') + ' small', type: 'button', onclick: () => { hours = hrs; draw(); } }, label);
     mount(out, h('div', { class: 'row', style: 'margin-bottom:10px' }, pick(1, '1 hour'), pick(24, '24 hours'), pick(168, '7 days')),
       r.total ? [h('div', { class: 'card' }, h('h2', {}, r.total + (r.total === 1 ? ' failure' : ' failures') + ' in the last ' + (hours === 1 ? 'hour' : hours === 24 ? '24 hours' : '7 days')),
-        table(['Where', 'What', 'Times', 'Last'], r.groups.map((g) => h('tr', {}, h('td', {}, h('span', { class: 'mono' }, g.method + ' ' + g.path)), h('td', {}, g.status + ' · ' + g.code), h('td', {}, String(g.n)), h('td', {}, ago(g.last_at)))))),
+        table(['Where', 'What', 'Times', 'Last', 'What it means'], r.groups.map((g) => h('tr', {}, h('td', {}, h('span', { class: 'mono' }, g.method + ' ' + g.path)), h('td', {}, g.status + ' · ' + g.code + (g.sample ? ' · ' + g.sample : '')), h('td', {}, String(g.n)), h('td', {}, ago(g.last_at)), h('td', {}, explainError(g.sample, g.status)))))),
         h('div', { class: 'card' }, h('h2', {}, 'Latest'), table(['When', 'Where', 'Message'], r.recent.map((e) => h('tr', {}, h('td', {}, when(e.at, { dateStyle: 'medium', timeStyle: 'short' })), h('td', {}, h('span', { class: 'mono' }, e.method + ' ' + e.path)), h('td', {}, e.message || '—')))))]
         : h('div', { class: 'card' }, empty('No server errors in that time. Nothing has failed on our side.')),
-      h('p', { class: 'hint' }, 'Only failures on our side are listed (not a wrong password or a missing page). No names, addresses or numbers are kept; emails and numbers in a message are blanked. Entries are removed after 14 days.'));
+      h('p', { class: 'hint' }, 'Each row is one kind of failure, counted every time it happened; the same fault repeated over and over (a page that reloads itself, say) adds up fast, so a big number is often one problem, not many. Only failures on our side are listed (not a wrong password or a missing page). No names, addresses or numbers are kept; emails and numbers in a message are blanked. Entries are removed after 14 days.'));
   }
   shell('errors', h('h1', {}, 'Errors'), h('p', { class: 'lede' }, 'What the server has been failing at, so a problem shows up here before anyone has to report it.'), out);
   draw();
