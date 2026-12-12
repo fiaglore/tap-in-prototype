@@ -475,12 +475,13 @@ await test('the console page has the Office and Residence tabs', async () => {
 
 globalThis.fetch = realFetch;
 group('The console on a phone');
-await test('the menu is one swipeable row and tables become cards (the audit log has its own layout)', async () => {
+await test('the menu is a dropdown on phones, each product tab wears its colours, and tables become cards (the audit log has its own layout)', async () => {
   const { readFileSync } = await import('node:fs');
   const f = (p) => readFileSync(new URL('../public/' + p, import.meta.url), 'utf8');
   const css = f('admin/admin.css'), js = f('admin/admin.js');
   assert.match(css, /\.side\{position:sticky;top:0;[^}]*align-self:start/, 'a compact bar that stays put and does not stretch');
-  assert.match(css, /\.side \.navs\{[^}]*overflow-x:auto/, 'the menu scrolls sideways in one row');
+  assert.match(css, /\.navsel\{display:block/, 'phones get a dropdown'); assert.match(css, /\.side \.navs\{display:none/);
+  assert.match(js, /offices: 'office', residences: 'residence'/, 'Office and Residence tabs take their brand');
   assert.match(css, /@media\(max-width:640px\)[\s\S]*\.tablewrap thead\{display:none\}[\s\S]*td::before\{content:attr\(data-label\)/);
   assert.match(css, /table\.audit \.c-what[\s\S]*table\.audit \.c-reason/);
   assert.match(js, /class: 'navs'/); assert.match(js, /labelCells/); assert.match(js, /table\(AUDIT_HEAD, body, 'audit'\)/);

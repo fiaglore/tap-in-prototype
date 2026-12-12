@@ -50,6 +50,7 @@
       return next;
     },
     current: current,
+    refresh: apply,   // re-read data-brand (the support console changes it per tab)
     button: function () {
       var b = document.createElement('button');
       b.type = 'button';

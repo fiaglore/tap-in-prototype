@@ -85,15 +85,25 @@ function noAccess(who) {
       h('p', { class: 'hint' }, 'Either it is not on the team list, or your admin session is older than 8 hours. Sign out and sign in again. If this keeps happening, ask an engineer to add your email to the team list.'),
       h('button', { class: 'btn primary', style: 'margin-top:14px', type: 'button', onclick: signOut }, 'Sign out'))));
 }
-async function signOut() { await post('/auth/logout').catch(() => {}); me = null; location.hash = ''; boot(); }
+async function signOut() { await post('/auth/logout').catch(() => {}); me = null; paintBrand(null); location.hash = ''; boot(); }
 
 // ---- the frame --------------------------------------------------------------------------------------------------------
+// The Office and Residence tabs wear their product's colours; every other tab keeps Tap In's plum.
+const TAB_BRAND = { offices: 'office', residences: 'residence' };
+function paintBrand(active) {
+  const b = TAB_BRAND[active];
+  if (b) document.documentElement.setAttribute('data-brand', b); else document.documentElement.removeAttribute('data-brand');
+  if (window.TapTheme && window.TapTheme.refresh) window.TapTheme.refresh();
+}
 function shell(active, ...content) {
+  paintBrand(active);
   const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['orders', 'Orders'], ['errors', 'Errors'], ['requests', 'Requests'], ['team', 'Team'], ['audit', 'Audit log']];
   const navShown = nav.filter(([k]) => (k !== 'orders' || allowed('orders')) && (k !== 'errors' || allowed('tech')));
   mount(root, h('div', { class: 'adm' },
     h('aside', { class: 'side' },
       h('div', { class: 'brand' }, wordmarkText()),
+      h('select', { class: 'navsel', 'aria-label': 'Go to page', onchange: (e) => { location.hash = '#/' + e.target.value; } },
+        navShown.map(([k, label]) => h('option', { value: k, selected: active === k }, label))),
       h('nav', { class: 'navs', 'aria-label': 'Support console' }, navShown.map(([k, label]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': active === k ? 'page' : null }, label))),
       h('div', { class: 'me' },
         h('span', { class: 'me-who' }, 'Signed in as ', h('b', {}, me.staff.identifier), ' · ' + (me.staff.tier_label || '')),
