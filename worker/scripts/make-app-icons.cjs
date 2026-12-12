@@ -44,7 +44,7 @@ fs.mkdirSync(out, { recursive: true });
     : brand === 'support'
       ? { id: '/admin/', short_name: 'Support', start_url: '/admin/?source=supportapp', scope: '/admin/', display: 'standalone' }
       : { short_name: name, start_url: '/', display: 'browser' };
-  const colour = { residence: '#2A1208', office: '#0A2A5E', support: '#2B1B2D' }[brand];
+  const colour = { residence: '#2A1208', office: '#0A2A5E', support: '#0F2E1D' }[brand];
   fs.writeFileSync(path.join(__dirname, '..', 'public', dir, 'site.webmanifest'), JSON.stringify({
     name, description: { residence: 'Visitor access for gated estates and apartment blocks.', office: 'Staff and visitor check-in for offices.', support: 'The Tap In team\'s support console. Team members only.' }[brand],
     ...app, background_color: colour, theme_color: colour, icons
