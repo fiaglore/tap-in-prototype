@@ -1,6 +1,6 @@
 // The Events app's home: one full-screen event at a time, swiped up like a reel. Each slide is the event's cover picture (or generated
 // colour art when the organiser has not added one), what it is, when and where, the price and a Get ticket button. Category chips filter it.
-import { h, mount } from '/js/dom.js';
+import { h, mount, wordmarkText } from '/js/dom.js';
 import { get } from '/js/api.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -52,7 +52,7 @@ export function startReel(box) {
     const q = h('input', { class: 'rsearch', type: 'search', placeholder: 'Search events, venues, cities', 'aria-label': 'Search events', value: f.q, enterkeyhint: 'search' });
     let t = null; q.addEventListener('input', () => { f.q = q.value.trim(); clearTimeout(t); t = setTimeout(load, 300); });
     mount(top,
-      h('div', { class: 'reel-bar' }, h('b', { class: 'reel-title' }, 'Events'),
+      h('div', { class: 'reel-bar' }, h('a', { class: 'reel-logo', href: '/', 'aria-label': 'Tap In' }, wordmarkText()),
         h('button', { type: 'button', class: 'ricon', 'aria-label': 'Search', 'aria-expanded': String(searchOpen), onclick: () => { searchOpen = !searchOpen; chips(); if (searchOpen) document.querySelector('.rsearch').focus(); } }, ICON('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5'))),
       searchOpen && q,
       h('div', { class: 'rchips', role: 'group', 'aria-label': 'Categories' }, chip('All', ''), facets.map((c) => chip(CATEGORY_LABEL[c] || c, c))));

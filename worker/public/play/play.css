@@ -47,6 +47,10 @@ body.reel-mode .evcount{display:none}
 .reel-top{position:fixed;left:0;right:0;top:0;z-index:20;padding:calc(10px + var(--sat,env(safe-area-inset-top,0px))) 14px 0;display:grid;gap:10px;pointer-events:none}
 .reel-top>*{pointer-events:auto}
 .reel-bar{display:flex;justify-content:space-between;align-items:center}
+.reel-logo{display:block;filter:drop-shadow(0 1px 8px rgba(0,0,0,.55))}
+.reel-logo svg.wm{height:26px;width:auto;fill:#fff;display:block}
+.reel-logo svg.wm .wm-n{fill:#C58BD1}
+.reel-logo svg.wm .wm-cut{fill:#12081c}
 .reel-title{font:800 24px var(--display);letter-spacing:-.03em;color:#fff;text-shadow:0 1px 10px rgba(0,0,0,.5)}
 .ricon{width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.2);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:grid;place-items:center;color:#fff}
 .ricon svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}

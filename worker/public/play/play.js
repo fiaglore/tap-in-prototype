@@ -86,4 +86,4 @@ function load(repaintBar = false) {
 }
 // The phone app's Events home is a full-screen slideshow (play/reel.js); the website keeps the searchable list.
 const REEL = document.documentElement.classList.contains('is-native') || /[?&]view=slides\b/.test(location.search);
-if (REEL) { const { startReel } = await import('/play/reel.js'); startReel(box); } else load();
+if (REEL) { const { startReel } = await import('/play/reel.js?v=2'); startReel(box); } else load();
