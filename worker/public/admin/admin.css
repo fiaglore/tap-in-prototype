@@ -56,21 +56,25 @@ td .btn,.actions .btn{white-space:nowrap}
 .notice.warn{margin:0 0 14px}
 /* the phone dropdown; shown in the phone block below */
 .side .navsel{display:none}
+/* On desktop the top bar and the drawer backdrop do not exist. */
+.mbar,.drawer-scrim{display:none}
 @media(max-width:860px){
   .adm{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
-  /* a compact bar that stays put: the logo and the buttons on one line, the menu under them as one swipeable row */
-  .side{position:sticky;top:0;z-index:30;height:auto;align-self:start;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:8px 12px 0;border-right:0;border-bottom:1px solid var(--line);background:var(--ink)}
-  .side .brand{margin:0;display:block;grid-column:1;grid-row:1;min-width:0}
-  .side .brand svg.wm{height:30px;width:auto;aspect-ratio:604/224.7;flex:none;display:block}
-  .side .me{grid-column:2;grid-row:1;margin:0;padding:0;display:flex;align-items:center;gap:8px}
-  .side .me .me-who,.side .me .me-ends{display:none}
-  .side .me .row{flex-wrap:nowrap;gap:6px}
-  .side .me .theme-btn{width:34px;height:34px}
-  .side .me .btn.small{padding:7px 11px}
-  /* the menu is a dropdown on phones */
-  .side .navs{display:none!important}
-  .side .navsel{display:block;grid-column:1/-1;grid-row:2;width:100%;margin:2px 0 8px;padding:11px 40px 11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card-on) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23999' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center;color:var(--fg);font:700 15px var(--body);-webkit-appearance:none;appearance:none}
-  .side .navsel option{background:var(--ink);color:var(--fg)}
+  /* a slim top bar with a menu button; the menu itself is a side bar that slides in from the left */
+  .mbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--ink)}
+  .mbar .brand{margin:0;min-width:0}
+  .mbar .brand svg.wm{height:30px;width:auto;aspect-ratio:604/224.7;display:block}
+  .mbar-page{margin-left:auto;font:700 14px var(--body);color:var(--muted);white-space:nowrap}
+  .menu-btn{flex:none;width:42px;height:42px;border-radius:14px;border:1px solid var(--line);background:var(--card-on);display:grid;align-content:center;justify-items:center;gap:5px;padding:0;cursor:pointer}
+  .menu-btn span{display:block;width:18px;height:2px;border-radius:2px;background:var(--fg)}
+  .side{position:fixed;top:0;left:0;bottom:0;z-index:50;width:min(280px,84vw);height:auto;display:flex;flex-direction:column;gap:6px;padding:max(18px,env(safe-area-inset-top)) 14px 18px;border-right:1px solid var(--line);background:var(--ink);box-shadow:0 0 40px rgba(0,0,0,.35);transform:translateX(-105%);transition:transform .22s ease;overflow-y:auto;visibility:hidden}
+  .adm.drawer-open .side{transform:none;visibility:visible}
+  .drawer-scrim{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s}
+  .adm.drawer-open .drawer-scrim{display:block;opacity:1;pointer-events:auto}
+  .side .brand{margin:0 6px 14px;display:block}
+  .side .brand svg.wm{height:40px;width:auto}
+  .side .navs{display:flex!important;flex-direction:column;gap:4px}
+  .side a.nav{padding:13px 14px;font-size:15px}
 }
 
 /* the Tap In Support lockup (sidebar, and above the sign-in, two-step and no-access cards): follows the light/dark theme */
@@ -165,3 +169,7 @@ body[data-noops] .main[data-view="offices"] .search button,body[data-noops] .mai
   .card{border-radius:24px}
   .tile{border-radius:22px;padding:12px 14px}
 }
+.mbar .brand svg.wm{fill:var(--fg)}
+.mbar .brand svg.wm .wm-n{fill:var(--signal)}
+.mbar .brand svg.wm .wm-cut{fill:var(--ink)}
+.mbar .brand svg.wm .wm-res-text,.mbar .brand svg.wm .wm-sup{fill:var(--signal)}
