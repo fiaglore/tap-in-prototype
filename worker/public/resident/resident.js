@@ -60,6 +60,49 @@ function requestCard(q, reload) {
     box, h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn primary grow', type: 'button', onclick: answer('approve') }, 'Approve'), h('button', { class: 'btn ghost grow', type: 'button', onclick: answer('deny') }, 'Deny')));
 }
 
+// Small line icons for the home screen's cards.
+const ICONS = { plus: 'M12 5v14M5 12h14', chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', home: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6', door: 'M6 20V4h12v16M6 20h12M14 12h.01', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' };
+function icon(name, cls = '') {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); if (cls) s.setAttribute('class', cls);
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICONS[name]); s.appendChild(p); return s;
+}
+const TIP_KEY = 'tapin.res.tip.private';
+const tipSeen = () => { try { return localStorage.getItem(TIP_KEY) === '1'; } catch { return false; } };
+const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; };
+
+// The top of the home screen: where you live, the big number (visits that are on), and the latest arrival.
+function heroBlock(resident, visits) {
+  const now = Date.now() / 1000, today = startOfToday();
+  const live = visits.filter((v) => v.status === 'active');
+  const arrived = visits.filter((v) => v.entries > 0 && v.last_entry >= today).length;
+  const upcoming = live.filter((v) => v.valid_from > now).length;
+  const latest = visits.filter((v) => v.entries > 0).sort((a, b) => b.last_entry - a.last_entry)[0];
+  const r = resident[0];
+  return h('div', { class: 'fin-stack' },
+    h('div', { class: 'fin-strip' },
+      h('div', { class: 'fin-strip-top' }, h('span', { class: 'fin-strip-name' }, h('i', {}, icon('home')), r.estate.name + (r.estate.city ? ' · ' + r.estate.city : '')), h('span', { class: 'fin-strip-role' }, r.unit.label + ' · ' + r.role)),
+      h('div', { class: 'fin-hero' },
+        h('div', { class: 'fin-hero-top' }, h('span', { class: 'fin-hero-label' }, 'Active visits'), h('a', { class: 'fin-hero-btn', href: '#new' }, 'New visit')),
+        h('div', { class: 'fin-hero-num' }, String(live.length)),
+        h('div', { class: 'fin-hero-sub' }, `${arrived} arrived today · ${upcoming} upcoming`))),
+    resident.length > 1 && h('p', { class: 'fin-also' }, 'Also: ' + resident.slice(1).map((x) => `${x.unit.label}, ${x.estate.name}`).join(' · ')),
+    latest && h('div', { class: 'fin-row' },
+      h('div', { class: 'fin-row-top' }, h('b', {}, latest.name || typeLabel(latest.type)), h('span', {}, 'Arrived ' + hhmm(latest.last_entry))),
+      h('p', {}, `${typeLabel(latest.type)} · ${latest.headcount} ${latest.headcount === 1 ? 'person' : 'people'}${latest.entries > 1 ? ` · ${latest.entries} entries` : ''} · ${latest.house}`)));
+}
+// The tip, banner and two big shortcuts under it.
+function shortcuts() {
+  const tip = h('div', { class: 'fin-tip' }, h('i', {}, icon('shield')),
+    h('p', {}, 'Only you see your visitors and their words. Security checks a word at the gate but is never shown it, and neither is your manager.'),
+    h('button', { type: 'button', 'aria-label': 'Dismiss', onclick: () => { try { localStorage.setItem(TIP_KEY, '1'); } catch { /* fine */ } tip.remove(); } }, '✕'));
+  return h('div', { class: 'fin-stack' },
+    !tipSeen() && tip,
+    h('div', { class: 'fin-banner' }, h('div', { class: 'fin-banner-art', 'aria-hidden': 'true' }, icon('door')), h('h3', {}, 'Let your visitors in without a call'), h('a', { class: 'fin-pill', href: '#new' }, 'Create a visit')),
+    h('div', { class: 'fin-tiles' },
+      h('a', { class: 'fin-tile', href: '#new' }, h('i', {}, icon('plus')), h('b', {}, 'New visit'), h('span', {}, 'Invite someone in seconds.')),
+      h('a', { class: 'fin-tile', href: '#security' }, h('i', {}, icon('chat')), h('b', {}, 'Security chat'), h('span', {}, 'Message the gate directly.'))));
+}
+
 async function homeView(ctx) {
   const { resident } = ctx.me;
   if (!resident.length) {
@@ -71,6 +114,7 @@ async function homeView(ctx) {
     return noAccess(ctx, (declined.length ? `Your request for ${declined[0].house} was not approved. Check with your estate manager. ` : '') + 'Your estate manager adds residents by phone number or email, or you can register from the link they send. Ask them to add the one you signed in with, and your home will appear here.');
   }
   const list = h('div', { class: 'stack' });
+  const hero = h('div', { class: 'fin-stack' });
   const asks = h('div', { class: 'stack', 'aria-live': 'assertive' });
   let timer = 0;
   const drawAsks = async () => { try { const { requests } = await get('/residence/requests'); mount(asks, requests.map((q) => requestCard(q, drawAsks))); } catch { /* keep what is shown */ } };
@@ -80,8 +124,9 @@ async function homeView(ctx) {
       const { visits } = await get('/residence/visits');
       const place = (v) => resident.find((r) => r.unit.label === v.house) || resident[0];
       const live = visits.filter((v) => v.status === 'active'), past = visits.filter((v) => v.status !== 'active');
+      mount(hero, heroBlock(resident, visits));
       mount(list,
-        h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', {}, 'Your visitors'), h('a', { class: 'btn primary small', href: '#new' }, 'New visit')),
+        h('div', { class: 'fin-section' }, h('h3', {}, 'Your visitors'), past.length > 0 && h('span', {}, past.length + ' recent')),
         live.length ? live.map((v) => visitCard(v, place(v), draw)) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No visitors yet. Choose New visit to invite someone. They get a single word to say at the gate.')),
         past.length > 0 && h('h3', { style: 'margin-top:8px' }, 'Recent'),
         past.map((v) => visitCard(v, place(v), draw)));
@@ -96,11 +141,11 @@ async function homeView(ctx) {
   notifyCard().then((c) => { if (c) prompts.append(c); });
   return h('div', { class: 'stack' },
     asks,
+    hero,
+    shortcuts(),
     prompts,
-    resident.map((r) => h('div', { class: 'card pad' }, h('p', { class: 'eyebrow' }, r.estate.name + (r.estate.city ? ' · ' + r.estate.city : '')), h('h2', {}, r.unit.label), h('span', { class: 'chip tag-role' }, r.role))),
     list,
-    h('div', { class: 'stack' }, installCard({ compact: true })),
-    h('p', { class: 'hint' }, 'Only you see your visitors and their words. Security checks a word at the gate but is never shown it, and neither is your manager.'));
+    h('div', { class: 'stack' }, installCard({ compact: true })));
 }
 
 async function newVisitView(ctx) {

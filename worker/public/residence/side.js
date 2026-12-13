@@ -69,7 +69,11 @@ export async function startSide({ side, title, tabs, defaultTab, build }) {
     const ids = tabs.map((t) => t.id).concat('me');
     const nav = h('nav', { class: 'res-tabs', 'aria-label': 'Sections' });
     const body = h('div', { class: 'stack' });
-    const head = h('div', {}, h('p', { class: 'eyebrow' }, 'Tap In Residence'), h('h1', {}, title));
+    // A greeting row, like a banking app: who you are, and which side of Tap In Residence this is.
+    const first = String(me.user.name || '').trim().split(/\s+/)[0];
+    const initials = (String(me.user.name || '').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2) || who(me.user).slice(0, 1) || '?').toUpperCase();
+    const head = h('div', { class: 'res-greet' }, h('span', { class: 'res-av', 'aria-hidden': 'true' }, initials),
+      h('div', {}, h('b', { class: 'res-hi' }, first ? 'Hi, ' + first + '.' : 'Hi there.'), h('small', {}, 'Tap In Residence · ' + title)));
     mount(root, head, nav, body);
     let seq = 0;
     async function route() {
