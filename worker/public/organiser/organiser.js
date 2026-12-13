@@ -127,6 +127,7 @@ async function viewEvents() {
   try {
     const { events } = await get('/events?kind=' + (OFFICE ? 'workplace' : 'event'));
     document.title = (OFFICE ? 'Offices' : 'Events') + (OFFICE ? ' · Tap In Office' : ' · Tap In');
+    if (OFFICE) return mount(main, layout(listNav('list'), officeHome(events)));
     mount(main, layout(listNav('list'), h('div', {},
       h('div', { class: 'spread' }, h('h1', { style: 'font-size:34px' }, OFFICE ? 'Your offices' : 'Your events'), h('a', { class: 'btn primary', href: '#/new' }, OFFICE ? 'New office' : 'New event')),
       events.length
@@ -137,6 +138,44 @@ async function viewEvents() {
             h('div', { class: 'row', style: 'margin-top:12px' }, h('span', { class: 'chip' }, e.registered + (e.kind === 'workplace' ? ' people' : ' registered')), h('span', { class: 'chip ok' }, e.checked_in + (e.kind === 'workplace' ? ' seen' : ' checked in')), h('span', { class: 'chip' }, e.invites_open + (e.kind === 'workplace' ? ' waiting to join' : ' invites open'))))))
         : h('div', { class: 'card', style: 'margin-top:18px;text-align:center;padding:40px' }, h('p', {}, OFFICE ? 'No offices yet.' : 'No events yet.'), h('a', { class: 'btn primary', style: 'margin-top:14px', href: '#/new' }, OFFICE ? 'Set up your first office' : 'Create your first event')))));
   } catch (ex) { fail(ex); }
+}
+
+// Office home in the fintech style: greeting, hero card with live totals, tip, banner, two tiles, then the office list.
+const OFF_ICONS = { plus: 'M12 5v14M5 12h14', door: 'M6 20V4h12v16M6 20h12M14 12h.01', people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M17 8a2.5 2.5 0 1 1 0 5M18 14.5c2 .6 3 2.4 3 5.5', scan: 'M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M4 12h16' };
+function offIcon(name) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', OFF_ICONS[name]); s.appendChild(p); return s;
+}
+function officeHome(events) {
+  const name = String((user && (user.name || user.identifier || user.email)) || '').trim();
+  const first = name.includes('@') ? name.split('@')[0] : name.split(/\s+/)[0];
+  const initials = (first[0] || 'T').toUpperCase();
+  const sum = (k) => events.reduce((n, e) => n + (e[k] || 0), 0);
+  const people = sum('registered'), seen = sum('checked_in'), waiting = sum('invites_open');
+  const TIP = 'tapin.office.tip.selfie';
+  let tipGone = false; try { tipGone = localStorage.getItem(TIP) === '1'; } catch { /* fine */ }
+  const tip = tipGone ? null : h('div', { class: 'fin-tip' }, h('i', {}, offIcon('scan')), h('p', {}, 'Door staff see a face next to every name, so a borrowed pass does not get in.'),
+    h('button', { type: 'button', 'aria-label': 'Dismiss', onclick: (e) => { try { localStorage.setItem(TIP, '1'); } catch { /* fine */ } e.currentTarget.parentNode.remove(); } }, '\u2715'));
+  return h('div', { class: 'fin-stack' },
+    h('div', { class: 'res-greet' }, h('span', { class: 'res-av', 'aria-hidden': 'true' }, initials),
+      h('div', {}, h('b', { class: 'res-hi' }, first ? 'Hi, ' + first + '.' : 'Hi there.'), h('small', {}, 'Tap In Office \u00b7 ' + events.length + (events.length === 1 ? ' office' : ' offices')))),
+    h('div', { class: 'fin-hero' },
+      h('div', { class: 'fin-hero-top' }, h('span', { class: 'fin-hero-label' }, 'People seen'), h('a', { class: 'fin-hero-btn', href: '#/new' }, events.length ? 'New office' : 'Set up')),
+      h('div', { class: 'fin-hero-num' }, String(seen)),
+      h('div', { class: 'fin-hero-sub' }, people + ' people added \u00b7 ' + waiting + ' waiting to join')),
+    tip,
+    h('div', { class: 'fin-banner' }, h('h3', {}, 'Add your team in one go'), h('span', { class: 'fin-banner-art' }, offIcon('people')),
+      h('a', { class: 'fin-pill', href: events.length ? '#/e/' + events[0].id + '/people' : '#/new' }, events.length ? 'Add people' : 'Create an office')),
+    h('div', { class: 'fin-tiles' },
+      h('a', { class: 'fin-tile', href: '#/new' }, h('i', {}, offIcon('plus')), h('b', {}, 'New office'), h('span', {}, 'Entrances and hours')),
+      h('a', { class: 'fin-tile', href: '/gate/' }, h('i', {}, offIcon('scan')), h('b', {}, 'Open scanner'), h('span', {}, 'Check people in'))),
+    h('div', { class: 'fin-section' }, h('h3', {}, 'Your offices'), h('span', {}, events.length ? events.length + ' total' : '')),
+    events.length
+      ? h('div', { class: 'grid two' }, events.map((e) => h('a', { class: 'card', href: '#/e/' + e.id, style: 'text-decoration:none;color:inherit' },
+          h('h3', { style: 'font-size:20px;margin:0 0 4px' }, e.name),
+          h('p', { class: 'muted' }, [e.venue, e.city].filter(Boolean).join(', ')),
+          h('div', { class: 'row', style: 'margin-top:12px' }, h('span', { class: 'chip' }, e.registered + ' people'), h('span', { class: 'chip ok' }, e.checked_in + ' seen'), h('span', { class: 'chip' }, e.invites_open + ' waiting to join')))))
+      : h('div', { class: 'card', style: 'text-align:center;padding:30px' }, h('p', {}, 'No offices yet.')));
 }
 
 // ---- Developers: API keys and webhook addresses ---------------------------------------------------------------
