@@ -148,3 +148,20 @@ body[data-noops] .main[data-view="offices"] .search button,body[data-noops] .mai
 .brand-top svg.wm-sup,.side .brand svg.wm-sup{fill:var(--logo-a,var(--fg))}
 .brand-top svg.wm-sup .wm-n,.side .brand svg.wm-sup .wm-n{fill:var(--logo-a,var(--signal))}
 .brand-top svg.wm-sup .wm-res-text,.side .brand svg.wm-sup .wm-res-text{fill:var(--logo-b,var(--signal))}
+
+/* Overview in the fintech style: greeting and a hero card with the headline numbers. */
+.res-greet{display:flex;align-items:center;gap:14px;margin:0 0 14px}
+.res-av{flex:none;width:52px;height:52px;border-radius:50%;background:var(--primary);color:var(--primary-ink,#fff);display:grid;place-items:center;font:800 20px var(--display)}
+.main h1.res-hi{font:800 24px/1.15 var(--display);letter-spacing:-.02em;margin:0}
+.res-greet small{color:var(--muted);font-size:13px}
+.fin-hero{position:relative;overflow:hidden;border-radius:26px;padding:18px 20px;color:#fff;margin:0 0 14px;background:radial-gradient(90% 130% at 100% 0%,var(--primary),color-mix(in srgb,var(--primary) 58%,#000))}
+.fin-hero::after{content:"";position:absolute;right:-34px;bottom:-46px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.08)}
+.fin-hero-top{display:flex;justify-content:space-between;align-items:center;position:relative;z-index:1;gap:10px}
+.fin-hero-label{font-weight:600;font-size:16px;color:rgba(255,255,255,.82)}
+.fin-hero-btn{background:rgba(255,255,255,.2);color:#fff;text-decoration:none;font-weight:700;font-size:15px;padding:10px 18px;border-radius:99px}
+.fin-hero-num{position:relative;z-index:1;font:800 46px/1 var(--display);letter-spacing:-.03em;margin-top:14px;font-variant-numeric:tabular-nums}
+.fin-hero-sub{position:relative;z-index:1;margin-top:4px;font-size:14px;color:rgba(255,255,255,.82)}
+@media(max-width:640px){
+  .card{border-radius:24px}
+  .tile{border-radius:22px;padding:12px 14px}
+}

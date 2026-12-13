@@ -193,8 +193,17 @@ async function viewOverview() {
   let hl = null;
   if (allowed('tech')) { try { hl = await adm('GET', '/health'); } catch { hl = null; } }
   const mode = { firebase: 'Emailed sign-in link (Firebase)', live: 'Codes by text or email', demo: 'Demo: codes shown on screen' }[o.config.otp_mode] || o.config.otp_mode;
+  const ident = String((me.staff && me.staff.identifier) || '');
+  const first = (me.staff && me.staff.name ? String(me.staff.name).trim().split(/\s+/)[0] : ident.split('@')[0]) || '';
+  const nice = first ? first[0].toUpperCase() + first.slice(1) : '';
+  const attention = (o.people.suspended || 0) + (o.orders_attention || 0) + (o.errors_last_hour || 0) + ((o.data_requests && o.data_requests.overdue) || 0);
   shell('overview',
-    h('h1', {}, 'Overview'), h('p', { class: 'lede' }, 'How Tap In is doing right now, and where to start.'),
+    h('div', { class: 'res-greet' }, h('span', { class: 'res-av', 'aria-hidden': 'true' }, (nice[0] || 'T')),
+      h('div', {}, h('h1', { class: 'res-hi' }, nice ? 'Hi, ' + nice + '.' : 'Hi there.'), h('small', {}, 'Tap In Support \u00b7 how Tap In is doing right now'))),
+    h('div', { class: 'fin-hero' },
+      h('div', { class: 'fin-hero-top' }, h('span', { class: 'fin-hero-label' }, 'People on Tap In'), h('a', { class: 'fin-hero-btn', href: '#/people' }, 'Find someone')),
+      h('div', { class: 'fin-hero-num' }, String(o.people.total)),
+      h('div', { class: 'fin-hero-sub' }, o.people.new_7d + ' new this week \u00b7 ' + o.entries_24h.granted + ' let in today \u00b7 ' + (attention ? attention + ' to look at' : 'nothing needs attention'))),
     find,
     hl ? healthCard(hl) : null,
     allowed('tech') ? noticeCard() : null,
