@@ -83,3 +83,36 @@
 .subtabs::-webkit-scrollbar{display:none}
 .subtabs button{flex:none;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:99px;padding:9px 16px;font:700 13px var(--body)}
 .subtabs button[aria-current="page"]{color:var(--fg);background:var(--card-on);border-color:var(--signal)}
+
+/* Passes home in the fintech style (same look as Residence and Office). */
+.res-greet{display:flex;align-items:center;gap:14px;margin:2px 0 6px}
+.res-av{position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:var(--primary);color:var(--primary-ink,#fff);display:grid;place-items:center;font:800 20px var(--display)}
+.res-hi{display:block;font:800 22px/1.15 var(--display);letter-spacing:-.02em}
+.res-greet small{color:var(--muted);font-size:13px}
+.fin-stack{display:grid;gap:12px}
+.fin-hero{position:relative;overflow:hidden;border-radius:26px;padding:18px;color:#fff;background:radial-gradient(90% 130% at 100% 0%,var(--primary),color-mix(in srgb,var(--primary) 58%,#000))}
+.fin-hero::after{content:"";position:absolute;right:-34px;bottom:-46px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.08)}
+.fin-hero-top{display:flex;justify-content:space-between;align-items:center;position:relative;z-index:1}
+.fin-hero-label{font-weight:600;font-size:16px;color:rgba(255,255,255,.8)}
+.fin-hero-btn{background:rgba(255,255,255,.2);color:#fff;text-decoration:none;font-weight:700;font-size:15px;padding:11px 18px;border-radius:99px}
+.fin-hero-num{position:relative;z-index:1;font:800 44px/1 var(--display);letter-spacing:-.03em;margin-top:14px;font-variant-numeric:tabular-nums}
+.fin-hero-sub{position:relative;z-index:1;margin-top:4px;font-size:14px;color:rgba(255,255,255,.8)}
+.fin-tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fin-tile{position:relative;display:grid;align-content:space-between;min-height:148px;border-radius:26px;padding:16px;color:#fff;text-decoration:none;background:linear-gradient(160deg,var(--primary),color-mix(in srgb,var(--primary) 55%,#000))}
+.fin-tile i{position:absolute;right:12px;top:12px;width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,.16);display:grid;place-items:center}
+.fin-tile i svg{width:28px;height:28px;stroke-width:1.6}
+.fin-tile b{font:800 20px/1.1 var(--display);letter-spacing:-.02em;max-width:5.5em}
+.fin-tile span{font-size:13.5px;color:rgba(255,255,255,.82);line-height:1.25}
+.fin-section{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px}
+.fin-section h3{font:800 17px var(--display)}
+.fin-section span{font-size:13px;color:var(--muted)}
+
+.fin-tile{border:0;font:inherit;text-align:left;cursor:pointer}
+.fin-tile b{max-width:4.6em}
+.subtabs{gap:22px;border-bottom:1px solid var(--line);padding:0;margin:0 0 14px}
+.subtabs button{position:relative;border:0;border-radius:0;background:none!important;padding:8px 0 12px;font-size:15px}
+.subtabs button[aria-current="page"]{color:var(--fg)}
+.subtabs button[aria-current="page"]::after{content:"";position:absolute;left:0;bottom:-1px;width:30px;height:4px;border-radius:2px;background:var(--fg)}
+.pass,.glass.nu{border-radius:26px}
+.fin-tile svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+button.fin-hero-btn{border:0;font:700 15px var(--body);cursor:pointer}
