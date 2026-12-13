@@ -199,3 +199,8 @@ select.input{appearance:auto}
 .fin-section span{font-size:13px;color:var(--muted)}
 .request{border-radius:26px;border-color:var(--signal)}
 .visit.card,.fin-stack .card{border-radius:24px}
+
+/* A resident row: the name takes the whole first line, then the role, status and buttons wrap beneath it (was squeezed into one letter-wide column on phones). */
+.item.res-item{flex-wrap:wrap;row-gap:8px}
+.item.res-item .grow{flex:1 1 100%;min-width:0}
+.item.res-item .btn.small{padding:6px 14px}

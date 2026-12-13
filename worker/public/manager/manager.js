@@ -220,7 +220,7 @@ async function peopleView(ctx) {
   async function drawPeople() {
     try {
       const { residents } = await get(base + '/residents?limit=200&q=' + encodeURIComponent(q.value.trim()));
-      mount(people, residents.length ? residents.map((r) => h('div', { class: 'item' },
+      mount(people, residents.length ? residents.map((r) => h('div', { class: 'item res-item' },
         h('div', { class: 'grow' }, h('b', {}, r.name || r.contact), h('span', {}, (r.name ? r.contact + ' · ' : '') + r.unit.label)),
         h('span', { class: 'chip tag-role' }, r.role), h('span', { class: 'chip ' + (r.claimed ? 'ok' : 'warn') }, r.claimed ? 'Signed in' : 'Not yet'),
         h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {

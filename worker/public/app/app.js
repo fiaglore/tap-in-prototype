@@ -345,9 +345,38 @@ function passCard(p) {
     live && h('span', { style: 'font-weight:700' }, 'Show pass →'));
 }
 
+const FIN_ICONS = { door: 'M6 20V4h12v16M6 20h12M14 12h.01', plus: 'M12 5v14M5 12h14', pass: 'M3 6h18v12H3zM3 10h18' };
+function finIcon(name) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+  const q = document.createElementNS('http://www.w3.org/2000/svg', 'path'); q.setAttribute('d', FIN_ICONS[name]); s.appendChild(q); return s;
+}
+// The Passes home in the fintech style: a greeting, a hero card with the live count, two action tiles, then the card and the passes.
+function passesHero() {
+  const now = Date.now();
+  const live = state.passes.filter((p) => p.status === 'active' && !(p.expires_at && p.expires_at * 1000 <= now));
+  const office = isBiz();
+  const first = live[0];
+  const nm = firstName();
+  const initial = (nm[0] || 'T').toUpperCase();
+  const sub = !state.passes.length ? 'No passes yet. Add your invite code.'
+    : first ? (first.event.name + (office ? '' : first.event.starts_at ? ' \u00b7 ' + when(first.event.starts_at, { weekday: 'short', day: 'numeric', month: 'short' }) : '')) : 'None of your passes are active right now.';
+  return [
+    h('div', { class: 'res-greet' }, h('span', { class: 'res-av', 'aria-hidden': 'true' }, initial),
+      h('div', {}, h('b', { class: 'res-hi' }, 'Hi, ' + nm + '.'), h('small', {}, (office ? 'Tap In Office' : 'Tap In') + ' \u00b7 ' + state.passes.length + (state.passes.length === 1 ? ' pass' : ' passes')))),
+    h('div', { class: 'fin-hero' },
+      h('div', { class: 'fin-hero-top' }, h('span', { class: 'fin-hero-label' }, office ? 'Active access' : 'Active passes'),
+        first ? h('button', { class: 'fin-hero-btn', type: 'button', onclick: () => showPass(first) }, 'Show pass') : h('button', { class: 'fin-hero-btn', type: 'button', onclick: () => go('add') }, 'Add pass')),
+      h('div', { class: 'fin-hero-num' }, String(live.length)),
+      h('div', { class: 'fin-hero-sub' }, sub)),
+    h('div', { class: 'fin-tiles' },
+      h('button', { class: 'fin-tile', type: 'button', onclick: () => (first ? showPass(first) : go('add')) }, h('i', {}, finIcon(office ? 'door' : 'pass')), h('b', {}, first ? 'Show pass' : 'Add pass'), h('span', {}, office ? 'Tap in at the door' : 'Open it at the gate')),
+      h('button', { class: 'fin-tile', type: 'button', onclick: () => go('add') }, h('i', {}, finIcon('plus')), h('b', {}, 'Add a pass'), h('span', {}, 'Use an invite code'))),
+    h('div', { class: 'fin-section' }, h('h3', {}, 'Your passes'), h('span', {}, state.passes.length ? state.passes.length + ' total' : ''))];
+}
+
 function viewPasses() {
   shell(h('div', { class: 'stack' },
-    h('h2', {}, 'Your passes'),
+    ...passesHero(),
     h('div', { class: 'cardwrap' }, cardEl(loadCard(), cardInfo())),
     state.waiting.length ? waitingCards() : null,
     state.passes.length
