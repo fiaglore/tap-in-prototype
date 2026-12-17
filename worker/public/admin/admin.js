@@ -100,17 +100,22 @@ function shell(active, ...content) {
   paintBrand(active);
   const nav = [['overview', 'Overview'], ['people', 'People'], ['invites', 'Invites'], ['events', 'Events'], ['offices', 'Office'], ['residences', 'Residence'], ['orders', 'Orders'], ['errors', 'Errors'], ['requests', 'Requests'], ['team', 'Team'], ['audit', 'Audit log']];
   const navShown = nav.filter(([k]) => (k !== 'orders' || allowed('orders')) && (k !== 'errors' || allowed('tech')));
-  mount(root, h('div', { class: 'adm' },
-    h('aside', { class: 'side' },
+  const adm = h('div', { class: 'adm' });
+  const setDrawer = (open) => { adm.classList.toggle('drawer-open', open); menuBtn.setAttribute('aria-expanded', String(open)); };
+  const menuBtn = h('button', { class: 'menu-btn', type: 'button', 'aria-label': 'Menu', 'aria-expanded': 'false', 'aria-controls': 'side-drawer', onclick: () => setDrawer(!adm.classList.contains('drawer-open')) },
+    h('span', {}), h('span', {}), h('span', {}));
+  adm.append(
+    h('div', { class: 'mbar' }, menuBtn, h('div', { class: 'brand' }, wordmarkText()), h('span', { class: 'mbar-page' }, (nav.find(([k]) => k === active) || [])[1] || '')),
+    h('div', { class: 'drawer-scrim', onclick: () => setDrawer(false) }),
+    h('aside', { class: 'side', id: 'side-drawer', onclick: (e) => { if (e.target.closest && e.target.closest('a.nav')) setDrawer(false); } },
       h('div', { class: 'brand' }, wordmarkText()),
-      h('select', { class: 'navsel', 'aria-label': 'Go to page', onchange: (e) => { location.hash = '#/' + e.target.value; } },
-        navShown.map(([k, label]) => h('option', { value: k, selected: active === k }, label))),
       h('nav', { class: 'navs', 'aria-label': 'Support console' }, navShown.map(([k, label]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': active === k ? 'page' : null }, label))),
       h('div', { class: 'me' },
         h('span', { class: 'me-who' }, 'Signed in as ', h('b', {}, me.staff.identifier), ' · ' + (me.staff.tier_label || '')),
         h('span', { class: 'me-ends' }, 'Session ends ' + when(me.session_expires)),
         h('div', { class: 'row' }, window.TapTheme.button(), h('button', { class: 'btn ghost small', type: 'button', title: 'Signed in as ' + me.staff.identifier, onclick: signOut }, 'Sign out')))),
-    h('main', { class: 'main', 'data-view': active }, ...content)));
+    h('main', { class: 'main', 'data-view': active }, ...content));
+  mount(root, adm);
   if (allowed('ops')) delete document.body.dataset.noops; else document.body.dataset.noops = '';
   window.scrollTo(0, 0);
 }
