@@ -96,8 +96,12 @@ await test('an exit scan of something that is not a pass is refused, and exits a
   assert.equal(r.status, 400);
 });
 await test('the attendance report shows when they left and the hours, and the daily CSV carries both', async () => {
-  const day = new Date().toISOString().slice(0, 10);
-  env.DB.raw.prepare("UPDATE exits SET at = at + 9 * 3600").run();
+  // Fixed times, so the test does not depend on the hour it runs: in at 10:00 UTC yesterday, out at 19:00. (The office's day is
+  // not UTC, so "now plus 9 hours" falls on another day whenever the test runs late in the evening.)
+  const base = Math.floor(Date.now() / 86400000) * 86400 - 86400 + 10 * 3600;
+  const day = new Date(base * 1000).toISOString().slice(0, 10);
+  env.DB.raw.prepare("UPDATE scans SET at = ?").run(base);
+  env.DB.raw.prepare("UPDATE exits SET at = ?").run(base + 9 * 3600);
   const r = (await org.get(`/api/events/${id}/attendance?from=${day}&to=${day}`)).body;
   const a = r.people.find((p) => p.name === 'Ada Obi');
   const d = a.days[day];
