@@ -126,6 +126,15 @@ function route() {
 }
 window.addEventListener('hashchange', () => me && route());
 
+
+// A page's heading in the fintech style: the title and what the page is for on a coloured card, with a count once the page has one.
+function pageHero(title, lede) {
+  const num = h('div', { class: 'fin-hero-num', hidden: true });
+  const el = h('div', { class: 'fin-hero compact' }, h('h1', { class: 'fin-hero-label' }, title), num, h('div', { class: 'fin-hero-sub' }, lede));
+  el.setCount = (n, what) => { num.hidden = false; num.textContent = ''; num.append(String(n), h('small', {}, ' ' + what)); };
+  return el;
+}
+
 // ---- small pieces -------------------------------------------------------------------------------------------------------
 const kv = (pairs) => h('dl', { class: 'kv' }, pairs.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
 const badge = (text, kind = '') => h('span', { class: 'badge ' + kind }, text);
@@ -238,17 +247,19 @@ function viewPeople(id) {
   if (id) return viewProfile(id);
   const input = h('input', { class: 'input', id: 'q', placeholder: 'Name, email, phone or id', 'aria-label': 'Search people', autocomplete: 'off', value: pending.people || '' });
   const out = h('div', { class: 'list' });
+  const hero = pageHero('People', 'Find someone by name, email, phone number or id. Opening a person’s page is recorded in the audit log.');
   async function run(q) {
     if (q.length < 2) return mount(out, empty('Type at least two characters.'));
     mount(out, empty('Searching…'));
     try {
       const r = (await adm('GET', '/users?q=' + encodeURIComponent(q))).people;
+      hero.setCount(r.length, r.length === 1 ? 'match' : 'matches');
       mount(out, r.length ? r.map((u) => h('a', { class: 'item', href: '#/people/' + encodeURIComponent(u.id) },
         h('div', {}, h('div', { class: 't' }, u.name || 'No name'), h('div', { class: 's' }, (u.identifier || '') + ' · joined ' + when(u.created_at, { dateStyle: 'medium' }))),
         h('div', { class: 'row' }, u.suspended_at ? badge('Suspended', 'bad') : null, u.deleted ? badge('Deleted', 'warn') : null, badge(u.passes + (u.passes === 1 ? ' pass' : ' passes'))))) : empty('Nobody matches that.'));
     } catch (ex) { mount(out, h('div', { class: 'error' }, ex.message)); }
   }
-  shell('people', h('h1', {}, 'People'), h('p', { class: 'lede' }, 'Find someone by name, email, phone number or id. Opening a person’s page is recorded in the audit log.'),
+  shell('people', hero,
     h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); pending.people = input.value.trim(); run(pending.people); } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Search')), out);
   input.focus();
   if (pending.people) run(pending.people);
@@ -327,7 +338,7 @@ function viewInvites() {
         i.status === 'unused' && allowed('account') ? h('div', { class: 'actions', style: 'margin-top:14px' }, h('button', { class: 'btn danger small', type: 'button', onclick: () => change({ title: 'Revoke this invite', text: 'Nobody will be able to claim it.', confirmLabel: 'Revoke the invite', danger: true }, (v) => adm('POST', '/invites/' + i.id + '/revoke', { reason: v.reason }), () => lookup(new Event('submit')), 'Invite revoked') }, 'Revoke invite')) : null));
     } catch (ex) { mount(out, h('div', { class: 'error' }, friendly(ex))); }
   }
-  shell('invites', h('h1', {}, 'Invites'), h('p', { class: 'lede' }, 'Someone says their invite did not work? Type the code they were given. The code itself is never stored or logged.'),
+  shell('invites', pageHero('Invites', 'Someone says their invite did not work? Type the code they were given. The code itself is never stored or logged.'),
     h('form', { class: 'search', onsubmit: lookup }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Look up')), out);
   input.focus();
 }
@@ -337,17 +348,19 @@ function viewEvents(id) {
   if (id) return viewEvent(id);
   const input = h('input', { class: 'input', id: 'q', placeholder: 'Event name, id, or the organiser’s email', 'aria-label': 'Search events', autocomplete: 'off', value: pending.events || '' });
   const out = h('div', { class: 'list' });
+  const hero = pageHero('Events', 'Find an event to see how it is doing, who runs it, and to take it off the public list if it has to go.');
   async function run(q) {
     if (q.length < 2) return mount(out, empty('Type at least two characters.'));
     mount(out, empty('Searching…'));
     try {
       const r = (await adm('GET', '/events?q=' + encodeURIComponent(q))).events;
+      hero.setCount(r.length, r.length === 1 ? 'match' : 'matches');
       mount(out, r.length ? r.map((e) => h('a', { class: 'item', href: '#/events/' + encodeURIComponent(e.id) },
         h('div', {}, h('div', { class: 't' }, e.name), h('div', { class: 's' }, [e.venue, e.city].filter(Boolean).join(', ') + (e.starts_at ? ' · ' + when(e.starts_at, { dateStyle: 'medium' }) : ' · date to be announced') + ' · run by ' + (e.owner_name || e.owner_email || 'someone'))),
         h('div', { class: 'row' }, e.kind === 'workplace' ? badge('Office') : null, badge(e.listed ? 'Listed' : 'Not listed', e.listed ? 'ok' : '')))) : empty('No events match.'));
     } catch (ex) { mount(out, h('div', { class: 'error' }, ex.message)); }
   }
-  shell('events', h('h1', {}, 'Events'), h('p', { class: 'lede' }, 'Find an event to see how it is doing, who runs it, and to take it off the public list if it has to go.'),
+  shell('events', hero,
     h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); pending.events = input.value.trim(); run(pending.events); } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Search')), out);
   input.focus();
   if (pending.events) run(pending.events);
@@ -382,12 +395,13 @@ async function viewEvent(id) {
 function searchPage(area, title, lede, placeholder, key, listPath, field, item) {
   const input = h('input', { class: 'input', id: 'q', placeholder, 'aria-label': title, autocomplete: 'off', value: pending[key] || '' });
   const out = h('div', { class: 'list' });
+  const hero = pageHero(title, lede);
   async function run(q) {
     if (q.length < 2) return mount(out, empty('Type at least two characters.'));
     mount(out, empty('Searching…'));
-    try { const r = (await adm('GET', listPath + '?q=' + encodeURIComponent(q)))[field]; mount(out, r.length ? r.map(item) : empty('Nothing matches that.')); } catch (ex) { mount(out, h('div', { class: 'error' }, ex.message)); }
+    try { const r = (await adm('GET', listPath + '?q=' + encodeURIComponent(q)))[field]; hero.setCount(r.length, r.length === 1 ? 'match' : 'matches'); mount(out, r.length ? r.map(item) : empty('Nothing matches that.')); } catch (ex) { mount(out, h('div', { class: 'error' }, ex.message)); }
   }
-  shell(area, h('h1', {}, title), h('p', { class: 'lede' }, lede),
+  shell(area, hero,
     h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); pending[key] = input.value.trim(); run(pending[key]); } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Search')), out);
   input.focus();
   if (pending[key]) run(pending[key]);
@@ -500,7 +514,7 @@ function viewActivity(product, nav) {
     more.disabled = false;
   }
   more.onclick = () => load(false);
-  shell('audit', h('h1', {}, 'Audit log'), nav,
+  shell('audit', pageHero('Audit log', 'Every change in this product, newest first. Entries can only be added, never changed or removed.'), nav,
     h('p', { class: 'lede' }, 'Every change made in ' + (product === 'residence' ? 'Tap In Residence' : product === 'office' ? 'Tap In Office' : 'Events') + ', who made it and where. It lists what changed, never what was typed: no visit words, contact details, codes or selfies. Kept for 400 days.'),
     h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); pending['act' + product] = input.value.trim(); load(true); } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Filter')),
     h('div', { class: 'card' }, table(ACT_HEAD, body, 'audit'), note), h('div', { style: 'margin-top:12px' }, more));
@@ -523,7 +537,7 @@ async function viewTeamAudit(nav) {
     more.disabled = false;
   }
   more.onclick = () => load(false);
-  shell('audit', h('h1', {}, 'Audit log'), nav, h('p', { class: 'lede' }, 'Everything the team does, who did it, to whom and why, newest first. Entries can only be added, never changed or removed. Opening a person’s page is recorded too.'),
+  shell('audit', pageHero('Audit log', 'Everything the team does, newest first. Entries can only be added, never changed or removed.'), nav, h('p', { class: 'lede' }, 'Everything the team does, who did it, to whom and why, newest first. Entries can only be added, never changed or removed. Opening a person’s page is recorded too.'),
     h('div', { class: 'card' }, table(AUDIT_HEAD, body, 'audit'), note), h('div', { style: 'margin-top:12px' }, more));
   load(true);
 }
@@ -597,6 +611,7 @@ async function viewErrors() {
   async function draw() {
     let r;
     try { r = await adm('GET', '/errors?hours=' + hours); } catch (ex) { return mount(out, h('div', { class: 'error' }, ex.message)); }
+    hero.setCount(r.total, (r.total === 1 ? 'failure' : 'failures') + ' in the last ' + (hours === 1 ? 'hour' : hours === 24 ? '24 hours' : '7 days'));
     const pick = (hrs, label) => h('button', { class: 'btn ' + (hours === hrs ? 'primary' : 'ghost') + ' small', type: 'button', onclick: () => { hours = hrs; draw(); } }, label);
     mount(out, h('div', { class: 'row', style: 'margin-bottom:10px' }, pick(1, '1 hour'), pick(24, '24 hours'), pick(168, '7 days')),
       r.total ? [h('div', { class: 'card' }, h('h2', {}, r.total + (r.total === 1 ? ' failure' : ' failures') + ' in the last ' + (hours === 1 ? 'hour' : hours === 24 ? '24 hours' : '7 days')),
@@ -605,7 +620,8 @@ async function viewErrors() {
         : h('div', { class: 'card' }, empty('No server errors in that time. Nothing has failed on our side.')),
       h('p', { class: 'hint' }, 'Each row is one kind of failure, counted every time it happened; the same fault repeated over and over (a page that reloads itself, say) adds up fast, so a big number is often one problem, not many. Only failures on our side are listed (not a wrong password or a missing page). No names, addresses or numbers are kept; emails and numbers in a message are blanked. Entries are removed after 14 days.'));
   }
-  shell('errors', h('h1', {}, 'Errors'), h('p', { class: 'lede' }, 'What the server has been failing at, so a problem shows up here before anyone has to report it.'), out);
+  const hero = pageHero('Errors', 'What the server has been failing at, so a problem shows up here before anyone has to report it.');
+  shell('errors', hero, out);
   draw();
 }
 
@@ -623,7 +639,7 @@ function viewOrders(id) {
     r.orders.length ? h('div', { class: 'list' }, r.orders.map(line)) : empty(r.payments_off ? 'Payments are off, so there are no orders yet.' : 'Nothing is waiting. No order is held, owed a refund, disputed or stuck.')))).catch((ex) => mount(attn, h('div', { class: 'error' }, ex.message)));
   async function run(e) { e.preventDefault(); if (input.value.trim().length < 3) return toast('Type at least three characters.'); mount(results, empty('Looking…'));
     try { const r = await adm('GET', '/orders?q=' + encodeURIComponent(input.value.trim())); mount(results, r.orders.length ? h('div', { class: 'list' }, r.orders.map(line)) : empty('No order matches that.')); } catch (ex) { mount(results, h('div', { class: 'error' }, friendly(ex))); } }
-  shell('orders', h('h1', {}, 'Orders and payments'), h('p', { class: 'lede' }, 'Look up what someone paid and where it stands. This page only shows; refunds and payments go through the provider.'),
+  shell('orders', pageHero('Orders and payments', 'Look up what someone paid and where it stands. This page only shows; refunds and payments go through the provider.'),
     h('form', { class: 'search', onsubmit: run }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Find')), results, attn);
   input.focus();
 }
@@ -676,7 +692,7 @@ async function viewRequests() {
     mount(out, form, h('div', { class: 'row', style: 'margin:6px 0 10px' }, h('button', { class: 'btn ' + (showAll ? 'ghost' : 'primary') + ' small', type: 'button', onclick: () => { showAll = false; draw(); } }, 'Open'), h('button', { class: 'btn ' + (showAll ? 'primary' : 'ghost') + ' small', type: 'button', onclick: () => { showAll = true; draw(); } }, 'All')),
       rows.length ? h('div', { class: 'list' }, rows) : h('div', { class: 'card' }, empty(showAll ? 'No requests logged yet.' : 'No open requests.')));
   }
-  shell('requests', h('h1', {}, 'Data requests'), h('p', { class: 'lede' }, 'People can ask to see, correct or delete their data. Log each one the day it arrives so it is answered within ' + 30 + ' days.'), out);
+  shell('requests', pageHero('Data requests', 'People can ask to see, correct or delete their data. Log each one the day it arrives so it is answered within ' + 30 + ' days.'), out);
   draw();
 }
 
@@ -705,7 +721,7 @@ async function viewTeam() {
         h('dl', { class: 'kv tiers' }, ['owner'].concat(t.tier_order).map((k) => [h('dt', {}, tierName(k)), h('dd', {}, (t.tiers[k] || '').split(': ').slice(1).join(': '))]))),
       t.removed.length ? h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', {}, 'Recently removed'), table(['Email', 'Removed', 'By'], t.removed.map((m) => h('tr', {}, h('td', {}, m.identifier), h('td', {}, when(m.removed_at, { dateStyle: 'medium' })), h('td', {}, m.removed_by))))) : null);
   }
-  shell('team', h('h1', {}, 'Team'), h('p', { class: 'lede' }, 'Who can open this console, and what each person can do. Everyone signs in with a verified email and a second step.'), out);
+  shell('team', pageHero('Team', 'Who can open this console, and what each person can do. Everyone signs in with a verified email and a second step.'), out);
   draw();
 }
 // Changing a tier asks for the new tier and a reason.

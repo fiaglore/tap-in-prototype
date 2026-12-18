@@ -173,3 +173,12 @@ body[data-noops] .main[data-view="offices"] .search button,body[data-noops] .mai
 .mbar .brand svg.wm .wm-n{fill:var(--signal)}
 .mbar .brand svg.wm .wm-cut{fill:var(--ink)}
 .mbar .brand svg.wm .wm-res-text,.mbar .brand svg.wm .wm-sup{fill:var(--signal)}
+
+/* The compact hero heading on every Support page (title, what it is for, and a count once there is one). */
+.fin-hero.compact{padding:16px 20px}
+.fin-hero.compact .fin-hero-label{display:block;position:relative;z-index:1;margin:0;font:800 22px/1.15 var(--display);letter-spacing:-.02em;color:#fff}
+.fin-hero.compact .fin-hero-num{font-size:34px;margin-top:10px}
+.fin-hero.compact .fin-hero-num small{font:700 15px var(--body);opacity:.85;letter-spacing:0}
+.fin-hero.compact .fin-hero-sub{margin-top:6px;max-width:62ch}
+.main .search input.input,.main .item,.main .logrow{border-radius:18px}
+.main .btn{border-radius:99px}

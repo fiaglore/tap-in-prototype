@@ -156,3 +156,15 @@
 .fin-section span{font-size:13px;color:var(--muted)}
 .fin-stack .card{border-radius:24px}
 .fin-tile b{max-width:4.4em}
+
+/* Event and office pages: the compact hero heading, rounder cards and pill buttons. */
+.fin-hero.compact{padding:16px 20px;margin:0 0 16px}
+.fin-hero.compact .fin-hero-top{align-items:flex-start;gap:12px}
+.fin-hero.compact .fin-hero-label{display:block;margin:0;font:800 24px/1.15 var(--display);letter-spacing:-.02em;color:#fff;min-width:0;overflow-wrap:anywhere}
+.fin-hero.compact .fin-hero-num{font-size:34px;margin-top:10px}
+.fin-hero.compact .fin-hero-num small{font:700 15px var(--body);opacity:.85;letter-spacing:0}
+.fin-hero.compact .fin-hero-sub{margin-top:6px}
+.fin-hero-btn{flex:none;white-space:nowrap}
+button.fin-hero-btn{border:0;font:700 15px var(--body);cursor:pointer}
+.org .main .card{border-radius:24px}
+.org .main .btn{border-radius:99px}
