@@ -2,6 +2,7 @@
 import { h, mount, toast, download, copy } from '/js/dom.js';
 import { get, patch, post, del } from '/js/api.js';
 import { startSide } from '/residence/side.js';
+import { finHero } from '/residence/fin.js';
 import { noticeCard } from '/residence/notices.js';
 import { inviteMessage, currentIndex, advance } from '/residence/invite-messages.js';
 
@@ -258,8 +259,9 @@ async function peopleView(ctx) {
   drawPeople();
 
   const waiting = await requestsCard(est, () => ctx.rerender());
+  const counts = (await get(base).catch(() => ({ estate: est }))).estate.counts || {};
   return h('div', { class: 'stack' },
-    h('p', { class: 'eyebrow' }, est.name),
+    finHero({ label: 'People in ' + est.name, num: counts.residents ?? '\u2014', sub: `${counts.claimed ?? 0} signed in \u00b7 ${counts.units ?? 0} houses`, button: { text: 'Import', onclick: () => text.scrollIntoView({ behavior: 'smooth', block: 'center' }) } }),
     waiting,
     h('div', { class: 'card pad' }, h('h3', {}, 'Import residents'),
       h('p', { class: 'muted', style: 'margin:4px 0 10px' }, 'Paste a list or a CSV. One person per line: phone or email, house, name, and optionally owner, tenant or member. A first line of column names is fine. Houses that do not exist yet are created. Residents sign in with the phone or email you list and see only their own house.'),
@@ -293,7 +295,11 @@ async function logView(ctx) {
     e.target.disabled = false;
   } }, 'Download CSV');
   const flag = (r) => r.kind === 'locked' ? 'bad' : r.kind === 'not_valid' || r.kind === 'refused' ? 'warn' : 'ok';
-  return h('div', { class: 'stack' }, h('p', { class: 'eyebrow' }, est.name),
+  const entries = log.filter((r) => r.kind === 'entry');
+  const people = entries.reduce((n, r) => n + (r.arrived || 0), 0);
+  const away = log.filter((r) => r.kind === 'refused' || r.kind === 'not_valid' || r.kind === 'locked').length;
+  return h('div', { class: 'stack' },
+    finHero({ label: days === 1 ? 'Let in, last 24 hours' : `Let in, last ${days} days`, num: people, sub: `${entries.length} ${entries.length === 1 ? "visit" : "visits"} \u00b7 ${away} turned away, wrong word or locked` }),
     h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;justify-content:space-between' }, sel, csv),
     log.length ? h('div', { class: 'list' }, log.map((r) => h('div', { class: 'logrow' },
       h('span', { class: 't', style: 'min-width:92px' }, hh(r.at)),
@@ -333,7 +339,9 @@ async function noticesView(ctx) {
   const days = h('select', { class: 'input', 'aria-label': 'How long it stays up' }, [['', 'Until I remove it'], ['1', '1 day'], ['7', '1 week'], ['30', '1 month']].map(([v, l]) => h('option', { value: v }, l)));
   const pinned = h('input', { type: 'checkbox' });
   const err = h('div', { class: 'error', role: 'alert', hidden: true });
-  return h('div', { class: 'stack' }, h('p', { class: 'eyebrow' }, est.name),
+  const pinnedN = notices.filter((n) => n.pinned).length;
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Notices up', num: notices.length, sub: notices.length ? `${pinnedN} pinned \u00b7 residents and the gate see them` : 'Nothing posted yet', button: { text: 'Post one', onclick: () => { title.scrollIntoView({ behavior: 'smooth', block: 'center' }); title.focus(); } } }),
     h('form', { class: 'card pad', style: 'display:grid;gap:8px', onsubmit: async (e) => {
       e.preventDefault(); err.hidden = true;
       const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;

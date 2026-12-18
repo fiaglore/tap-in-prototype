@@ -7,6 +7,7 @@ import { noAccess, startSide } from '/residence/side.js';
 import { housePicker } from '/residence/picker.js';
 import { noticesView } from '/residence/notices.js';
 import { chatPanel } from '/residence/chat.js';
+import { finHero } from '/residence/fin.js';
 
 const QUEUE = 'res-gate-queue';
 const queue = () => { try { return JSON.parse(localStorage.getItem(QUEUE) || '[]'); } catch { return []; } };
@@ -206,7 +207,12 @@ async function logView(ctx) {
   let estate = security[0];
   try { estate = security.find((e) => e.id === sessionStorage.getItem(KEY)) || estate; } catch { /* fine */ }
   const { log } = await get(`/residence/estates/${estate.id}/gate/log`);
-  return h('div', { class: 'stack' }, h('p', { class: 'eyebrow' }, estate.name + ' · last 24 hours'),
+  const entries = log.filter((r) => r.kind === 'entry');
+  const people = entries.reduce((n, r) => n + (r.arrived || 0), 0);
+  const away = log.filter((r) => r.kind === 'refused' || r.kind === 'not_valid' || r.kind === 'locked').length;
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Let in, last 24 hours', num: people, sub: `${entries.length} ${entries.length === 1 ? "visit" : "visits"} \u00b7 ${away} turned away or not valid` }),
+    h('div', { class: 'fin-section' }, h('h3', {}, 'Gate log'), h('span', {}, estate.name)),
     log.length ? h('div', { class: 'list' }, log.map((r) => h('div', { class: 'logrow' }, h('span', { class: 't' }, hhmm(r.at)),
       h('div', { class: 'grow' }, h('b', {}, `${r.text}${r.house ? ' · ' + r.house : ''}`), h('span', { class: 's' }, [r.name || (r.type ? r.type : ''), r.arrived ? `${r.arrived} in` + (r.expected && r.expected !== r.arrived ? ` (expected ${r.expected})` : '') : '', r.confirmed_text ? r.confirmed_text : ''].filter(Boolean).join(' · ')))))) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing at the gate yet today.')));
 }
@@ -222,7 +228,10 @@ async function messagesView(ctx) {
   const ago = (t) => { const d = Math.max(0, Math.round(Date.now() / 1000 - t)); return d < 3600 ? Math.max(1, Math.round(d / 60)) + ' min' : d < 86400 ? Math.round(d / 3600) + ' h' : Math.round(d / 86400) + ' d'; };
   async function showList() {
     const { threads } = await get(base);
-    mount(root, h('p', { class: 'eyebrow' }, estate.name), h('h2', {}, 'Messages'),
+    const fresh = threads.filter((t) => t.unread).length;
+    mount(root,
+      finHero({ label: 'Messages from residents', num: fresh, sub: fresh ? (fresh === 1 ? 'conversation waiting for a reply' : 'conversations waiting for a reply') : `${threads.length} ${threads.length === 1 ? 'conversation' : 'conversations'}, all answered` }),
+      h('div', { class: 'fin-section' }, h('h3', {}, 'Conversations'), h('span', {}, estate.name)),
       threads.length ? h('div', { class: 'card pad' }, threads.map((t) => h('button', { type: 'button', class: 'thread-item', onclick: () => showThread(t) },
         h('div', { class: 'grow' }, h('b', {}, [t.house, t.name].filter(Boolean).join(' · ')), h('span', { class: 's' }, (t.last_from === 'security' ? 'You: ' : '') + (t.last || ''))),
         h('span', { class: 'muted small' }, ago(t.at)), t.unread && h('span', { class: 'chip warn' }, 'New'))))
