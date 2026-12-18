@@ -173,3 +173,10 @@ html.is-native{--sat:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,
 html.is-native body{padding-top:var(--sat)}
 html[data-brand="office"].is-native::before{background:#0A2A5E!important}
 html.is-native::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);background:#2B1B2D;z-index:1000;pointer-events:none}
+
+/* The fintech hero cards, tiles and banners are white-on-colour. Office's dark theme has a white --primary (for text and buttons), so give them navy instead. */
+:root[data-brand="office"]:not([data-mode="light"]) .fin-hero{background:radial-gradient(90% 130% at 100% 0%,#2D5CBE,#0A2A5E 62%,#06173A)}
+:root[data-brand="office"]:not([data-mode="light"]) .fin-tile,
+:root[data-brand="office"]:not([data-mode="light"]) .fin-banner{background:linear-gradient(160deg,#2D5CBE,#0A2A5E 70%)}
+:root[data-brand="office"]:not([data-mode="light"]) .fin-av,
+:root[data-brand="office"]:not([data-mode="light"]) .res-av{background:#2D5CBE;color:#fff}
