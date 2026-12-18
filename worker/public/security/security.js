@@ -14,6 +14,32 @@ const saveQueue = (q) => { try { localStorage.setItem(QUEUE, JSON.stringify(q));
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const hhmm = (sec) => new Date(sec * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const KEY = 'res-guard-estate';
+const ICONS = { log: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h4', chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5' };
+function icon(name) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICONS[name]); s.appendChild(p); return s;
+}
+// The top of the gate screen in the fintech style: how today is going at the gate, and two ways to the log and the messages.
+function gateHero(estate) {
+  const num = h('div', { class: 'fin-hero-num' }, '\u2014'), sub = h('div', { class: 'fin-hero-sub' }, 'Counting the last 24 hours\u2026');
+  const unread = h('span', {}, 'Residents writing to the gate');
+  const hero = h('div', { class: 'fin-hero' },
+    h('div', { class: 'fin-hero-top' }, h('span', { class: 'fin-hero-label' }, 'Let in, last 24 hours'), h('a', { class: 'fin-hero-btn', href: '#log' }, 'See the log')), num, sub);
+  const tiles = h('div', { class: 'fin-tiles' },
+    h('a', { class: 'fin-tile', href: '#log' }, h('i', {}, icon('log')), h('b', {}, 'Gate log'), h('span', {}, 'Who came and went')),
+    h('a', { class: 'fin-tile', href: '#messages' }, h('i', {}, icon('chat')), h('b', {}, 'Messages'), unread));
+  get(`/residence/estates/${estate.id}/gate/log`).then(({ log }) => {
+    const people = log.filter((r) => r.kind === 'entry').reduce((n, r) => n + (r.arrived || 0), 0);
+    const away = log.filter((r) => r.kind === 'refused' || r.kind === 'not_valid' || r.kind === 'locked').length;
+    num.textContent = String(people);
+    sub.textContent = `${log.filter((r) => r.kind === 'entry').length} visits \u00b7 ${away} turned away or not valid`;
+  }).catch(() => { sub.textContent = 'Could not load the count. Check your signal.'; });
+  get(`/residence/estates/${estate.id}/chat`).then(({ threads }) => {
+    const n = threads.filter((t) => t.unread).length;
+    unread.textContent = n ? `${n} new ${n === 1 ? 'message' : 'messages'}` : 'No new messages';
+  }).catch(() => {});
+  return [hero, tiles, h('div', { class: 'fin-section' }, h('h3', {}, 'Check a visitor'), h('span', {}, estate.name))];
+}
 
 // Entries waiting to be sent. Sent in order; one that fails for a reason other than "no signal" is dropped and reported, so it cannot block the rest.
 let flushing = false;
@@ -40,7 +66,7 @@ async function gateView(ctx) {
   if (!security.length) return noAccess(ctx, 'An estate manager adds security staff by phone number or email. Ask yours to add the one you signed in with.');
   let estate = security.find((e) => e.id === (() => { try { return sessionStorage.getItem(KEY); } catch { return null; } })()) || security[0];
   const base = () => '/residence/estates/' + estate.id;
-  const estatePick = security.length > 1 && h('select', { class: 'input', 'aria-label': 'Estate', onchange: (e) => { estate = security.find((x) => x.id === e.target.value); try { sessionStorage.setItem(KEY, estate.id); } catch { /* fine */ } houses.reload(); reset(); } }, security.map((x) => h('option', { value: x.id, selected: x.id === estate.id }, x.name)));
+  const estatePick = security.length > 1 && h('select', { class: 'input', 'aria-label': 'Estate', onchange: (e) => { estate = security.find((x) => x.id === e.target.value); try { sessionStorage.setItem(KEY, estate.id); } catch { /* fine */ } houses.reload(); reset(); location.reload(); } }, security.map((x) => h('option', { value: x.id, selected: x.id === estate.id }, x.name)));
 
   let unit = null;                              // { id, label } once a house is picked
   const houses = housePicker({ id: 'g-house', label: 'House', placeholder: 'Choose the house', load: (q) => get(`${base()}/gate/houses?q=${encodeURIComponent(q)}`), onChange: (x) => { unit = x; if (x) word.focus(); } });
@@ -171,7 +197,7 @@ async function gateView(ctx) {
   const retry = setInterval(() => { if (!form.isConnected) { clearInterval(retry); return; } flush(estate.id, say).then(paintQueue); }, 10000);
   flush(estate.id, say).then(paintQueue);
   paintQueue();
-  return h('div', { class: 'stack' }, estatePick || h('p', { class: 'eyebrow' }, 'On duty at ' + estate.name), notice, h('div', { class: 'card pad' }, form, noWord));
+  return h('div', { class: 'stack' }, ...gateHero(estate), estatePick, notice, h('div', { class: 'card pad' }, form, noWord));
 }
 
 async function logView(ctx) {

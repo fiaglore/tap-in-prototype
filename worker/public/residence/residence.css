@@ -204,3 +204,5 @@ select.input{appearance:auto}
 .item.res-item{flex-wrap:wrap;row-gap:8px}
 .item.res-item .grow{flex:1 1 100%;min-width:0}
 .item.res-item .btn.small{padding:6px 14px}
+.fin-tile i{width:44px;height:44px;border-radius:14px}
+.fin-tile b{font-size:19px}
