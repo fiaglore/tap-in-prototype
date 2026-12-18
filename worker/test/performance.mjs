@@ -202,7 +202,7 @@ await test('people, daily and check-in exports download, and cannot be used to i
 group('Absence alerts');
 const ctx = { pending: [], waitUntil(p) { this.pending.push(p); } };
 const settle = async () => { await Promise.all(ctx.pending.splice(0)); };
-const C = { headers: { 'X-Tap-In-Area': 'console' } };
+const C = { headers: { 'X-Tap-In-Area': 'console', 'X-Tap-In-Product': 'business' } };
 async function consoleIn(identifier) {
   const c = client(env, freshIp());
   const r = await c.post('/api/auth/otp/request', { identifier }, C);

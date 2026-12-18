@@ -10,9 +10,9 @@ self.addEventListener('push', (e) => {
   e.waitUntil((async () => {
     let shown = 0;
     // The app and the consoles are separate sign-ins; try both and show whatever each has.
-    for (const area of ['app', 'console']) {
+    for (const [area, product] of [['app', 'app'], ['app', 'business'], ['app', 'residence'], ['console', 'app'], ['console', 'business'], ['console', 'residence']]) {
       try {
-        const res = await fetch('/api/me/notifications/pending-push', { credentials: 'same-origin', headers: { 'X-Tap-In-Area': area } });
+        const res = await fetch('/api/me/notifications/pending-push', { credentials: 'same-origin', headers: { 'X-Tap-In-Area': area, 'X-Tap-In-Product': product } });
         if (!res.ok) continue;
         const { notifications } = await res.json();
         for (const n of notifications) {

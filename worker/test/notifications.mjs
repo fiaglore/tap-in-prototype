@@ -31,7 +31,8 @@ const off = (await org.post('/api/events', { kind: 'workplace', name: 'Acme HQ',
 const id = off.event.id;
 const staff = off.tiers[0].id;
 // A console sign-in (the Office console is a separate session from the app).
-const C = { headers: { 'X-Tap-In-Area': 'console' } };
+const CA = { headers: { 'X-Tap-In-Area': 'console', 'X-Tap-In-Product': 'app' } };
+const C = { headers: { 'X-Tap-In-Area': 'console', 'X-Tap-In-Product': 'business' } };   // the Office console
 async function consoleIn(identifier) {
   const c = client(env, freshIp());
   const r = await c.post('/api/auth/otp/request', { identifier }, C);
@@ -140,9 +141,9 @@ await test('a notification wakes the browser with a signed VAPID request and no 
   assert.ok(ok, 'the signature checks out against the public key');
 });
 await test('the woken browser collects what is new, once', async () => {
-  const first = (await ownerC.get('/api/me/notifications/pending-push', C)).body.notifications;
+  const first = (await ownerC.get('/api/me/notifications/pending-push', CA)).body.notifications;
   assert.ok(first.some((n) => n.title === 'Wake up'));
-  assert.equal((await ownerC.get('/api/me/notifications/pending-push', C)).body.notifications.length, 0);
+  assert.equal((await ownerC.get('/api/me/notifications/pending-push', CA)).body.notifications.length, 0);
 });
 await test('a muted push topic still lands in the inbox but does not wake the browser', async () => {
   await ownerC.put('/api/me/notifications/prefs', { topic: 'checkin', push: false }, C);
@@ -150,7 +151,7 @@ await test('a muted push topic still lands in the inbox but does not wake the br
   await tell(env, ctx, [userId('boss@notify.test')], { area: 'console', topic: 'checkin', kind: 't.8', title: 'Quiet' });
   await settle(); globalThis.fetch = realFetch;
   assert.equal(wakeCalls.length, 0);
-  assert.ok((await list(ownerC, 'console')).notifications.some((n) => n.title === 'Quiet'));
+  assert.ok((await ownerC.get('/api/me/notifications', CA)).body.notifications.some((n) => n.title === 'Quiet'));
   await ownerC.put('/api/me/notifications/prefs', { topic: 'checkin', push: true }, C);
 });
 await test('a browser that has unsubscribed (410) is forgotten', async () => {
@@ -174,7 +175,11 @@ async function person(email, name, tier = staff) {
   assert.equal(claimed.status, 201, JSON.stringify(claimed.body));
   return c;
 }
-const titles = async (c, area) => (await list(c, area)).notifications.map((n) => n.title);
+// Office access notifications live in the Office app's bell, everything else in Events': read both.
+const titles = async (c, area) => {
+  const hdr = (product) => ({ headers: { ...(area === 'console' ? { 'X-Tap-In-Area': 'console' } : {}), 'X-Tap-In-Product': product } });
+  return [...(await c.get('/api/me/notifications', hdr('app'))).body.notifications, ...(await c.get('/api/me/notifications', hdr('business'))).body.notifications].map((n) => n.title);
+};
 let ada;
 await test('giving someone with an account access tells them', async () => {
   const c = await signIn(env, 'ada@notify.test', freshIp(), 'Ada Obi');

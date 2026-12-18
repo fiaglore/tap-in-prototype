@@ -51,7 +51,7 @@ const admit = (g, ticket, headcount, extra = {}) => g.post(E + '/gate/admit', { 
 // A manager reads their bell on the console side: link the signed-in app account to a console session first, as the Manager page does.
 const inbox = async (c, area = 'app') => {
   if (area === 'console') await c.post('/api/auth/console/link', {});
-  return (await c.get('/api/me/notifications', { headers: { 'X-Tap-In-Area': area } })).body.notifications;
+  return (await c.get('/api/me/notifications', { headers: { 'X-Tap-In-Area': area, 'X-Tap-In-Product': 'residence' } })).body.notifications;
 };
 
 group('The word');

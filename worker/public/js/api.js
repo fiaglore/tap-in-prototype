@@ -7,13 +7,16 @@ export class ApiError extends Error {
 }
 // The app and the organiser/Office consoles are separate sign-ins (separate cookies). Console pages say so on every call.
 const AREA = /^\/(organiser|offices|security|manager)(\/|$)/.test(location.pathname) ? 'console' : 'app';
+// Which Tap In app this page is (Events, Office or Residence): notifications are kept apart per app, though it is the same account.
+const brand = () => document.documentElement.getAttribute('data-brand');
+const PRODUCT = () => (brand() === 'residence' ? 'residence' : brand() === 'office' ? 'business' : 'app');
 export async function api(method, path, body, headers = {}) {
   let res;
   try {
     res = await fetch('/api' + path, {
       method,
       credentials: 'same-origin',
-      headers: { 'X-Tap-In-Area': AREA, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      headers: { 'X-Tap-In-Area': AREA, 'X-Tap-In-Product': PRODUCT(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
   } catch {

@@ -37,7 +37,7 @@ const check = (g, unit, word) => g.post(E + '/gate/check', { unit_id: unit, word
 const ask = (g, body) => g.post(E + '/gate/requests', body);
 const approve = (c, id) => c.post(R + '/requests/' + id + '/approve', {});
 const deny = (c, id) => c.post(R + '/requests/' + id + '/deny', {});
-const bell = async (c) => (await c.get('/api/me/notifications', { headers: { 'X-Tap-In-Area': 'app' } })).body.notifications.filter((n) => n.kind === 'gate.request');
+const bell = async (c) => (await c.get('/api/me/notifications', { headers: { 'X-Tap-In-Area': 'app', 'X-Tap-In-Product': 'residence' } })).body.notifications.filter((n) => n.kind === 'gate.request');
 
 group('More people than the resident said');
 await test('the guard asks, every resident of the house is told, and one approval lets exactly that number in once', async () => {

@@ -87,23 +87,37 @@ await test('the body is sent only when NATIVE_PUSH_BODY=1', async () => {
   await g.post(R + '/estates/' + est.id + '/gate/requests', { reason: 'no_word', house: '1', headcount: 2, note: 'A visitor' });
   assert.equal(sent.length, 1); assert.match(sent[0].message.notification.body, /2 people are at the gate/);
 });
+await test('the same account in the Events and Office apps is not rung or filled with Residence alerts', async () => {
+  reset();
+  await env.DB.prepare('DELETE FROM device_tokens').run();
+  await ada.post('/api/me/devices', { token: TOKEN('events'), platform: 'android', app: 'app' });
+  await ada.post('/api/me/devices', { token: TOKEN('office'), platform: 'android', app: 'business' });
+  await ada.post('/api/me/devices', { token: TOKEN('resapp'), platform: 'android', app: 'residence' });
+  await askGate();
+  assert.deepEqual(sent.map((m) => m.message.token), [TOKEN('resapp')], 'only the Residence app rings');
+  const bell = async (product) => (await ada.get('/api/me/notifications', { headers: { 'X-Tap-In-Area': 'app', 'X-Tap-In-Product': product } })).body;
+  assert.ok((await bell('residence')).notifications.length > 0, 'the Residence bell has it');
+  assert.equal((await bell('app')).notifications.length, 0, 'the Events bell does not');
+  assert.equal((await bell('business')).notifications.length, 0, 'the Office bell does not');
+  await env.DB.prepare('DELETE FROM device_tokens').run();
+});
 await test('turning push off for a topic stops the phone buzzing, but the inbox still gets it', async () => {
   reset();
   await ada.put('/api/me/notifications/prefs', { topic: 'residence', push: false });
   await askGate();
   assert.equal(sent.length, 0);
-  assert.ok((await ada.get('/api/me/notifications', { headers: { 'X-Tap-In-Area': 'app' } })).body.notifications.length > 0);
+  assert.ok((await ada.get('/api/me/notifications', { headers: { 'X-Tap-In-Area': 'app', 'X-Tap-In-Product': 'residence' } })).body.notifications.length > 0);
   await ada.put('/api/me/notifications/prefs', { topic: 'residence', push: true });
   assert.equal((await ada.get('/api/me/notifications/prefs')).body.native_push_available, true);
 });
 await test('a token Google says is gone is deleted; a flaky one is deleted after repeated failures; one failure never breaks the request', async () => {
   reset();
   await env.DB.prepare('DELETE FROM device_tokens').run();
-  await ada.post('/api/me/devices', { token: TOKEN('dead'), platform: 'android' });
+  await ada.post('/api/me/devices', { token: TOKEN('dead'), platform: 'android', app: 'residence' });
   fcmReply = () => new Response(JSON.stringify({ error: { code: 404, status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }), { status: 404 });
   assert.equal((await askGate()).status, 201);
   assert.equal((await devices()).length, 0, 'unregistered tokens are removed');
-  await ada.post('/api/me/devices', { token: TOKEN('flaky'), platform: 'android' });
+  await ada.post('/api/me/devices', { token: TOKEN('flaky'), platform: 'android', app: 'residence' });
   fcmReply = () => new Response('{}', { status: 503 });
   for (let i = 0; i < 4; i++) { assert.equal((await askGate()).status, 201); }
   assert.equal((await devices()).length, 1, 'still there after four failures');

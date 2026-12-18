@@ -11,6 +11,18 @@ export const TOPICS = {
   business: 'Office alerts',
   residence: 'Estate visitors and the gate'
 };
+export const PRODUCTS = ['app', 'business', 'residence'];   // Tap In Events, Tap In Office, Tap In Residence
+// Which app a notification belongs to: said outright, else by its topic, else by the kind of event it is about.
+async function productFor(env, m) {
+  if (PRODUCTS.includes(m.product)) return m.product;
+  if (m.topic === 'residence') return 'residence';
+  if (m.topic === 'business') return 'business';
+  if (m.event_id) {
+    const k = (await env.DB.prepare('SELECT kind FROM events WHERE id = ?1').bind(m.event_id).first())?.kind;
+    if (k === 'workplace') return 'business';
+  }
+  return 'app';
+}
 const safeUrl = (u) => (typeof u === 'string' && /^\/(?!\/)[\w\-./?=&#%]*$/.test(u) ? u.slice(0, 200) : null);
 
 // tell(env, ctx, userIds, { area, topic, kind, title, body, url, event_id, tag, dedupe_secs })
@@ -27,13 +39,14 @@ export async function tell(env, ctx, userIds, m) {
     if (m.tag) recent = new Set((await env.DB.prepare('SELECT DISTINCT user_id FROM notifications WHERE tag = ?1 AND created_at > ?2 AND user_id IN (SELECT value FROM json_each(?3))').bind(m.tag, now - (m.dedupe_secs || 3600), j).all()).results.map((r) => r.user_id));
     const targets = ids.filter((id) => (prefs.get(id)?.in_app ?? 1) && !recent.has(id));
     if (!targets.length) return 0;
+    const product = await productFor(env, m);
     await env.DB.batch(targets.map((id) => env.DB.prepare(
-      'INSERT INTO notifications (id, user_id, area, topic, kind, title, body, url, event_id, tag, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)'
-    ).bind(newId(14), id, m.area === 'console' ? 'console' : 'app', m.topic, String(m.kind).slice(0, 60), String(m.title).slice(0, 120), m.body ? String(m.body).slice(0, 300) : null, safeUrl(m.url), m.event_id || null, m.tag || null, now)));
+      'INSERT INTO notifications (id, user_id, area, topic, kind, title, body, url, event_id, tag, created_at, product) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)'
+    ).bind(newId(14), id, m.area === 'console' ? 'console' : 'app', m.topic, String(m.kind).slice(0, 60), String(m.title).slice(0, 120), m.body ? String(m.body).slice(0, 300) : null, safeUrl(m.url), m.event_id || null, m.tag || null, now, product)));
     if (pushEnabled(env) || fcmEnabled(env)) {
       const wantPush = targets.filter((id) => prefs.get(id)?.push ?? 1);
       if (wantPush.length) {
-        const job = pushTo(env, wantPush, now, m);
+        const job = pushTo(env, wantPush, now, m, product);
         if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
       }
     }
@@ -44,8 +57,8 @@ export async function tell(env, ctx, userIds, m) {
   }
 }
 
-async function pushTo(env, userIds, now, m) {
-  if (fcmEnabled(env)) await pushToPhones(env, userIds, now, m);
+async function pushTo(env, userIds, now, m, product) {
+  if (fcmEnabled(env)) await pushToPhones(env, userIds, now, m, product);
   if (!pushEnabled(env)) return;
   const subs = (await env.DB.prepare('SELECT id, endpoint, fail_count FROM push_subscriptions WHERE user_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(userIds)).all()).results;
   await Promise.all(subs.map(async (s) => {
@@ -72,8 +85,9 @@ export async function userIdByIdentifier(env, value) {
 }
 
 // The Tap In phone apps: Firebase Cloud Messaging, with the notification's title (see lib/fcm.js).
-async function pushToPhones(env, userIds, now, m) {
-  const devices = (await env.DB.prepare('SELECT id, token, fail_count FROM device_tokens WHERE user_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(userIds)).all()).results;
+// Only the phone app the notification belongs to rings: a Residence alert does not ring the Events or Office app on the same phone.
+async function pushToPhones(env, userIds, now, m, product) {
+  const devices = (await env.DB.prepare('SELECT id, token, fail_count FROM device_tokens WHERE app = ?2 AND user_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(userIds), product).all()).results;
   await Promise.all(devices.map(async (d) => {
     const r = await sendToDevice(env, d, { title: m.title, body: m.body, url: safeUrl(m.url), kind: m.kind, tag: m.tag }, { now });
     if (r === 'ok') await env.DB.prepare('UPDATE device_tokens SET last_ok_at = ?2, fail_count = 0 WHERE id = ?1').bind(d.id, now).run();

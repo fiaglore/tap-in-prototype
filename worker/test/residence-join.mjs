@@ -24,7 +24,7 @@ const freshIp = () => '10.91.' + Math.floor(ipN / 250) + '.' + (ipN++ % 250 + 1)
 const on = (email, name) => signIn(env, email, freshIp(), name);
 const R = '/api/residence';
 const one = async (sql, ...b) => env.DB.prepare(sql).bind(...b).first();
-const inbox = async (c, area = 'app') => { if (area === 'console') await c.post('/api/auth/console/link', {}); return (await c.get('/api/me/notifications', { headers: { 'X-Tap-In-Area': area } })).body.notifications; };
+const inbox = async (c, area = 'app') => { if (area === 'console') await c.post('/api/auth/console/link', {}); return (await c.get('/api/me/notifications', { headers: { 'X-Tap-In-Area': area, 'X-Tap-In-Product': 'residence' } })).body.notifications; };
 
 const mgr = await on('mgr@join.test', 'Mary Manager');
 const estate = (await mgr.post(R + '/estates', { name: 'Join Court', city: 'Lagos' })).body.estate;
