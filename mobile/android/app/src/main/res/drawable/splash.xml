@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen: the app's colour with the logo at its own size in the middle. It used to be one picture stretched
+     over the whole screen, which is what made the logo blurry; here the logo is a large image shown smaller, so it is sharp. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_background" />
+    <item
+        android:width="190dp"
+        android:height="175dp"
+        android:gravity="center"
+        android:drawable="@drawable/splash_logo" />
+</layer-list>
