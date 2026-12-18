@@ -11,15 +11,24 @@
   // The Tap In Office app opens with ?source=officeapp: its front door leads to the Staff / Admin choice, not to events.
   var biz = !res && /[?&]source=(?:office|biz)app\b/.test(location.search);   // bizapp: the first builds' name, still recognised
   try { if (!res && !biz && (localStorage.getItem('tapin.officeapp') === '1' || localStorage.getItem('tapin.bizapp') === '1')) biz = true; } catch (e) {}
+  // An app's own opening: the product's name under the big logo, and its own line.
+  function brandIntro(name, line) {
+    document.addEventListener('DOMContentLoaded', function () {
+      var t = document.querySelector('.intro-tag'), l = document.querySelector('.intro-logo');
+      if (t) t.textContent = line;
+      if (l && !document.querySelector('.intro-prod')) { var p = document.createElement('p'); p.className = 'intro-prod'; p.textContent = name; l.insertAdjacentElement('afterend', p); }
+      var ic = document.getElementById('intro'); if (ic) ic.setAttribute('aria-label', 'Welcome to Tap In ' + name);
+    });
+  }
   var next = m ? m[1] : (res ? '/residence/start/' : biz ? '/start/' : '/play/');
   window.__tapinNext = next;
   if (biz) {
     document.documentElement.classList.add('is-officeenter');       // shows Staff / Admin in place of the single tap button
-    document.addEventListener('DOMContentLoaded', function () { var t = document.querySelector('.intro-tag'); if (t) t.textContent = 'Tap In Office'; });
+    brandIntro('Office', 'Every door, a tap-in');
   }                                   // intro.js carries on here when the opening ends
   if (res) {
     document.documentElement.classList.add('is-officeenter', 'is-resenter');   // shows Resident / Security / Manager in place of the single tap button
-    document.addEventListener('DOMContentLoaded', function () { var t = document.querySelector('.intro-tag'); if (t) t.textContent = 'Tap In Residence'; });
+    brandIntro('Residence', 'Every gate, a tap-in');
   }
   if (!document.documentElement.classList.contains('intro-lock')) { location.replace(next); return; }
   setTimeout(function () { if (!window.__tapinIntro) location.replace(next); }, 5200);   // never trap anyone if the opening cannot run

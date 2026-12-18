@@ -47,17 +47,18 @@
     root.classList.remove('intro-lock'); if (main) main.inert = false;
     setTimeout(finish, 520);
   }
-  if (enter) enter.addEventListener('click', open);
-  // Tap In Office: Staff and Admin are the way in. The chosen box says where the opening ends.
+  // Office and Residence: "Tap to enter" comes first; the tap then opens the choice of who is coming in.
   var roles = [].slice.call(document.querySelectorAll('[data-role-next]'));
+  function pick() { intro.classList.add('pick'); if (roles[0] && roles[0].focus) roles[0].focus({ preventScroll: true }); }
+  if (enter) enter.addEventListener('click', function () { if (roles.length && root.classList.contains('is-officeenter')) pick(); else open(); });
+  // Tap In Office: Staff and Admin are the way in. The chosen box says where the opening ends.
   roles.forEach(function (b) { b.addEventListener('click', function () { window.__tapinNext = b.getAttribute('data-role-next'); open(); }); });
-  if (roles.length && root.classList.contains('is-officeenter') && roles[0].focus) roles[0].focus({ preventScroll: true });
   if (skip) skip.addEventListener('click', quick);
   document.addEventListener('keydown', function (e) { if (!done && e.key === 'Escape') quick(); });
   // keep keyboard focus inside the intro while it is up
   intro.addEventListener('keydown', function (e) {
     if (e.key !== 'Tab') return;
-    var f = [enter].concat(roles, [skip]).filter(function (x) { return x && x.offsetParent !== null; }), i = f.indexOf(document.activeElement);
+    var f = (intro.classList.contains('pick') ? roles : [enter]).concat([skip]).filter(function (x) { return x && x.offsetParent !== null; }), i = f.indexOf(document.activeElement);
     e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus();
   });
   window.addEventListener('pagehide', function () { if (prevFocus && prevFocus.focus) try { prevFocus.focus(); } catch (e) {} });
