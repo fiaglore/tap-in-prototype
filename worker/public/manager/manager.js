@@ -6,6 +6,20 @@ import { noticeCard } from '/residence/notices.js';
 import { inviteMessage, currentIndex, advance } from '/residence/invite-messages.js';
 
 const KEY = 'res-estate';
+const ICONS = { people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M17 8a2.5 2.5 0 1 1 0 5M18 14.5c2 .6 3 2.4 3 5.5', log: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h4' };
+function icon(name) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICONS[name]); s.appendChild(p); return s;
+}
+// The top of the Estate tab in the fintech style: how many people have signed in, and two ways to the work you do most.
+const estateHero = (c) => [
+  h('div', { class: 'fin-hero' },
+    h('div', { class: 'fin-hero-top' }, h('span', { class: 'fin-hero-label' }, 'Residents signed in'), h('a', { class: 'fin-hero-btn', href: '#people' }, 'Add people')),
+    h('div', { class: 'fin-hero-num' }, `${c.claimed}`, h('small', { style: 'font-size:20px;font-weight:700;opacity:.8' }, ` / ${c.residents}`)),
+    h('div', { class: 'fin-hero-sub' }, `${c.units} houses \u00b7 ${c.security} security \u00b7 ${c.managers} ${c.managers === 1 ? 'manager' : 'managers'}`)),
+  h('div', { class: 'fin-tiles' },
+    h('a', { class: 'fin-tile', href: '#people' }, h('i', {}, icon('people')), h('b', {}, 'People'), h('span', {}, 'Add and manage residents')),
+    h('a', { class: 'fin-tile', href: '#log' }, h('i', {}, icon('log')), h('b', {}, 'Gate log'), h('span', {}, 'Who came and went')))];
 const remembered = () => { try { return sessionStorage.getItem(KEY); } catch { return null; } };
 const remember = (id) => { try { sessionStorage.setItem(KEY, id); } catch { /* fine */ } };
 const field = (label, input, hint) => h('div', { class: 'field' }, h('label', {}, label, input), hint && h('p', { class: 'hint' }, hint));
@@ -84,11 +98,10 @@ async function estateView(ctx) {
   const sErr = h('div', { class: 'error', role: 'alert', hidden: true });
 
   return h('div', { class: 'stack' },
+    ...estateHero(c),
     h('div', { class: 'card pad' },
       picker || h('p', { class: 'eyebrow' }, 'Your estate'),
       h('h2', {}, estate.name), (estate.city || estate.address) && h('p', { class: 'muted' }, [estate.address, estate.city].filter(Boolean).join(', ')),
-      h('div', { class: 'stat-row' },
-        [['Houses', c.units], ['People', c.residents], ['Signed in', c.claimed], ['Security', c.security], ['Managers', c.managers]].map(([k, v]) => h('div', { class: 'stat' }, h('b', {}, v), h('span', {}, k)))),
       steps.some(([d]) => !d) && h('ul', { class: 'steps-todo', 'aria-label': 'Setup' }, steps.map(([d, t]) => h('li', { class: d ? 'done' : '' }, h('span', { class: 'tick', 'aria-hidden': 'true' }, d ? '✓' : ''), h('span', {}, t))))),
     editEstateCard(estate, reload),
     inviteCard(estate, join, reload, ctx),
