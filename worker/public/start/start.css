@@ -20,20 +20,20 @@ html.is-native .events-link{display:none}
 
 /* On the "Tap to enter" screen of the Office app: Staff and Admin replace the single tap button. */
 .intro-roles{display:none}
-html.is-officeenter .tapbtn{display:none}
-html.is-officeenter .intro-roles{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(520px,92vw);margin-top:26px;position:relative;z-index:3}
+html.is-officeenter .intro.pick .tapbtn{display:none}
+html.is-officeenter .intro.pick .intro-roles{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(520px,92vw);margin-top:26px;position:relative;z-index:3}
 .intro-roles .role{min-height:0;padding:16px;text-align:left;font:inherit;cursor:pointer}
 .intro-roles .role h2{font-size:22px;margin-top:4px}
 .intro-roles .role p{font-size:13px;flex:0}
 @media (max-width:420px){.intro-roles .role{padding:14px}.intro-roles .role h2{font-size:20px}}
 
 /* Tap In Residence: three boxes (Resident, Security, Manager). Side by side when there is room, compact rows on a phone. */
-html.is-resenter .intro-roles{grid-template-columns:repeat(3,1fr);width:min(720px,94vw)}
+html.is-resenter .intro.pick .intro-roles{grid-template-columns:repeat(3,1fr);width:min(720px,94vw)}
 .intro-roles .role .rt{display:block}
 .roles.three{grid-template-columns:repeat(3,1fr)}
 @media (max-width:760px){.roles.three{grid-template-columns:1fr}.roles.three .role{min-height:0}}
 @media (max-width:640px){
-  html.is-resenter .intro-roles{grid-template-columns:1fr;gap:10px;width:min(420px,92vw)}
+  html.is-resenter .intro.pick .intro-roles{grid-template-columns:1fr;gap:10px;width:min(420px,92vw)}
   html.is-resenter .intro-roles .role{flex-direction:row;align-items:center;gap:14px;padding:12px 14px}
   html.is-resenter .intro-roles .role .ic{flex:none}
 }
