@@ -16,7 +16,7 @@ function load() { try { return JSON.parse(localStorage.getItem(KEY) || sessionSt
 function save() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); sessionStorage.removeItem(KEY); } catch {} }
 function signOut(msg = '') {
   // Unsent offline scans stay queued for the next sign-in on this phone; the saved ticket list does not.
-  cfg = {}; info = null; recent = []; save(); dropPack(); viewKey(msg);
+  cfg = {}; info = null; recent = []; tally = { in: 0, out: 0, no: 0 }; save(); dropPack(); viewKey(msg);
 }
 
 // ---- Offline ---------------------------------------------------------------------------------------------
@@ -169,6 +169,7 @@ function viewZone() {
     whoBar()));
 }
 
+let tally = { in: 0, out: 0, no: 0 };   // this shift: people let in, people who left, and passes declined
 let scanOut = false; // offices only: scanning people out as they leave (needs a signal)
 function viewScan(result) {
   const zone = info.zones.find((z) => z.id === cfg.zoneId);
@@ -203,10 +204,11 @@ function viewScan(result) {
         r = await decideOffline(t, zone);
       }
       paintStatus();
+      if (r.result === 'granted') { if (r.exit) tally.out++; else tally.in++; } else tally.no++;
       recent.unshift(r);
       recent = recent.slice(0, 8);
       paintResult(resBox, r);
-      paintRecent();
+      paintRecent(); paintHero();
       beep(r.result === 'granted');
     } catch (ex) {
       if (ex.status === 401) return signOut('This scanner is no longer signed in. Ask the organiser for a new scanner link.');
@@ -222,6 +224,13 @@ function viewScan(result) {
     mount(recentBox, recent.map((r) => h('div', { class: 'item' }, h('span', {}, r.holder || 'Unknown pass'), h('span', { class: r.result === 'granted' ? 'chip ok' : 'chip bad' }, r.result === 'granted' ? (r.exit ? 'Left' : 'Entered') : 'Declined'))));
   }
 
+  // The hero card: this shift's count at this area.
+  const heroNum = h('div', { class: 'fin-hero-num' }), heroSub = h('div', { class: 'fin-hero-sub' });
+  const paintHero = () => { heroNum.textContent = String(tally.in); heroSub.textContent = `${tally.no} declined` + (info.event.kind === 'workplace' ? ` \u00b7 ${tally.out} left` : '') + ' \u00b7 this session'; };
+  paintHero();
+  const hero = h('div', { class: 'fin-hero' }, h('div', { class: 'fin-hero-top' }, h('span', { class: 'fin-hero-label' }, `Let in at ${zone.name}`),
+    h('button', { class: 'fin-hero-btn gate-hero-btn', type: 'button', onclick: viewZone }, 'Change area')), heroNum, heroSub);
+
   // Online or offline, how fresh the saved list is, and how many scans are waiting to be sent.
   const statusBox = h('div', { class: 'netstatus', role: 'status' });
   paintStatus = () => {
@@ -236,15 +245,14 @@ function viewScan(result) {
   paintStatus();
 
   mount(main, h('div', { class: 'narrow' },
-    statusBox,
-    h('div', { class: 'spread' }, h('div', {}, h('p', { class: 'eyebrow' }, info.event.name), h('h2', {}, zone.name)),
-      h('button', { class: 'btn ghost small', type: 'button', onclick: viewZone }, 'Change area')),
+    statusBox, hero,
+    h('div', { class: 'fin-section' }, h('h3', {}, 'Check a pass'), h('span', {}, info.event.name)),
     info.event.kind === 'workplace' && h('label', { class: 'row', style: 'gap:8px;margin-top:10px' }, h('input', { type: 'checkbox', checked: scanOut, onchange: (e) => { scanOut = e.target.checked; } }), h('span', {}, 'Scanning people out (exit)')),
     h('form', { style: 'margin-top:14px', onsubmit: (e) => { e.preventDefault(); submit(input.value); } }, input,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn primary', type: 'submit' }, 'Check pass'), camBtn,
         info.event.kind === 'workplace' && h('button', { class: 'btn ghost', type: 'button', onclick: () => walkIn(zone, resBox, paintRecent) }, 'Walk-in visitor'))),
     video, resBox,
-    h('h3', { style: 'margin-top:18px' }, 'Recent'), recentBox, whoBar()));
+    h('div', { class: 'fin-section' }, h('h3', {}, 'Recent'), h('span', {}, 'This session')), recentBox, whoBar()));
   paintRecent();
   input.focus();
   // USB / bluetooth scanners type the code and press Enter; keep focus on the box.

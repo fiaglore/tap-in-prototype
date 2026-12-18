@@ -22,3 +22,26 @@
 
 /* walk-in visitor form */
 .overlay{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:16px;overflow:auto;background:color-mix(in srgb,var(--ink) 92%,transparent)}
+
+/* The scanner in the fintech style: a hero card with this shift's count, rounder cards and buttons. */
+.fin-hero{position:relative;overflow:hidden;border-radius:26px;padding:18px;color:#fff;background:radial-gradient(90% 130% at 100% 0%,var(--primary),color-mix(in srgb,var(--primary) 58%,#000))}
+.fin-hero::after{content:"";position:absolute;right:-34px;bottom:-46px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.08)}
+.fin-hero-top{display:flex;justify-content:space-between;align-items:center;position:relative;z-index:1}
+.fin-hero-label{font-weight:600;font-size:16px;color:rgba(255,255,255,.8)}
+.fin-hero-btn{background:rgba(255,255,255,.2);color:#fff;text-decoration:none;font-weight:700;font-size:15px;padding:11px 18px;border-radius:99px}
+.fin-hero-num{position:relative;z-index:1;font:800 44px/1 var(--display);letter-spacing:-.03em;margin-top:14px;font-variant-numeric:tabular-nums}
+.fin-hero-sub{position:relative;z-index:1;margin-top:4px;font-size:14px;color:rgba(255,255,255,.8)}
+.fin-tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fin-tile{position:relative;display:grid;align-content:space-between;min-height:148px;border-radius:26px;padding:16px;color:#fff;text-decoration:none;background:linear-gradient(160deg,var(--primary),color-mix(in srgb,var(--primary) 55%,#000))}
+.fin-tile i{position:absolute;right:12px;top:12px;width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,.16);display:grid;place-items:center}
+.fin-tile i svg{width:28px;height:28px;stroke-width:1.6}
+.fin-tile b{font:800 20px/1.1 var(--display);letter-spacing:-.02em;max-width:5.5em}
+.fin-tile span{font-size:13.5px;color:rgba(255,255,255,.82);line-height:1.25}
+.fin-section{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px}
+.fin-section h3{font:800 17px var(--display)}
+.fin-section span{font-size:13px;color:var(--muted)}
+.fin-tile b{max-width:4.4em}
+
+.narrow .card,.narrow .item{border-radius:22px}
+.narrow .btn{border-radius:99px}
+.gate-hero-btn{border:0;font:700 15px var(--body);cursor:pointer}
