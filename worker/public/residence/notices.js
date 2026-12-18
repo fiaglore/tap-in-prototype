@@ -1,6 +1,7 @@
 // The estate notice board, read-only: shown to residents and to the gate. Managers post from their own page.
 import { h } from '/js/dom.js';
 import { get } from '/js/api.js';
+import { finHero } from '/residence/fin.js';
 
 export const when = (t) => new Date(t * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -16,6 +17,9 @@ export function noticeCard(n, actions) {
 
 export async function noticesView() {
   const { notices } = await get('/residence/notices');
-  return h('div', { class: 'stack' }, h('h2', {}, 'Notices'),
+  const pinned = notices.filter((n) => n.pinned).length;
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Notices up', num: notices.length, sub: notices.length ? (pinned ? `${pinned} pinned \u00b7 newest ${when(notices[0].created_at)}` : `Newest ${when(notices[0].created_at)}`) : 'Nothing posted right now' }),
+    h('div', { class: 'fin-section' }, h('h3', {}, 'From your estate manager'), h('span', {}, notices.length ? notices.length + ' total' : '')),
     notices.length ? notices.map((n) => noticeCard(n)) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No notices right now. When your estate manager posts one, it shows here and you get an alert.')));
 }
