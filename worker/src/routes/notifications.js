@@ -7,23 +7,25 @@ import { pushEnabled, validEndpoint } from '../lib/push.js';
 import { fcmEnabled } from '../lib/fcm.js';
 
 const area = (request) => (areaOf(request) === 'console' ? 'console' : 'app');
+// Which Tap In app is asking (Events, Office or Residence): each bell shows only its own notifications.
+const product = (request) => { const p = request.headers.get('x-tap-in-product'); return p === 'residence' || p === 'business' ? p : 'app'; };
 const MAX_SUBS = 10;
 const out = (r) => ({ id: r.id, topic: r.topic, kind: r.kind, title: r.title, body: r.body, url: r.url, at: r.created_at, read: !!r.read_at });
 
 // GET /api/me/notifications
 export async function list({ request, env, user }) {
-  const a = area(request);
-  const rows = (await env.DB.prepare('SELECT * FROM notifications WHERE user_id = ?1 AND area = ?2 ORDER BY created_at DESC LIMIT 50').bind(user.id, a).all()).results;
-  const unread = (await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ?1 AND area = ?2 AND read_at IS NULL').bind(user.id, a).first()).n;
+  const a = area(request), pr = product(request);
+  const rows = (await env.DB.prepare('SELECT * FROM notifications WHERE user_id = ?1 AND area = ?2 AND product = ?3 ORDER BY created_at DESC LIMIT 50').bind(user.id, a, pr).all()).results;
+  const unread = (await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ?1 AND area = ?2 AND product = ?3 AND read_at IS NULL').bind(user.id, a, pr).first()).n;
   return json({ notifications: rows.map(out), unread }, 200, { 'Cache-Control': 'no-store' });
 }
 
 // POST /api/me/notifications/read { ids: [...] } or { all: true }
 export async function markRead({ request, env, user }) {
   const b = await readJson(request);
-  const a = area(request), now = nowSec();
-  if (b.all === true) await env.DB.prepare('UPDATE notifications SET read_at = ?3 WHERE user_id = ?1 AND area = ?2 AND read_at IS NULL').bind(user.id, a, now).run();
-  else if (Array.isArray(b.ids) && b.ids.length && b.ids.length <= 100) await env.DB.prepare('UPDATE notifications SET read_at = ?3 WHERE user_id = ?1 AND area = ?2 AND read_at IS NULL AND id IN (SELECT value FROM json_each(?4))').bind(user.id, a, now, JSON.stringify(b.ids.map(String))).run();
+  const a = area(request), pr = product(request), now = nowSec();
+  if (b.all === true) await env.DB.prepare('UPDATE notifications SET read_at = ?3 WHERE user_id = ?1 AND area = ?2 AND product = ?4 AND read_at IS NULL').bind(user.id, a, now, pr).run();
+  else if (Array.isArray(b.ids) && b.ids.length && b.ids.length <= 100) await env.DB.prepare('UPDATE notifications SET read_at = ?3 WHERE user_id = ?1 AND area = ?2 AND product = ?5 AND read_at IS NULL AND id IN (SELECT value FROM json_each(?4))').bind(user.id, a, now, JSON.stringify(b.ids.map(String)), pr).run();
   else throw new HttpError(400, 'invalid_request', 'Send { all: true } or a list of ids.');
   return json({ ok: true });
 }
@@ -75,8 +77,8 @@ export async function unsubscribe({ request, env, user }) {
 // GET /api/me/notifications/pending-push
 // The service worker calls this when a push wakes it. It returns what has not yet been shown and marks it shown, once.
 export async function pendingPush({ request, env, user }) {
-  const a = area(request), now = nowSec();
-  const rows = (await env.DB.prepare('SELECT * FROM notifications WHERE user_id = ?1 AND area = ?2 AND read_at IS NULL AND pushed_at IS NULL AND created_at > ?3 ORDER BY created_at LIMIT 5').bind(user.id, a, now - 86400).all()).results;
+  const a = area(request), pr = product(request), now = nowSec();
+  const rows = (await env.DB.prepare('SELECT * FROM notifications WHERE user_id = ?1 AND area = ?2 AND product = ?4 AND read_at IS NULL AND pushed_at IS NULL AND created_at > ?3 ORDER BY created_at LIMIT 5').bind(user.id, a, now - 86400, pr).all()).results;
   if (rows.length) await env.DB.prepare('UPDATE notifications SET pushed_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(rows.map((r) => r.id)), now).run();
   return json({ notifications: rows.map(out) }, 200, { 'Cache-Control': 'no-store' });
 }
