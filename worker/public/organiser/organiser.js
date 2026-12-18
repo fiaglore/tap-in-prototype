@@ -329,13 +329,25 @@ async function viewEvent(id, tab) {
       .concat([{ href: '/gate/', text: 'Open scanner' }]);
     const body = h('div', {});
     mount(main, layout(items, h('div', {},
-      h('div', { class: 'spread' },
-        h('div', {}, h('h1', { style: 'font-size:34px' }, data.event.name), h('p', { class: 'muted' }, [data.event.venue, data.event.city, data.event.starts_at && when(data.event.starts_at)].filter(Boolean).join(' \u00b7 '))),
-        // A private event with only free tickets has no sales page worth sharing: guests come in by invitation.
-        !office && (data.event.listed || data.tiers.some((t) => t.price_kobo > 0)) && h('button', { class: 'btn ghost small', type: 'button', onclick: () => copy(location.origin + '/e/?id=' + id, 'Sales page link copied') }, 'Copy sales page link')),
+      eventHero(data, office, id),
       body)));
     ({ overview: tabOverview, onsite: tabOnSite, checkin: tabCheckin, performance: tabPerformance, departments: tabDepartments, incidents: tabIncidents, access: tabTeamAccess, tickets: tabTickets, sales: tabSales, invites: tabInvites, people: owner ? tabPeople : tabPeopleReadOnly, attendees: tabAttendees, team: tabTeam, report: tabReport, guests: tabGuests, edit: tabEdit, visitors: tabVisitors, attendance: tabAttendance, gate: tabGate }[tab] || tabOverview)(body, data);
   } catch (ex) { fail(ex); }
+}
+
+// The heading of an event or office page in the fintech style: its name on a coloured card with how many have been seen so far.
+function eventHero(data, office, id) {
+  const st = data.stats || {};
+  const e = data.event;
+  const place = [e.venue, e.city, e.starts_at && when(e.starts_at)].filter(Boolean).join(' \u00b7 ');
+  // A private event with only free tickets has no sales page worth sharing: guests come in by invitation.
+  const share = !office && (e.listed || (data.tiers || []).some((t) => t.price_kobo > 0));
+  return h('div', { class: 'fin-hero compact' },
+    h('div', { class: 'fin-hero-top' }, h('h1', { class: 'fin-hero-label' }, e.name),
+      share ? h('button', { class: 'fin-hero-btn gate-hero-btn', type: 'button', onclick: () => copy(location.origin + '/e/?id=' + id, 'Sales page link copied') }, 'Copy link')
+        : office ? h('a', { class: 'fin-hero-btn', href: '/gate/' }, 'Open scanner') : null),
+    st.registered !== undefined && h('div', { class: 'fin-hero-num' }, String(st.checked_in || 0), h('small', {}, office ? ' seen' : ' checked in')),
+    h('div', { class: 'fin-hero-sub' }, [st.registered !== undefined ? `${st.registered} ${office ? 'with access' : 'registered'}` : '', place].filter(Boolean).join(' \u00b7 ')));
 }
 
 function barRows(rows, label, value, max) {
