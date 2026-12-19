@@ -38,7 +38,7 @@ await test('the icon and splash are generated, and the build publishes the APK w
   const wf = read('.github/workflows/mobile-support.yml');
   for (const w of ['mobile-support/**', 'support-latest', 'tap-in-support.apk', "github.ref == 'refs/heads/main'"]) assert.ok(wf.includes(w), w);
   assert.ok(!/esidence/.test(wf));
-  assert.ok(read('worker/public/admin/admin.js').includes('releases/download/support-latest/tap-in-support.apk'), 'the sign-in page links to the same file');
+  assert.ok(read('worker/public/admin/admin.js').includes('/download/tap-in-support.apk'), 'the sign-in page links to the same file');
 });
 await test('the sign-in is team-only, and the app and install links are not shown inside the app', () => {
   const js = read('worker/public/admin/admin.js');

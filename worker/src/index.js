@@ -34,6 +34,7 @@ import * as perfRoutes from './routes/performance.js';
 import { authenticateKey } from './routes/apikeys.js';
 import { flush as flushWebhooks } from './lib/outbound.js';
 import { withBrandMeta } from './lib/brand-meta.js';
+import { isApkPath, serveApk } from './lib/apk.js';
 import { remindAbsences, remindEvents, remindExpiring } from './lib/reminders.js';
 import { checkoutMode } from './lib/payments/provider.js';
 import { audience, routeByHost } from './lib/hosts.js';
@@ -449,6 +450,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/') && url.pathname !== '/api') {
+      if (isApkPath(url.pathname)) return serveApk(request, env);   // the Android apps, on every host
       const hop = routeByHost(request, env, url);
       if (hop) return withBrandMeta(request, env, await hop);
       // With payments off the vendor and till pages answer like any missing page.

@@ -101,7 +101,7 @@ await test('Residence can be installed from the web: a standalone manifest with 
 await test('the home-screen icons leave room around the artwork, and the landing page offers the Android app', () => {
   const script = read('worker/scripts/make-app-icons.cjs');
   assert.match(script, /shrink\(squarePlate, 0\.72\)/); assert.match(script, /shrink\(squarePlate, 0\.8\)/);
-  assert.match(read('worker/public/residence/index.html'), /releases\/download\/residence-latest\/tap-in-residence\.apk/);
+  assert.match(read('worker/public/residence/index.html'), /\/download\/tap-in-residence\.apk/);
   assert.match(read('.github/workflows/mobile-residence.yml'), /gh release (create|upload) residence-latest/);
 });
 await test('residents are offered notifications and install on their home screen; the Account tab of every side offers install', () => {
