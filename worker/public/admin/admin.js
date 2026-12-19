@@ -63,7 +63,7 @@ async function boot() {
 }
 const lockup = () => h('div', { class: 'brand-top', role: 'img', 'aria-label': 'Tap In Support' }, wordmarkText());
 // Get the app: install it from the browser, or download the Android app. Not shown inside the app itself.
-const APK = 'https://github.com/fiaglore/tap-in-prototype/releases/download/support-latest/tap-in-support.apk';
+const APK = '/download/tap-in-support.apk';
 function getTheApp() {
   if (document.documentElement.classList.contains('is-native')) return null;
   const T = window.TapInstall || {};
