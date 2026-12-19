@@ -287,7 +287,7 @@ await test('it asks for no camera and no location, because nothing in phases 1 a
   assert.doesNotMatch(m, /uses-feature/);
 });
 await test('it has its own icon and splash, build workflow and README', () => {
-  for (const f of ['assets/icon-only.png', 'assets/icon-foreground.png', 'assets/icon-background.png', 'assets/splash.png', 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', 'android/app/src/main/res/drawable/splash.png']) assert.ok(existsSync(join(root, 'mobile-residence/' + f)), f);
+  for (const f of ['assets/icon-only.png', 'assets/icon-foreground.png', 'assets/icon-background.png', 'assets/splash.png', 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', 'android/app/src/main/res/drawable/splash.xml', 'android/app/src/main/res/drawable-nodpi/splash_logo.png']) assert.ok(existsSync(join(root, 'mobile-residence/' + f)), f);
   assert.notDeepEqual(readFileSync(join(root, 'mobile-residence/assets/icon-only.png')), readFileSync(join(root, 'mobile-office/assets/icon-only.png')), 'not the Office icon');
   const wf = read('.github/workflows/mobile-residence.yml');
   assert.match(wf, /mobile-residence\/\*\*/); assert.match(wf, /tap-in-residence-android-debug/); assert.doesNotMatch(wf, /office/i);

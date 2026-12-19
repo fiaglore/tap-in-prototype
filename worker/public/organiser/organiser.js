@@ -99,20 +99,44 @@ function route() {
 }
 
 
-// Two-column layout: sidebar navigation on the left, content on the right (stacks on phones).
-// On a phone the sidebar becomes one drop-down menu instead of a strip you have to swipe along.
+// Two-column layout: sidebar navigation on the left, content on the right.
+// On a phone the sidebar becomes a slide-in side bar (the same pattern as the Support console): a menu button opens it,
+// a tap outside, a link or Escape closes it. Items may carry { group: 'Reports' } headings between links.
+const NAV_ICONS = {
+  back: 'M15 5l-7 7 7 7', list: 'M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16M14 10h5a1 1 0 0 1 1 1v10M3 21h18M8 8h2M8 12h2M8 16h2',
+  plus: 'M12 5v14M5 12h14', code: 'M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14', scan: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16',
+  home: 'M4 20V8l8-4 8 4v12M9 20v-5h6v5', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 19a5 5 0 0 0-3-4.6',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', door: 'M5 20V9a7 7 0 0 1 14 0v11M9 20v-8a3 3 0 0 1 6 0v8M3 20h18',
+  chart: 'M5 20V10M12 20V4M19 20v-7', note: 'M6 3h9l4 4v14H6zM9 12h7M9 16h5', ticket: 'M4 7h16v10H4zM4 11h16', key: 'M14 10a4 4 0 1 1-1.3-3M13 10H21M18 10v3',
+  cal: 'M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', dot: 'M12 12h.01'
+};
+function navIcon(text, href) {
+  const t = (text || '').toLowerCase();
+  const k = t.startsWith('\u2190') ? 'back' : t === 'your events' ? 'cal' : t === 'your offices' ? 'list' : /^new /.test(t) ? 'plus' : t === 'developers' ? 'code' : /scanner/.test(t) ? 'scan' : t === 'overview' ? 'home'
+    : /edit/.test(t) ? 'edit' : /visitor|who has access|add people|guest list|attendees|departments/.test(t) ? 'people' : /on site/.test(t) ? 'eye' : /check-in|door|gate/.test(t) ? 'door'
+    : /attendance|performance|report|sales/.test(t) ? 'chart' : /ticket|invite/.test(t) ? 'ticket' : /incident/.test(t) ? 'warn' : /access|key/.test(t) ? 'key' : 'dot';
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); path.setAttribute('d', NAV_ICONS[k]); svg.appendChild(path);
+  return h('span', { class: 'ni' }, svg);
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const o = document.querySelector('.org.drawer-open'); if (o) o.classList.remove('drawer-open'); } });
 function layout(items, content) {
-  const links = items.filter((i) => !i.label);
+  const links = items.filter((i) => i.href);
   const name = (items.find((i) => i.label) || {}).label;
-  const menu = h('select', { class: 'input side-select', 'aria-label': name ? 'Sections of ' + name : 'Sections',
-    onchange: (e) => { location.href = e.target.value; } },
-    links.map((i) => h('option', { value: i.href, selected: !!i.on }, i.text)));
-  return h('div', { class: 'org' },
-    h('nav', { class: 'side', 'aria-label': 'Sections' }, items.map((i) => i.label
-      ? h('p', { class: 'eyebrow side-label' }, i.label)
-      : h('a', { href: i.href, 'aria-current': i.on ? 'page' : null }, i.text))),
-    h('div', { class: 'side-phone' }, name && h('p', { class: 'eyebrow side-name' }, name), menu),
+  const here = (links.find((i) => i.on) || links[0] || {}).text;
+  const root = h('div', { class: 'org' });
+  const set = (v) => { root.classList.toggle('drawer-open', v); menuBtn.setAttribute('aria-expanded', String(v)); };
+  const menuBtn = h('button', { class: 'mb', type: 'button', 'aria-label': 'Open menu', 'aria-expanded': 'false', 'aria-controls': 'orgSide', onclick: () => set(true) });
+  menuBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>';
+  const nav = h('nav', { class: 'side', id: 'orgSide', 'aria-label': 'Sections' },
+    h('div', { class: 'side-brand' }, h('span', { class: 'wordmark' }, wordmarkText()), name && h('small', {}, name)),
+    items.map((i) => i.label ? h('p', { class: 'eyebrow side-label' }, i.label)
+      : i.group ? h('p', { class: 'eyebrow side-group' }, i.group)
+      : h('a', { href: i.href, 'aria-current': i.on ? 'page' : null, onclick: () => set(false) }, navIcon(i.text), h('span', {}, i.text.replace(/^\u2190\s*/, '')))));
+  root.append(nav, h('div', { class: 'side-scrim', onclick: () => set(false) }),
+    h('div', { class: 'side-phone' }, menuBtn, h('div', {}, name && h('small', {}, name), h('b', {}, here || 'Menu'))),
     h('div', { class: 'main' }, content));
+  return root;
 }
 const listNav = (on) => [{ href: '#/', text: OFFICE ? 'Your offices' : 'Your events', on: on === 'list' }, { href: '#/new', text: OFFICE ? 'New office' : 'New event', on: on === 'new' }, { href: '#/developers', text: 'Developers', on: on === 'dev' }, { href: '/gate/', text: 'Open scanner' }];
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -324,8 +348,11 @@ async function viewEvent(id, tab) {
       ? [['overview', 'Overview'], ['edit', 'Edit details'], ['visitors', 'Visitors'], ['onsite', 'On site now'], ['checkin', 'Self check-in'], ['attendance', 'Attendance'], ['performance', 'Performance'], ['people', 'Add people'], ['departments', 'Departments'], ['attendees', 'Who has access'], ['incidents', 'Incidents'], ['team', 'Door staff'], ['access', 'Team access'], ['report', 'Report'], ['gate', 'Doors & key']]
       : [['overview', 'Overview'], ['edit', 'Edit details'], ['tickets', 'Tickets'], ['sales', 'Sales & discounts'], ['guests', 'Guest list'], ['invites', 'Invite codes'], ['attendees', 'Attendees'], ['team', 'Gate team'], ['report', 'Report'], ['gate', 'Gate key & rules']];
     if (!tabs.some(([k]) => k === tab)) { location.replace(`#/e/${id}/${tabs[0][0]}`); return; }
+    const GROUPS = office
+      ? { overview: 'This office', attendance: 'Reports', people: 'Manage' }
+      : { overview: 'This event', guests: 'Guests', team: 'Day of' };
     const items = [{ href: '#/', text: OFFICE ? '\u2190 All offices' : '\u2190 All events' }, { label: data.event.name }]
-      .concat(tabs.map(([k, label]) => ({ href: `#/e/${id}/${k}`, text: label, on: tab === k })))
+      .concat(tabs.reduce((acc, [k, label]) => { if (owner && GROUPS[k]) acc.push({ group: GROUPS[k] }); acc.push({ href: `#/e/${id}/${k}`, text: label, on: tab === k }); return acc; }, []))
       .concat([{ href: '/gate/', text: 'Open scanner' }]);
     const body = h('div', {});
     mount(main, layout(items, h('div', {},
