@@ -21,3 +21,4 @@
 .notify-prefs td:not(:first-child){text-align:center}
 .notify-prefs input{width:18px;height:18px}
 @media (max-width:560px){.notify-panel{top:60px;right:8px;left:8px;width:auto}}
+.notify-mute{margin:2px 0 8px 14px;font-size:12px}

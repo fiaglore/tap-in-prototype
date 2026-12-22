@@ -179,3 +179,23 @@ body.fx main#main{animation-fill-mode:backwards}
 button.fin-hero-btn{border:0;font:700 15px var(--body);cursor:pointer}
 .org .main .card{border-radius:24px}
 .org .main .btn{border-radius:99px}
+
+/* Messages to attendees */
+.msg-list{display:grid;gap:10px}
+.msg-row{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:18px;border:1px solid var(--line);background:var(--card)}
+.msg-row>i{flex:none;width:34px;height:34px;border-radius:11px;background:var(--signal);opacity:.9}
+.msg-row>div{flex:1;min-width:0}.msg-row b{display:block}.msg-row span{display:block;font-size:12.5px;color:var(--muted)}
+.msg-row p{margin:6px 0 0;font-size:13.5px;overflow-wrap:anywhere}
+.msg-row em{font:600 12px var(--mono);font-style:normal;color:var(--signal);white-space:nowrap}
+.msg-form{margin-top:14px;display:grid;gap:4px}
+.msg-chips{display:flex;flex-wrap:wrap;gap:8px}
+.msg-chip{padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--muted);font:600 13.5px inherit;font-family:inherit;cursor:pointer}
+.msg-chip[aria-pressed="true"]{background:var(--signal);color:var(--ink);border-color:var(--signal)}
+.msg-chip:disabled{opacity:.4;cursor:not-allowed}
+.msg-how{display:grid;gap:8px;margin-top:6px}
+.msg-how label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-weight:600}
+.msg-how small{font-weight:400;color:var(--muted)}
+.msg-scrim{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:20px}
+.msg-dlg{width:min(420px,100%);border-radius:26px;background:var(--ink);color:var(--fg);border:1px solid var(--line);padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.msg-dlg h3{margin:0 0 8px}.msg-dlg p{margin:0 0 14px;color:var(--muted);overflow-wrap:anywhere}
+.msg-dlg-actions{display:grid;gap:8px}.msg-dlg small{display:block;margin-top:12px;text-align:center;color:var(--muted)}

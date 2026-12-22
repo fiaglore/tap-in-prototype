@@ -27,6 +27,7 @@ const safeUrl = (u) => (typeof u === 'string' && /^\/(?!\/)[\w\-./?=&#%]*$/.test
 
 // tell(env, ctx, userIds, { area, topic, kind, title, body, url, event_id, tag, dedupe_secs })
 //   area: 'app' (the attendee app) or 'console' (the organiser and Office consoles): which bell shows it.
+//   silent: in the bell only, no phone or browser alert.
 //   tag + dedupe_secs: skip if the same person already got this tag within that many seconds.
 export async function tell(env, ctx, userIds, m) {
   try {
@@ -43,7 +44,7 @@ export async function tell(env, ctx, userIds, m) {
     await env.DB.batch(targets.map((id) => env.DB.prepare(
       'INSERT INTO notifications (id, user_id, area, topic, kind, title, body, url, event_id, tag, created_at, product) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)'
     ).bind(newId(14), id, m.area === 'console' ? 'console' : 'app', m.topic, String(m.kind).slice(0, 60), String(m.title).slice(0, 120), m.body ? String(m.body).slice(0, 300) : null, safeUrl(m.url), m.event_id || null, m.tag || null, now, product)));
-    if (pushEnabled(env) || fcmEnabled(env)) {
+    if (!m.silent && (pushEnabled(env) || fcmEnabled(env))) {
       const wantPush = targets.filter((id) => prefs.get(id)?.push ?? 1);
       if (wantPush.length) {
         const job = pushTo(env, wantPush, now, m, product);
