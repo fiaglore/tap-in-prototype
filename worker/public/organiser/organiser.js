@@ -4,6 +4,7 @@ import { signInFlow } from '/js/auth-ui.js?v=2';
 import { qrSvg } from '/js/qr.js';
 import { mfaVerify } from '/js/mfa-ui.js';
 import { tabPerformance } from './performance.js';
+import { tabMessages } from './messages.js';
 import { developersPage, tabDepartments, tabCheckin, tabIncidents, tabOnSite, tabPeopleReadOnly, tabTeamAccess } from './office.js';
 
 const OFFICE = document.body.dataset.console === 'office';
@@ -112,7 +113,7 @@ const NAV_ICONS = {
 };
 function navIcon(text, href) {
   const t = (text || '').toLowerCase();
-  const k = t.startsWith('\u2190') ? 'back' : t === 'your events' ? 'cal' : t === 'your offices' ? 'list' : /^new /.test(t) ? 'plus' : t === 'developers' ? 'code' : /scanner/.test(t) ? 'scan' : t === 'overview' ? 'home'
+  const k = t.startsWith('\u2190') ? 'back' : t === 'your events' ? 'cal' : t === 'your offices' ? 'list' : /^new /.test(t) ? 'plus' : t === 'developers' ? 'code' : /scanner/.test(t) ? 'scan' : t === 'overview' ? 'home' : /^message/.test(t) ? 'chat'
     : /edit/.test(t) ? 'edit' : /visitor|who has access|add people|guest list|attendees|departments/.test(t) ? 'people' : /on site/.test(t) ? 'eye' : /check-in|door|gate/.test(t) ? 'door'
     : /attendance|performance|report|sales/.test(t) ? 'chart' : /ticket|invite/.test(t) ? 'ticket' : /incident/.test(t) ? 'warn' : /access|key/.test(t) ? 'key' : 'dot';
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -345,8 +346,8 @@ async function viewEvent(id, tab) {
     // Team members added by the owner see a smaller console: reports, and for security staff the on-site list and incidents.
     const memberTabs = [['attendance', 'Attendance'], ['performance', 'Performance'], ['people', 'Who has access'], ...(data.role === 'security' ? [['onsite', 'On site now']] : []), ['checkin', 'Self check-in'], ['incidents', 'Incidents']];
     const tabs = !owner ? memberTabs : office
-      ? [['overview', 'Overview'], ['edit', 'Edit details'], ['visitors', 'Visitors'], ['onsite', 'On site now'], ['checkin', 'Self check-in'], ['attendance', 'Attendance'], ['performance', 'Performance'], ['people', 'Add people'], ['departments', 'Departments'], ['attendees', 'Who has access'], ['incidents', 'Incidents'], ['team', 'Door staff'], ['access', 'Team access'], ['report', 'Report'], ['gate', 'Doors & key']]
-      : [['overview', 'Overview'], ['edit', 'Edit details'], ['tickets', 'Tickets'], ['sales', 'Sales & discounts'], ['guests', 'Guest list'], ['invites', 'Invite codes'], ['attendees', 'Attendees'], ['team', 'Gate team'], ['report', 'Report'], ['gate', 'Gate key & rules']];
+      ? [['overview', 'Overview'], ['edit', 'Edit details'], ['visitors', 'Visitors'], ['onsite', 'On site now'], ['checkin', 'Self check-in'], ['attendance', 'Attendance'], ['performance', 'Performance'], ['people', 'Add people'], ['departments', 'Departments'], ['attendees', 'Who has access'], ['incidents', 'Incidents'], ['messages', 'Message staff'], ['team', 'Door staff'], ['access', 'Team access'], ['report', 'Report'], ['gate', 'Doors & key']]
+      : [['overview', 'Overview'], ['edit', 'Edit details'], ['tickets', 'Tickets'], ['sales', 'Sales & discounts'], ['guests', 'Guest list'], ['invites', 'Invite codes'], ['attendees', 'Attendees'], ['messages', 'Messages'], ['team', 'Gate team'], ['report', 'Report'], ['gate', 'Gate key & rules']];
     if (!tabs.some(([k]) => k === tab)) { location.replace(`#/e/${id}/${tabs[0][0]}`); return; }
     const GROUPS = office
       ? { overview: 'This office', attendance: 'Reports', people: 'Manage' }
@@ -358,7 +359,7 @@ async function viewEvent(id, tab) {
     mount(main, layout(items, h('div', {},
       eventHero(data, office, id),
       body)));
-    ({ overview: tabOverview, onsite: tabOnSite, checkin: tabCheckin, performance: tabPerformance, departments: tabDepartments, incidents: tabIncidents, access: tabTeamAccess, tickets: tabTickets, sales: tabSales, invites: tabInvites, people: owner ? tabPeople : tabPeopleReadOnly, attendees: tabAttendees, team: tabTeam, report: tabReport, guests: tabGuests, edit: tabEdit, visitors: tabVisitors, attendance: tabAttendance, gate: tabGate }[tab] || tabOverview)(body, data);
+    ({ overview: tabOverview, onsite: tabOnSite, checkin: tabCheckin, performance: tabPerformance, departments: tabDepartments, incidents: tabIncidents, access: tabTeamAccess, tickets: tabTickets, sales: tabSales, invites: tabInvites, people: owner ? tabPeople : tabPeopleReadOnly, attendees: tabAttendees, messages: tabMessages, team: tabTeam, report: tabReport, guests: tabGuests, edit: tabEdit, visitors: tabVisitors, attendance: tabAttendance, gate: tabGate }[tab] || tabOverview)(body, data);
   } catch (ex) { fail(ex); }
 }
 
