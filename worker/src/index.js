@@ -44,6 +44,7 @@ import * as adminSupport from './routes/admin-support.js';
 import * as adminRequests from './routes/admin-requests.js';
 import * as adminOrders from './routes/admin-orders.js';
 import * as notice from './routes/notice.js';
+import * as messages from './routes/messages.js';
 import { purgeErrors, recordError } from './lib/errors.js';
 import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, REQUEST_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
@@ -196,6 +197,10 @@ const ROUTES = [
   ['POST', '/api/events/:id/people/profile', 'user', officeRoutes.setProfile],
   ['POST', '/api/events/:id/visitors/:guestId/checkout', 'user', officeRoutes.checkoutVisitor],
   ['GET', '/api/events/:id/on-site', 'user', officeRoutes.onSite],
+  ['GET', '/api/events/:id/messages/audiences', 'user', messages.listAudiences],
+  ['GET', '/api/events/:id/messages', 'user', messages.listMessages],
+  ['POST', '/api/events/:id/messages', 'user', messages.sendMessage],
+  ['POST', '/api/events/:id/messages/mute', 'user', messages.muteMessages],
   ['GET', '/api/events/:id/incidents', 'user', officeRoutes.listIncidents],
   ['GET', '/api/events/:id/incidents.csv', 'user', officeRoutes.incidentsCsv],
   ['POST', '/api/events/:id/incidents', 'user', officeRoutes.createIncident],

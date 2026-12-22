@@ -9,7 +9,7 @@ const native = () => document.documentElement.classList.contains('is-native');
 
 if (!document.getElementById('notify-css')) {
   const l = document.createElement('link');
-  l.id = 'notify-css'; l.rel = 'stylesheet'; l.href = '/css/notify.css?v=1';
+  l.id = 'notify-css'; l.rel = 'stylesheet'; l.href = '/css/notify.css?v=2';
   document.head.append(l);
 }
 
@@ -91,7 +91,7 @@ export function mountBell(slot, { into = false } = {}) {
         data.unread > 0 && h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { await post('/me/notifications/read', { all: true }).catch(() => {}); showList(); } }, 'Mark all read'),
         h('button', { class: 'btn ghost small', type: 'button', onclick: showPrefs }, 'Settings'))),
       data.notifications.length
-        ? h('ul', { class: 'notify-list' }, data.notifications.map((n) => h('li', {}, h('button', { class: 'notify-item' + (n.read ? '' : ' unread'), type: 'button', onclick: () => go(n) }, h('strong', {}, n.title), n.body && h('span', {}, n.body), h('time', {}, ago(n.at))))))
+        ? h('ul', { class: 'notify-list' }, data.notifications.map((n) => h('li', {}, h('button', { class: 'notify-item' + (n.read ? '' : ' unread'), type: 'button', onclick: () => go(n) }, h('strong', {}, n.title), n.body && h('span', {}, n.body), h('time', {}, ago(n.at))), n.kind === 'event.message' && n.event_id && h('button', { class: 'btn ghost small notify-mute', type: 'button', onclick: async (e) => { const b = e.currentTarget; const want = !n.muted; try { await post(`/events/${n.event_id}/messages/mute`, { muted: want }); data.notifications.forEach((x) => { if (x.event_id === n.event_id) x.muted = want; }); b.textContent = want ? 'Messages muted. Undo' : 'Mute messages from this event'; n.muted = want; toast(want ? 'Muted. You will not get more messages from this event.' : 'Unmuted'); } catch (ex) { toast(ex.message); } } }, n.muted ? 'Messages muted. Undo' : 'Mute messages from this event'))))
         : h('p', { class: 'notify-empty' }, 'Nothing yet. Check-ins, pass changes, ticket news and office alerts show up here.'));
   }
 
