@@ -88,6 +88,20 @@ await test('people who muted event alerts are not rung or filled (their prefs ar
   assert.equal(r.body.message.recipients, 0); assert.equal((await bell(f)).unread, 0);
 });
 
+await test('muting one event stops its messages (and only that event\'s); the bell shows the muted state; unmute brings it back', async () => {
+  const e3 = (await org.post('/api/events', { name: 'Mute Me', zones: ['Main'], tiers: [{ name: 'GA', zones: ['Main'], price_kobo: 0 }] })).body;
+  const mk = async (email) => { const f = await signIn(env, email, freshIp(), 'M'); const c = (await org.post(`/api/events/${e3.event.id}/invites`, { tier_id: e3.tiers[0].id, count: 1 })).body.codes[0]; await f.post('/api/claim', { code: c }); return f; };
+  const m1 = await mk('m1@msg.test'); const m2 = await mk('m2@msg.test');
+  assert.equal((await outsider.post(`/api/events/${e3.event.id}/messages/mute`, { muted: true })).status, 404);
+  assert.equal((await m1.post(`/api/events/${e3.event.id}/messages/mute`, { muted: true })).status, 200);
+  assert.equal((await org.get(`/api/events/${e3.event.id}/messages/audiences`)).body.audiences.find((a) => a.key === 'all').count, 1);
+  const r = await org.post(`/api/events/${e3.event.id}/messages`, { audience: 'all', title: 'Hi', body: 'Hello' });
+  assert.equal(r.body.message.recipients, 1); assert.equal((await bell(m1)).unread, 0); assert.equal((await bell(m2)).unread, 1);
+  assert.equal((await bell(m2)).notifications[0].muted, false); assert.equal((await bell(m2)).notifications[0].event_id, e3.event.id);
+  await m1.post(`/api/events/${e3.event.id}/messages/mute`, { muted: false });
+  assert.equal((await org.get(`/api/events/${e3.event.id}/messages/audiences`)).body.audiences.find((a) => a.key === 'all').count, 2);
+});
+
 group('Office: message staff');
 const boss = await signIn(env, 'boss@msg.test', freshIp(), 'Boss');
 const off = (await boss.post('/api/events', { kind: 'workplace', name: 'Acme HQ', require_photo: false, zones: ['Front'], tiers: [{ name: 'Staff', zones: ['Front'] }, { name: 'Contractor', zones: ['Front'] }] })).body;

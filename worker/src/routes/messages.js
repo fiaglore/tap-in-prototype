@@ -18,7 +18,7 @@ async function audiences(env, ev) {
   const tz = Number((await env.DB.prepare('SELECT tz_offset_min FROM events WHERE id = ?1').bind(ev.id).first())?.tz_offset_min || 0);
   const dayStart = Math.floor((now + tz * 60) / 86400) * 86400 - tz * 60;   // midnight today, office time
   const tiers = (await env.DB.prepare('SELECT id, name FROM tiers WHERE event_id = ?1 ORDER BY rowid').bind(ev.id).all()).results;
-  const base = `SELECT DISTINCT p.user_id AS uid FROM passes p JOIN users u ON u.id = p.user_id WHERE p.event_id = ?1 AND p.status = 'active' AND u.suspended_at IS NULL`;
+  const base = `SELECT DISTINCT p.user_id AS uid FROM passes p JOIN users u ON u.id = p.user_id WHERE p.event_id = ?1 AND p.status = 'active' AND u.suspended_at IS NULL AND NOT EXISTS (SELECT 1 FROM event_message_mutes mm WHERE mm.user_id = p.user_id AND mm.event_id = p.event_id)`;
   const defs = [{ key: 'all', label: office ? 'All staff and visitors' : 'Everyone with a pass', sql: base, args: [] }];
   for (const t of tiers) defs.push({ key: 'tier:' + t.id, label: t.name, sql: base + ' AND p.tier_id = ?2', args: [t.id] });
   if (office) {
@@ -95,4 +95,15 @@ async function emailAll(env, id, ev, ids, title, body) {
     }
     await env.DB.prepare('UPDATE event_messages SET emailed = ?2 WHERE id = ?1').bind(id, sent).run();
   } catch (err) { console.error('message email failed', err && err.message ? err.message : err); }
+}
+
+// POST /api/events/:id/messages/mute { muted }  (anyone with a pass: stop, or start again, hearing from this event or office)
+export async function muteMessages({ request, env, user, params }) {
+  const id = String(params.id).slice(0, 40);
+  const b = await readJson(request);
+  const has = await env.DB.prepare("SELECT 1 AS x FROM passes WHERE event_id = ?1 AND user_id = ?2 LIMIT 1").bind(id, user.id).first();
+  if (!has) throw new HttpError(404, 'not_found', 'Event not found.');
+  if (b.muted === false) await env.DB.prepare('DELETE FROM event_message_mutes WHERE user_id = ?1 AND event_id = ?2').bind(user.id, id).run();
+  else await env.DB.prepare('INSERT OR IGNORE INTO event_message_mutes (user_id, event_id, created_at) VALUES (?1, ?2, ?3)').bind(user.id, id, nowSec()).run();
+  return json({ muted: b.muted !== false });
 }

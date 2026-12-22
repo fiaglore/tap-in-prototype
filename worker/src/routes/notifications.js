@@ -10,14 +10,15 @@ const area = (request) => (areaOf(request) === 'console' ? 'console' : 'app');
 // Which Tap In app is asking (Events, Office or Residence): each bell shows only its own notifications.
 const product = (request) => { const p = request.headers.get('x-tap-in-product'); return p === 'residence' || p === 'business' ? p : 'app'; };
 const MAX_SUBS = 10;
-const out = (r) => ({ id: r.id, topic: r.topic, kind: r.kind, title: r.title, body: r.body, url: r.url, at: r.created_at, read: !!r.read_at });
+const out = (r) => ({ id: r.id, topic: r.topic, kind: r.kind, title: r.title, body: r.body, url: r.url, event_id: r.event_id, at: r.created_at, read: !!r.read_at });
 
 // GET /api/me/notifications
 export async function list({ request, env, user }) {
   const a = area(request), pr = product(request);
   const rows = (await env.DB.prepare('SELECT * FROM notifications WHERE user_id = ?1 AND area = ?2 AND product = ?3 ORDER BY created_at DESC LIMIT 50').bind(user.id, a, pr).all()).results;
   const unread = (await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ?1 AND area = ?2 AND product = ?3 AND read_at IS NULL').bind(user.id, a, pr).first()).n;
-  return json({ notifications: rows.map(out), unread }, 200, { 'Cache-Control': 'no-store' });
+  const muted = new Set((await env.DB.prepare('SELECT event_id FROM event_message_mutes WHERE user_id = ?1').bind(user.id).all()).results.map((r) => r.event_id));
+  return json({ notifications: rows.map((r) => ({ ...out(r), muted: muted.has(r.event_id) })), unread }, 200, { 'Cache-Control': 'no-store' });
 }
 
 // POST /api/me/notifications/read { ids: [...] } or { all: true }

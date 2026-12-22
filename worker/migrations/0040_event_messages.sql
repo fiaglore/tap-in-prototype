@@ -15,3 +15,11 @@ CREATE TABLE IF NOT EXISTS event_messages (
   created_at     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_event_messages_event ON event_messages (event_id, created_at DESC);
+
+-- A person can mute messages from one event or office without switching off all event alerts.
+CREATE TABLE IF NOT EXISTS event_message_mutes (
+  user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  event_id   TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, event_id)
+);
