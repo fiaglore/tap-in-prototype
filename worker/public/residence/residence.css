@@ -15,7 +15,7 @@
 .sec .card li{margin:3px 0}
 .steps{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:12px}
 .steps li{display:flex;gap:18px;align-items:flex-start;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--card)}
-.steps .n{font:700 14px var(--mono);color:var(--signal);padding-top:4px}
+.steps .n{font:700 14px var(--body);color:var(--signal);padding-top:4px}
 .word-demo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch;
   /* the two feature cards: a dark shade of the product colour, in light and dark mode alike */
   --f-bg:#3A1708;--f-bg2:#5C260D;--f-line:#82401B;--f-fg:#FFEDE0;--f-mute:#E8C3A8;--f-accent:#EE7A3A;--f-chip:rgba(238,122,58,.16)}
@@ -104,7 +104,7 @@ select.input{appearance:auto}
 .counter output{min-width:56px;text-align:center;font:800 36px var(--display)}
 .queue-note{padding:10px 12px;border-radius:12px;border:1px solid var(--warn);color:var(--fg);background:rgba(242,201,107,.12);font-size:14px}
 .logrow{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
-.logrow .t{font:600 12px var(--mono);color:var(--muted);min-width:46px}
+.logrow .t{font:600 12px var(--body);color:var(--muted);min-width:46px}
 .logrow .grow{min-width:0}
 .logrow b{display:block;overflow-wrap:anywhere}.logrow span.s{font-size:13px;color:var(--muted)}
 .chip.bad{color:var(--bad);border-color:var(--bad)}

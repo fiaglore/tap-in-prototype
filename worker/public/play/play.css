@@ -11,12 +11,12 @@
 .ev:hover,.ev:focus-visible{transform:translateY(-4px);border-color:#d25ee6;box-shadow:0 24px 60px -26px color-mix(in srgb,#d25ee6 70%,transparent);outline:none}
 .ev:hover::before,.ev:focus-visible::before{opacity:1}
 .date{display:grid;justify-items:center;align-content:center;width:68px;height:76px;border-radius:16px;background:linear-gradient(160deg,color-mix(in srgb,#d25ee6 55%,var(--plum)),var(--plum));color:#fff;text-align:center;box-shadow:0 10px 28px -12px color-mix(in srgb,#d25ee6 80%,transparent)}
-.date b{font:800 30px/1 var(--display)}.date small{font:700 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;opacity:.9}
+.date b{font:800 30px/1 var(--display)}.date small{font:700 11px var(--body);letter-spacing:.14em;text-transform:uppercase;opacity:.9}
 .date.tba b{font-size:20px;letter-spacing:-.02em}
 .ev h3{font:800 20px/1.15 var(--display);letter-spacing:-.01em}
 .ev .where{color:var(--muted);font-size:14px;margin-top:4px}
 .ev .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
-.ev .go{margin-left:auto;font:700 13px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:color-mix(in srgb,var(--fg) 85%,#d25ee6)}
+.ev .go{margin-left:auto;font:700 13px var(--body);letter-spacing:.08em;text-transform:uppercase;color:color-mix(in srgb,var(--fg) 85%,#d25ee6)}
 .ev:hover .go{color:var(--fg)}
 .emptybox{grid-column:1/-1;text-align:center;padding:48px 20px;border:1px dashed var(--line);border-radius:22px;background:var(--card-on)}
 .emptybox h3{font:800 22px var(--display)}

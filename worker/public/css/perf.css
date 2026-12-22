@@ -37,7 +37,7 @@
 .viz-root .legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px;border-radius:2px}
 .viz-root .chartbox{position:relative}
 .viz-root svg.plot{display:block;width:100%;overflow:visible}
-.viz-root svg.plot text{fill:var(--viz-ink2);font-size:11px;font-family:var(--mono)}
+.viz-root svg.plot text{fill:var(--viz-ink2);font-size:11px;font-family:var(--body)}
 .viz-root svg.plot .grid{stroke:var(--viz-grid);stroke-width:1}
 .viz-root svg.plot .axis{stroke:var(--viz-axis);stroke-width:1}
 .viz-root svg.plot .hair{stroke:var(--viz-axis);stroke-width:1}

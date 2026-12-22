@@ -11,6 +11,10 @@ One Cloudflare Worker serves both the website (`public/`) and the API (`/api/*`)
 
 The card design (colours, finish, pattern, name) is appearance only and is saved in the browser on that device, not on the server.
 
+
+### Fonts
+The site and all four apps (Tap In, Office, Residence, Support) share one type system, set once in `public/css/tapin.css`: **Zilla Slab** for headings (`--display`), **Public Sans** for everything else (`--body`), and **IBM Plex Mono** only where a code must be read exactly (`--mono`: one-time codes, invite codes, tokens, bulk lists). Small uppercase labels use Public Sans, not the monospace face. Every page loads the three families from Google Fonts with one link (the CSP already allows it); change a family in `tapin.css` and in those links together. The phone apps open the live site, so they pick it up with no app update. The lettering inside the logos is artwork and is not affected. `node test/fonts.mjs` checks that every page loads the new fonts, nothing still names the old ones, and monospace is only used for real codes.
+
 ## How codes are generated on the back end
 
 Everything random comes from the Workers Web Crypto source (`crypto.getRandomValues`), never `Math.random`. Nothing secret is stored in the clear: the database holds HMAC-SHA-256 hashes keyed with a server-only secret (`SECRET_PEPPER`), so a leaked database cannot be turned back into working codes or tested offline.

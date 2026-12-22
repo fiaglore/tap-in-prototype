@@ -51,7 +51,7 @@ body.fx main#main{animation-fill-mode:backwards}
   .side-phone{display:flex;align-items:center;gap:12px}
   .side-phone .mb{flex:none;width:44px;height:44px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);display:grid;place-items:center;padding:0;cursor:pointer}
   .side-phone .mb svg,.side .ni svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-  .side-phone small{display:block;font:600 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);overflow-wrap:anywhere}
+  .side-phone small{display:block;font:600 11px var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);overflow-wrap:anywhere}
   .side-phone b{display:block;font-size:17px}
   .side{position:fixed;top:0;left:0;bottom:0;z-index:60;width:min(300px,84vw);overflow-y:auto;box-sizing:border-box;border-radius:0 26px 26px 0;border-left:0;background:var(--ink);padding:max(18px,env(safe-area-inset-top)) 12px 18px;gap:2px;transform:translateX(-105%);visibility:hidden;transition:transform .22s ease,visibility .22s;box-shadow:12px 0 40px rgba(0,0,0,.35)}
   .org.drawer-open .side{transform:none;visibility:visible}
@@ -60,7 +60,7 @@ body.fx main#main{animation-fill-mode:backwards}
   .side-brand{display:block;margin:0 6px 12px}
   .side-brand svg.wm{height:38px;width:auto;fill:var(--fg)}.side-brand svg.wm.wm-biz{height:44px}
   .side-brand svg.wm .wm-n{fill:var(--signal)}.side-brand svg.wm .wm-cut{fill:var(--ink)}.side-brand svg.wm .wm-biz-text,.side-brand svg.wm .wm-res-text{fill:var(--signal)}
-  .side-brand small{display:block;margin-top:8px;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);overflow-wrap:anywhere}
+  .side-brand small{display:block;margin-top:8px;font:600 11px var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);overflow-wrap:anywhere}
   .side-label{display:none}
   .side a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:14px;font-size:15px}
   .side .ni{display:grid;flex:none;width:34px;height:34px;place-items:center;border-radius:11px;background:var(--card-on)}

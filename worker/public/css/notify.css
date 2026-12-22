@@ -11,7 +11,7 @@
 .notify-item.unread{background:var(--card-on)}
 .notify-item strong{display:block;font-size:14px}
 .notify-item span{display:block;color:var(--muted);font-size:13px;margin-top:2px}
-.notify-item time{display:block;color:var(--muted);font-size:12px;margin-top:4px;font-family:var(--mono)}
+.notify-item time{display:block;color:var(--muted);font-size:12px;margin-top:4px;font-family:var(--body);font-variant-numeric:tabular-nums}
 .notify-empty{padding:28px 14px;text-align:center;color:var(--muted)}
 .notify-prefs{padding:12px 14px;overflow:auto}
 .notify-prefs table{width:100%;border-collapse:collapse;font-size:14px}
