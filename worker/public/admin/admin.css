@@ -3,7 +3,7 @@ body{background:var(--ink);color:var(--fg);font-family:var(--body);margin:0}
 .adm{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:100dvh}
 .side{border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100dvh;box-sizing:border-box}
 .side .brand{font:800 18px var(--display);margin:0 6px 14px;display:flex;flex-direction:column;gap:2px}
-.side .brand small{font:600 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.side .brand small{font:600 11px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .side a.nav{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;color:var(--muted);text-decoration:none;font-weight:700;font-size:14px}
 .side a.nav[aria-current="page"]{background:var(--card-on);color:var(--fg)}
 .side a.nav:hover{color:var(--fg)}
@@ -106,7 +106,7 @@ td .btn,.actions .btn{white-space:nowrap}
   .tablewrap tr{display:block;padding:9px 0;border-top:1px solid var(--line)}
   .tablewrap tr:first-child{border-top:0}
   .tablewrap td{display:flex;justify-content:space-between;gap:12px;padding:2px 0;border:0;font-size:13px;text-align:right;overflow-wrap:anywhere}
-  .tablewrap td::before{content:attr(data-label);flex:none;color:var(--muted);font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;text-align:left;padding-top:2px}
+  .tablewrap td::before{content:attr(data-label);flex:none;color:var(--muted);font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase;text-align:left;padding-top:2px}
   .tablewrap td:empty{display:none}
   .tablewrap td .btn{margin-left:auto}
   /* the audit log: what happened on top, then who and when, then why */

@@ -4,7 +4,7 @@
   --fg:#FFFFFF; --muted:#C9B8D4; --signal:#B5A0CC; --plum:#6C4A6C; --ok:#7FE0B4; --warn:#F2C96B; --bad:#FF9AA8;
   --primary:#80619A; --card:rgba(58,38,61,.78); --card-on:rgba(181,160,204,.14);
   --ok-soft:rgba(127,224,180,.12); --bad-soft:rgba(255,154,168,.12); --glow:rgba(181,160,204,.28);
-  --display:"Inter","Segoe UI",system-ui,sans-serif; --body:"Inter","Segoe UI",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --display:"Zilla Slab",Rockwell,"Roboto Slab",Georgia,serif; --body:"Public Sans","Segoe UI",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
   color-scheme:dark;
 }
 :root[data-mode="light"]{
@@ -57,12 +57,12 @@ a{color:var(--signal)}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--signal);outline-offset:3px}
-h1,h2,h3{font-family:var(--display);letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1,h2,h3{font-family:var(--display);letter-spacing:-.005em;margin:0;text-wrap:balance}
 h1{font-weight:800;font-size:clamp(30px,6vw,52px);line-height:1.02}
 h2{font-weight:700;font-size:24px;line-height:1.15}
 h3{font-weight:700;font-size:16px}
 p{margin:0}
-.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.eyebrow{font-family:var(--body);font-weight:600;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .muted{color:var(--muted)}
 .mono{font-family:var(--mono)}
 .sr{position:absolute;left:-9999px}
@@ -145,7 +145,7 @@ html{overflow-x:clip}
 .svc-link:hover,.svc-link:focus-visible{background:var(--card-on)}
 .svc-link[aria-current="page"]{background:var(--card-on)}
 .svc-link[aria-current="page"] span{color:var(--signal)}
-.svc-title{margin:6px 4px 0;font:700 11px var(--mono,inherit);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.svc-title{margin:6px 4px 0;font:700 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .svc-group{display:grid;gap:8px;margin-top:4px;padding-top:6px;border-top:1px solid var(--line)}
 .svc-group .svc-link{border:1px solid var(--line)}
 @media(max-width:860px){
