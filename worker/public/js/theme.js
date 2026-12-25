@@ -17,7 +17,7 @@
   // deep links (#...), ?intro=0, and a repeat visit in the same tab; ?intro=1 plays it again.
   try {
     var path = location.pathname.replace(/^\/residence\/enter\/$/, '/enter/'), q = location.search;   // Tap In Residence's front door is /enter/ on its own host and /residence/enter/ everywhere else
-    if ((path === '/' || path === '/index.html' || path === '/enter/') && !location.hash && !/[?&]intro=0/.test(q)) {
+    if ((path === '/' || path === '/index.html' || path === '/enter/' || path === '/office/' || path === '/residence/') && !location.hash && !/[?&]intro=0/.test(q)) {
       var rm = path !== '/enter/' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;   // the app's front door always shows: Android's "remove animations" setting must not hide it
       var seen = false;
       try { seen = !!sessionStorage.getItem('tapin-intro'); } catch (e) {}
