@@ -36,6 +36,8 @@ function renderVisitor(d) {
       h('p', { class: 'eyebrow' }, 'Visitor pass'),
       h('h1', {}, e.name),
       place && h('p', { class: 'when' }, place)),
+    d.messages && d.messages.length > 0 && h('div', { class: 'card inv-msgs' }, h('h3', {}, 'Messages from the host'),
+      d.messages.map((m) => h('div', { class: 'inv-msg' }, h('b', {}, m.title), h('p', {}, m.body), h('small', {}, new Date(m.created_at * 1000).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' }))))),
     h('div', { class: 'card inv-card' },
       h('p', { class: 'dear' }, 'For ', h('strong', {}, g.name)),
       g.host && h('p', { class: 'party' }, 'Visiting ', h('strong', {}, g.host), g.purpose ? ` \u00b7 ${g.purpose}` : ''),

@@ -102,6 +102,33 @@ await test('muting one event stops its messages (and only that event\'s); the be
   assert.equal((await org.get(`/api/events/${e3.event.id}/messages/audiences`)).body.audiences.find((a) => a.key === 'all').count, 2);
 });
 
+group('Private event: invited guests with no account');
+await test('guests who said they are coming can be messaged; they read it on their invitation, no pass or app needed', async () => {
+  const pv = (await org.post('/api/events', { name: 'Ada & Tunde', zones: ['Hall'], tiers: [{ name: 'Guest', zones: ['Hall'] }] })).body;
+  const pid = pv.event.id, pt = pv.tiers[0].id;
+  const add = await org.post(`/api/events/${pid}/guests`, { tier_id: pt, guests: [{ name: 'Bola', contact: '+2348031110001', party_size: 2 }, { name: 'Chi', contact: 'chi@guest.test' }, { name: 'Dayo' }] });
+  assert.equal(add.status, 201, JSON.stringify(add.body));
+  const token = (g) => g.link.split('#')[1];
+  const [bola, chi, dayo] = add.body.guests || add.body.added;
+  const anon = client(env, freshIp());
+  assert.equal((await anon.post('/api/invitation/rsvp', { token: token(bola), response: 'yes', attending: 2 })).status, 200);
+  assert.equal((await anon.post('/api/invitation/rsvp', { token: token(chi), response: 'no' })).status, 200);
+  const a = (await org.get(`/api/events/${pid}/messages/audiences`)).body.audiences;
+  const n = (k) => a.find((x) => x.key === k).count;
+  assert.equal(n('g:yes'), 1); assert.equal(n('g:pending'), 1); assert.equal(n('g:no'), 1); assert.equal(n('g:all'), 3); assert.equal(n('all'), 0, 'nobody holds a pass');
+  const r = await org.post(`/api/events/${pid}/messages`, { audience: 'g:yes', title: 'Parking', body: 'Park at the school next door.', expect: 1 });
+  assert.equal(r.status, 201, JSON.stringify(r.body)); assert.equal(r.body.message.recipients, 1); assert.equal(r.body.message.guest, true);
+  const bolaView = (await anon.post('/api/invitation', { token: token(bola) })).body;
+  assert.equal(bolaView.messages.length, 1); assert.equal(bolaView.messages[0].title, 'Parking');
+  assert.equal((await anon.post('/api/invitation', { token: token(chi) })).body.messages.length, 0, 'only the group it was sent to');
+  assert.equal((await anon.post('/api/invitation', { token: token(dayo) })).body.messages.length, 0);
+  const list = (await org.get(`/api/events/${pid}/messages`)).body.messages[0];
+  assert.equal(list.recipients, 1); assert.equal(list.read, 1, 'opening the invitation counts as reading');
+  const share = (await org.get(`/api/events/${pid}/messages/${r.body.message.id}/share`)).body.guests;
+  assert.equal(share.length, 1); assert.equal(share[0].phone, '+2348031110001'); assert.match(share[0].link, /\/i\/#/);
+  assert.equal((await outsider.get(`/api/events/${pid}/messages/${r.body.message.id}/share`)).status, 404);
+});
+
 group('Office: message staff');
 const boss = await signIn(env, 'boss@msg.test', freshIp(), 'Boss');
 const off = (await boss.post('/api/events', { kind: 'workplace', name: 'Acme HQ', require_photo: false, zones: ['Front'], tiers: [{ name: 'Staff', zones: ['Front'] }, { name: 'Contractor', zones: ['Front'] }] })).body;

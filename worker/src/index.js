@@ -202,6 +202,7 @@ const ROUTES = [
   ['GET', '/api/events/:id/messages', 'user', messages.listMessages],
   ['POST', '/api/events/:id/messages', 'user', messages.sendMessage],
   ['POST', '/api/events/:id/messages/mute', 'user', messages.muteMessages],
+  ['GET', '/api/events/:id/messages/:messageId/share', 'user', messages.shareList],
   ['GET', '/api/events/:id/incidents', 'user', officeRoutes.listIncidents],
   ['GET', '/api/events/:id/incidents.csv', 'user', officeRoutes.incidentsCsv],
   ['POST', '/api/events/:id/incidents', 'user', officeRoutes.createIncident],

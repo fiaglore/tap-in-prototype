@@ -7,6 +7,7 @@ import { take } from '../lib/limits.js';
 import { tell } from '../lib/inbox.js';
 import { emailConfigured, sendEmail } from '../lib/otp-delivery.js';
 import { accessibleEvent, ownedEvent } from './events.js';
+import { inviteLinkToken } from '../lib/codes.js';
 
 export const MESSAGES_PER_DAY = 3;
 const EMAIL_CAP = 500;
@@ -30,6 +31,17 @@ async function audiences(env, ev) {
     defs.push({ key: 'checked_in', label: 'Checked in', args: [], sql: base + ` AND EXISTS (SELECT 1 FROM scans s WHERE s.pass_id = p.id AND s.result = 'granted')` });
     defs.push({ key: 'not_in', label: 'Not arrived yet', args: [], sql: base + ` AND NOT EXISTS (SELECT 1 FROM scans s WHERE s.pass_id = p.id AND s.result = 'granted')` });
   }
+  // Invited guests: people who answer through the link on their invitation and have no Tap In account (private events).
+  if (!office) {
+    const gbase = `SELECT g.id AS uid FROM guests g WHERE g.event_id = ?1 AND g.kind = 'invite' AND g.status = 'active'`;
+    const any = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM guests g WHERE g.event_id = ?1 AND g.kind = 'invite' AND g.status = 'active'`).bind(ev.id).first()).n;
+    if (any) {
+      defs.push({ key: 'g:yes', guest: true, label: 'Guests who are coming', args: [], sql: gbase + ` AND g.rsvp = 'yes'` });
+      defs.push({ key: 'g:pending', guest: true, label: 'Guests who have not replied', args: [], sql: gbase + ` AND g.rsvp = 'pending'` });
+      defs.push({ key: 'g:no', guest: true, label: 'Guests who cannot come', args: [], sql: gbase + ` AND g.rsvp = 'no'` });
+      defs.push({ key: 'g:all', guest: true, label: 'All invited guests', args: [], sql: gbase });
+    }
+  }
   return defs;
 }
 async function members(env, ev, def) {
@@ -41,7 +53,7 @@ export async function listAudiences({ env, user, params }) {
   const ev = await accessibleEvent(env, user, params.id);
   const defs = await audiences(env, ev);
   const out = [];
-  for (const d of defs) out.push({ key: d.key, label: d.label, count: (await members(env, ev, d)).length });
+  for (const d of defs) out.push({ key: d.key, label: d.label, guest: !!d.guest, count: (await members(env, ev, d)).length });
   return json({ audiences: out, per_day: MESSAGES_PER_DAY, email_ready: emailConfigured(env) });
 }
 
@@ -52,7 +64,8 @@ export async function listMessages({ env, user, params }) {
   const read = new Map((await env.DB.prepare(
     `SELECT tag, COUNT(*) AS n FROM notifications WHERE event_id = ?1 AND tag LIKE 'msg:%' AND read_at IS NOT NULL GROUP BY tag`
   ).bind(ev.id).all()).results.map((r) => [r.tag, r.n]));
-  return json({ messages: rows.map((r) => ({ ...r, read: read.get('msg:' + r.id) || 0 })), per_day: MESSAGES_PER_DAY });
+  const seen = new Map((await env.DB.prepare('SELECT mg.message_id AS id, COUNT(mg.seen_at) AS n FROM event_message_guests mg JOIN event_messages m ON m.id = mg.message_id WHERE m.event_id = ?1 GROUP BY mg.message_id').bind(ev.id).all()).results.map((r) => [r.id, r.n]));
+  return json({ messages: rows.map((r) => ({ ...r, read: (read.get('msg:' + r.id) || 0) + (seen.get(r.id) || 0) })), per_day: MESSAGES_PER_DAY });
 }
 
 // POST /api/events/:id/messages { audience, title, body, push?, email?, expect? }  (owner only)
@@ -73,17 +86,21 @@ export async function sendMessage({ request, env, user, params, ctx }) {
   const id = newId(12);
   const push = b.push === false ? 0 : 1;
   const wantEmail = b.email === true && emailConfigured(env);
-  const delivered = await tell(env, ctx, ids, {
+  const delivered = def.guest ? ids.length : await tell(env, ctx, ids, {
     area: 'app', topic: office ? 'business' : 'events', kind: 'event.message', event_id: ev.id, tag: 'msg:' + id, dedupe_secs: 1,
     title: `${ev.name}: ${title}`.slice(0, 120), body, url: '/app/#passes', silent: !push
   });
   await env.DB.prepare('INSERT INTO event_messages (id, event_id, sender, audience, audience_label, title, body, push, email, recipients, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)')
-    .bind(id, ev.id, user.email || user.phone || user.id, def.key, def.label, title, body, push, wantEmail ? 1 : 0, delivered, nowSec()).run();
+    .bind(id, ev.id, user.email || user.phone || user.id, def.key, def.label, title, body, def.guest ? 0 : push, wantEmail ? 1 : 0, delivered, nowSec()).run();
+  if (def.guest) {
+    // Guests have no inbox: the message waits on their own invitation page.
+    await env.DB.prepare('INSERT INTO event_message_guests (message_id, guest_id) SELECT ?1, value FROM json_each(?2)').bind(id, JSON.stringify(ids)).run();
+  }
   if (wantEmail) {
-    const job = emailAll(env, id, ev, ids.slice(0, EMAIL_CAP), title, body);
+    const job = (def.guest ? emailGuests : emailAll)(env, id, ev, ids.slice(0, EMAIL_CAP), title, body, new URL(request.url).origin);
     if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
   }
-  return json({ message: { id, recipients: delivered, audience_label: def.label, email: wantEmail ? 1 : 0, email_ready: emailConfigured(env) } }, 201);
+  return json({ message: { id, recipients: delivered, audience_label: def.label, guest: !!def.guest, email: wantEmail ? 1 : 0, email_ready: emailConfigured(env) } }, 201);
 }
 
 async function emailAll(env, id, ev, ids, title, body) {
@@ -106,4 +123,30 @@ export async function muteMessages({ request, env, user, params }) {
   if (b.muted === false) await env.DB.prepare('DELETE FROM event_message_mutes WHERE user_id = ?1 AND event_id = ?2').bind(user.id, id).run();
   else await env.DB.prepare('INSERT OR IGNORE INTO event_message_mutes (user_id, event_id, created_at) VALUES (?1, ?2, ?3)').bind(user.id, id, nowSec()).run();
   return json({ muted: b.muted !== false });
+}
+
+// The same message by email to guests whose contact is an email address, with their own invitation link.
+async function emailGuests(env, id, ev, ids, title, body, origin) {
+  try {
+    const rows = (await env.DB.prepare("SELECT id, contact FROM guests WHERE contact LIKE '%@%' AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(ids)).all()).results;
+    let sent = 0;
+    for (const r of rows) {
+      try { await sendEmail(env, r.contact, `${ev.name}: ${title}`, `${body}\n\nYour invitation: ${origin}/i/#${await inviteLinkToken(env.SECRET_PEPPER, r.id)}\n\n(Sent by the host of ${ev.name} through Tap In.)`); sent++; } catch { /* one bad address must not stop the rest */ }
+    }
+    await env.DB.prepare('UPDATE event_messages SET emailed = ?2 WHERE id = ?1').bind(id, sent).run();
+  } catch (err) { console.error('guest message email failed', err && err.message ? err.message : err); }
+}
+
+// GET /api/events/:id/messages/:messageId/share  (owner): for a message to invited guests, who has a phone number, with their invitation link,
+// so the host can also pass it on by WhatsApp or text (there is no SMS service behind Tap In).
+export async function shareList({ request, env, user, params }) {
+  const ev = await ownedEvent(env, user, params.id);
+  const origin = new URL(request.url).origin;
+  const rows = (await env.DB.prepare(
+    `SELECT g.id, g.name, g.contact FROM event_message_guests mg JOIN guests g ON g.id = mg.guest_id JOIN event_messages m ON m.id = mg.message_id
+     WHERE m.id = ?1 AND m.event_id = ?2 ORDER BY g.name`
+  ).bind(String(params.messageId).slice(0, 40), ev.id).all()).results;
+  const out = [];
+  for (const g of rows) out.push({ name: g.name, phone: g.contact && !g.contact.includes('@') ? g.contact : null, email: g.contact && g.contact.includes('@') ? g.contact : null, link: `${origin}/i/#${await inviteLinkToken(env.SECRET_PEPPER, g.id)}` });
+  return json({ guests: out });
 }
