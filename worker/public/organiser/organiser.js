@@ -91,6 +91,7 @@ function viewSignIn(appUser = null) {
 
 function route() {
   stopTimer();
+  window.scrollTo(0, 0);   // a new page starts at the top, not wherever the last one was scrolled to
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
   if (!parts.length) return viewEvents();
   if (parts[0] === 'new') return viewNew('', undefined, OFFICE);
@@ -943,7 +944,7 @@ async function tabGuests(body, data) {
     const r = await get(`/events/${id}/guests`);
     all = r.guests;
     const s = r.summary;
-    mount(summary, h('div', { class: 'grid cols' },
+    mount(summary, h('div', { class: 'grid cols', style: 'margin-top:22px' },
       [['Invitations', `${s.invitations}`, `${s.invited_people} ${s.invited_people === 1 ? 'person' : 'people'}`, true],
        ['Coming', `${s.yes}`, `${s.yes_people} ${s.yes_people === 1 ? 'person' : 'people'}`],
        ['Can’t come', `${s.no}`, ''],
@@ -967,7 +968,7 @@ async function tabGuests(body, data) {
     });
     const tabs = [['all', 'All'], ['invite', 'Invitations'], ['yes', 'Coming'], ['pending', 'No reply'], ['import', 'Imported'], ['band', 'Wristbands'], ['arrived', 'Arrived']];
     mount(listBox,
-      h('div', { class: 'spread', style: 'margin-top:22px;gap:10px;flex-wrap:wrap' },
+      h('div', { class: 'spread', style: 'gap:10px;flex-wrap:wrap' },
         h('div', { class: 'row' }, tabs.map(([k, l]) => h('button', { class: 'btn small ' + (filter === k ? 'primary' : 'ghost'), type: 'button', onclick: () => { filter = k; drawList(); } }, l))),
         h('input', { class: 'input', style: 'max-width:240px', type: 'search', placeholder: 'Search name, table or code', value: search, 'aria-label': 'Search guests', oninput: (e) => { search = e.target.value; const pos = e.target.selectionStart; drawList(); const el = listBox.querySelector('input[type=search]'); el.focus(); el.setSelectionRange(pos, pos); } })),
       rows.length
@@ -987,7 +988,7 @@ async function tabGuests(body, data) {
                   try { await post(`/events/${id}/guests/${g.id}/revoke`, {}); toast('Cancelled'); load(); } catch (ex) { toast(ex.message); }
                 } }, 'Cancel')))))),
             rows.length > 1000 && h('p', { class: 'hint' }, `Showing the first 1,000 of ${rows.length}. Search to narrow it down.`))
-        : h('p', { class: 'muted', style: 'margin-top:12px' }, all.length ? 'Nobody matches.' : 'No guests yet. Invite people above, or import a list.'),
+        : h('p', { class: 'muted', style: 'margin-top:12px' }, all.length ? 'Nobody matches.' : 'No guests yet. Invite people below, or import a list.'),
       all.some((g) => g.kind === 'invite' && g.status === 'active') && h('button', { class: 'btn ghost small', style: 'margin-top:10px', type: 'button', onclick: () => {
         const lines = [['Name', 'Phone or email', 'Party size', 'Table', 'Reply', 'Invitation link'].join(',')]
           .concat(all.filter((g) => g.kind === 'invite' && g.status === 'active').map((g) => [g.name, g.contact, g.party_size, g.table_label, g.rsvp, g.link].map(csvCell).join(',')));
@@ -1099,8 +1100,9 @@ async function tabGuests(body, data) {
     h('p', { class: 'muted', style: 'margin-top:4px' }, 'A physical way in instead of a phone or paper ticket, made only for confirmed guests: people who replied Yes, hold a Tap In pass, or hold an imported ticket. Each person gets their own wristband with their name, so a party of 3 gets 3. Once someone has wristbands, their phone invitation or pass stops opening the gate, so nobody gets in twice.'),
     wbBox, wbOut);
 
-  body.append(summary,
-    h('div', { class: 'grid two', style: 'margin-top:14px' },
+  // The guest list comes first; the totals and the forms to add people sit below it.
+  body.append(listBox, summary,
+    h('div', { class: 'grid two', style: 'margin-top:22px' },
       h('form', { class: 'card', onsubmit: async (e) => {
         e.preventDefault();
         const guests = invLines.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
@@ -1150,8 +1152,7 @@ async function tabGuests(body, data) {
         h('div', { class: 'field' }, h('label', { for: 'il' }, 'Or paste the list (a header row with "code", "name" and "ticket type" helps)'), impText),
         h('p', { class: 'hint' }, 'Codes are stored scrambled. A ticket type in the list that matches one of yours by name is used; otherwise the one chosen above.'),
         h('div', { style: 'margin-top:12px' }, impBtn), impOut)),
-    wbCard,
-    listBox);
+    wbCard);
   try { await load(); } catch (ex) { mount(summary, h('div', { class: 'error' }, ex.message)); }
   loadWb();
 }
