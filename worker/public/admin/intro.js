@@ -1,10 +1,10 @@
-// Tap In Support: the app's first screen, "Tap to enter", in the console's lime-on-meadow colours. Phone app only (?source=supportapp),
+// Tap In Support: the first screen, "Tap to enter", in the console's lime-on-meadow colours. In the phone app and on the website,
 // once per visit; Skip and Escape go straight in. The console behind it loads as normal.
 (function () {
   'use strict';
   var q = location.search, app = /[?&]source=supportapp\b/.test(q);
   try { if (app) localStorage.setItem('tapin.supportapp', '1'); else if (localStorage.getItem('tapin.supportapp') === '1') app = true; } catch (e) {}
-  if (!app || /[?&]intro=0/.test(q)) return;
+  if (/[?&]intro=0/.test(q)) return;
   try { if (sessionStorage.getItem('tapin-intro') && !/[?&]intro=1/.test(q)) return; sessionStorage.setItem('tapin-intro', String(Date.now())); } catch (e) {}
   var css = document.createElement('style');
   css.textContent = [
