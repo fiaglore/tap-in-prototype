@@ -274,7 +274,7 @@ export async function invitationFor(request, env, token) {
   const ok = t && safeEqual(await inviteLinkMac(env.SECRET_PEPPER, t.id), t.mac);
   const g = ok
     ? await env.DB.prepare(
-        `SELECT g.id, g.name, g.party_size, g.table_label, g.rsvp, g.attending, g.status, g.kind, g.host, g.purpose, g.valid_from, g.valid_until,
+        `SELECT g.id, g.event_id, g.name, g.party_size, g.table_label, g.rsvp, g.attending, g.status, g.kind, g.host, g.purpose, g.valid_from, g.valid_until,
           e.name AS event_name, e.venue, e.city, e.starts_at, e.allow_reentry, e.kind AS event_kind, t.name AS tier
          FROM guests g JOIN events e ON e.id = g.event_id JOIN tiers t ON t.id = g.tier_id WHERE g.id = ?1 AND g.kind IN ('invite', 'visitor')`
       ).bind(t.id).first()
@@ -297,7 +297,14 @@ export const entryOpen = (g, now = nowSec()) => { const at = entryOpensAt(g); re
 
 const invitationOut = async (env, g) => {
   const open = entryOpen(g);
+  let messages = [];
+  if (g.kind === 'invite') {
+    // What the host has sent this guest. Opening the page counts as reading it.
+    messages = (await env.DB.prepare('SELECT m.title, m.body, m.created_at FROM event_message_guests mg JOIN event_messages m ON m.id = mg.message_id WHERE mg.guest_id = ?1 ORDER BY m.created_at DESC LIMIT 10').bind(g.id).all()).results;
+    if (messages.length) await env.DB.prepare('UPDATE event_message_guests SET seen_at = ?2 WHERE guest_id = ?1 AND seen_at IS NULL').bind(g.id, nowSec()).run();
+  }
   return {
+    messages,
     kind: g.kind,
     event: { name: g.event_name, venue: g.venue, city: g.city, starts_at: g.starts_at, reentry: !!g.allow_reentry, kind: g.event_kind },
     guest: { name: g.name, party_size: g.party_size, table: g.table_label, tier: g.tier, rsvp: g.rsvp, attending: g.attending, host: g.host, purpose: g.purpose, valid_from: g.valid_from, valid_until: g.valid_until },

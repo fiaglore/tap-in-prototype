@@ -4,7 +4,7 @@ import { signInFlow } from '/js/auth-ui.js?v=2';
 import { qrSvg } from '/js/qr.js';
 import { mfaVerify } from '/js/mfa-ui.js';
 import { tabPerformance } from './performance.js';
-import { tabMessages } from './messages.js';
+import { tabMessages } from './messages.js?v=3';
 import { developersPage, tabDepartments, tabCheckin, tabIncidents, tabOnSite, tabPeopleReadOnly, tabTeamAccess } from './office.js';
 
 const OFFICE = document.body.dataset.console === 'office';
