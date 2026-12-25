@@ -5,6 +5,7 @@ import { HttpError, cleanText, newId, nowSec } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { take } from '../lib/limits.js';
 import { tell } from '../lib/inbox.js';
+import { pushEnabled, wake } from '../lib/push.js';
 import { emailConfigured, sendEmail } from '../lib/otp-delivery.js';
 import { accessibleEvent, ownedEvent } from './events.js';
 import { inviteLinkToken } from '../lib/codes.js';
@@ -91,10 +92,14 @@ export async function sendMessage({ request, env, user, params, ctx }) {
     title: `${ev.name}: ${title}`.slice(0, 120), body, url: '/app/#passes', silent: !push
   });
   await env.DB.prepare('INSERT INTO event_messages (id, event_id, sender, audience, audience_label, title, body, push, email, recipients, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)')
-    .bind(id, ev.id, user.email || user.phone || user.id, def.key, def.label, title, body, def.guest ? 0 : push, wantEmail ? 1 : 0, delivered, nowSec()).run();
+    .bind(id, ev.id, user.email || user.phone || user.id, def.key, def.label, title, body, push, wantEmail ? 1 : 0, delivered, nowSec()).run();
   if (def.guest) {
     // Guests have no inbox: the message waits on their own invitation page.
     await env.DB.prepare('INSERT INTO event_message_guests (message_id, guest_id) SELECT ?1, value FROM json_each(?2)').bind(id, JSON.stringify(ids)).run();
+    if (push && pushEnabled(env)) {
+      const job = wakeGuests(env, ids);
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+    }
   }
   if (wantEmail) {
     const job = (def.guest ? emailGuests : emailAll)(env, id, ev, ids.slice(0, EMAIL_CAP), title, body, new URL(request.url).origin);
@@ -149,4 +154,18 @@ export async function shareList({ request, env, user, params }) {
   const out = [];
   for (const g of rows) out.push({ name: g.name, phone: g.contact && !g.contact.includes('@') ? g.contact : null, email: g.contact && g.contact.includes('@') ? g.contact : null, link: `${origin}/i/#${await inviteLinkToken(env.SECRET_PEPPER, g.id)}` });
   return json({ guests: out });
+}
+
+// Wake the browsers of guests who turned alerts on from their invitation page. The push carries no text: their service worker asks for it.
+async function wakeGuests(env, ids) {
+  try {
+    const now = nowSec();
+    const subs = (await env.DB.prepare('SELECT id, endpoint, fail_count FROM guest_push WHERE guest_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids)).all()).results;
+    await Promise.all(subs.map(async (s) => {
+      const status = await wake(env, s, now);
+      if (status >= 200 && status < 300) await env.DB.prepare('UPDATE guest_push SET fail_count = 0 WHERE id = ?1').bind(s.id).run();
+      else if (status === 404 || status === 410 || s.fail_count >= 4) await env.DB.prepare('DELETE FROM guest_push WHERE id = ?1').bind(s.id).run();
+      else await env.DB.prepare('UPDATE guest_push SET fail_count = fail_count + 1 WHERE id = ?1').bind(s.id).run();
+    }));
+  } catch (err) { console.error('guest push failed', err && err.message ? err.message : err); }
 }

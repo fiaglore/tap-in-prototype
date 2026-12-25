@@ -28,3 +28,5 @@
 .inv-msgs{margin-bottom:14px;border-color:var(--signal)}
 .inv-msg{padding:10px 0;border-top:1px solid var(--line)}.inv-msg:first-of-type{border-top:0}
 .inv-msg p{margin:4px 0;overflow-wrap:anywhere}.inv-msg small{color:var(--muted)}
+.inv-alerts{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}.inv-alerts .hint{margin:2px 0 0}.inv-alerts .error{flex:1}
+.inv-alerts .btn{flex:none;white-space:nowrap}
