@@ -502,7 +502,7 @@ function showPass(p) {
       h('button', { class: 'btn small primary', style: 'margin-top:8px', type: 'button', onclick: async () => { try { if (await ensurePhoto()) { toast('Photo saved'); close(); render(); } } catch (ex) { toast(ex.message); } } }, 'Add my photo')),
     qrBox, countdown, tokenEl,
     h('div', { class: 'zones', style: 'margin-top:12px;justify-content:center' }, p.zones.map((z) => h('span', { class: 'chip' }, z))),
-    note, copyBtn, walletButtons(p), p.event.kind === 'event' && transferBox(p, close));
+    note, copyBtn, p.event.kind === 'event' && p.event.starts_at && h('a', { class: 'btn ghost small', style: 'margin-top:10px', href: `/api/public/events/${p.event.id}/calendar.ics`, download: 'tap-in-event.ics' }, 'Add to calendar'), walletButtons(p), p.event.kind === 'event' && transferBox(p, close));
   document.body.style.overflow = 'hidden';
   document.body.append(overlay);
   overlay.querySelector('button').focus();

@@ -597,7 +597,10 @@ async function tabTickets(body, data) {
   const secure = h('input', { type: 'checkbox', checked: data.event.secure_qr, onchange: async (e) => {
     try { await patch('/events/' + id, { secure_qr: e.target.checked }); toast('Saved'); } catch (ex) { e.target.checked = !e.target.checked; toast(ex.message); }
   } });
-  body.append(
+  const waitBox = h('div', {});
+  get(`/events/${id}/waitlist`).then((w) => { if (w.total) waitBox.append(h('div', { class: 'notice', style: 'margin-bottom:14px' }, h('b', {}, `${w.total} ${w.total === 1 ? 'person is' : 'people are'} on a waiting list. `),
+    w.tiers.filter((t) => t.waiting).map((t) => `${t.name}: ${t.waiting}${t.told ? ` (${t.told} told)` : ''}`).join(' \u00b7 '), h('div', { class: 'hint' }, 'Raise a limit or cancel an unused invite and the first people waiting are told straight away. They still have to buy, so a place is not held for them.'))); }).catch(() => {});
+  body.append(waitBox,
     h('div', { class: 'card' }, h('h3', {}, 'Ticket types'),
       h('p', { class: 'hint', style: 'margin:4px 0 8px' }, 'A limit is the most tickets that can be issued (cancelled invites free their place). Price changes apply to tickets sold from now on.'),
       h('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Per person is the most one buyer can take of a type: 2 is usual, and a group type can allow up to 5. To sell in waves (early bird, then regular), give each type its own start and end, or set a type to open when an earlier one sells out. Leave the dates blank to sell any time the event is on sale.'),

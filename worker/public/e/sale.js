@@ -2,7 +2,7 @@
 // Free tickets are claimed straight away. Paid tickets go to the payment provider's checkout and arrive only when the
 // provider confirms payment to our server (never because the browser came back), so this page waits and asks the server.
 import { h, mount, toast, when } from '/js/dom.js';
-import { get, post, put } from '/js/api.js';
+import { get, post, put, del } from '/js/api.js';
 import { selfieModal } from '/js/selfie.js';
 import { signInFlow } from '/js/auth-ui.js';
 
@@ -34,7 +34,7 @@ function confirmed(tierName, extraCodes) {
 // reason is shown under the ticket type that was being bought.
 async function backToTickets(ev, tierId, message, qty) {
   let fresh = ev;
-  try { fresh = await get(`/public/events/${ev.event.id}`); } catch { /* keep what we had */ }
+  try { fresh = await get(`/public/events/${ev.event.id}`); fresh.waiting = ev.waiting || []; } catch { /* keep what we had */ }
   tierPage(fresh, { tierId, message, qty });
 }
 
@@ -141,6 +141,25 @@ async function shareEvent(e) {
   try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast(url); }
 }
 
+// Sold out: join the waiting list, or leave it. Signing in is asked for only when joining.
+function waitButton(ev, t) {
+  const on = (ev.waiting || []).includes(t.id);
+  const b = h('button', { class: 'btn small ' + (on ? 'ghost' : 'primary'), type: 'button' }, on ? 'On the waiting list. Leave' : 'Join the waiting list');
+  const run = async () => {
+    try {
+      if (on) await del(`/public/events/${ev.event.id}/waitlist?tier_id=${t.id}`); else await post(`/public/events/${ev.event.id}/waitlist`, { tier_id: t.id });
+      ev.waiting = on ? ev.waiting.filter((x) => x !== t.id) : [...(ev.waiting || []), t.id];
+      toast(on ? 'You left the waiting list' : 'You are on the waiting list. We will tell you if a ticket opens up.');
+      tierPage(ev);
+    } catch (ex) {
+      if (ex.status === 401) signInFlow(root, { title: 'Join the waiting list', lede: 'We need a phone number or email so we can tell you if a ticket opens up.', onDone: () => { loadAndShow(); } });
+      else { b.disabled = false; toast(ex.message); }
+    }
+  };
+  b.addEventListener('click', () => { b.disabled = true; run(); });
+  return b;
+}
+
 function tierPage(ev, notice = null) {
   document.title = ev.event.name + ' · Tap In';
   const when_ = [ev.event.venue, ev.event.city, ev.event.starts_at && when(ev.event.starts_at)].filter(Boolean).join(' · ');
@@ -148,6 +167,7 @@ function tierPage(ev, notice = null) {
     isDemo() && h('p', { class: 'eyebrow' }, 'Demo checkout — no real payment is taken'),
     h('h1', { style: 'font-size:30px;margin-top:4px' }, ev.event.name),
     when_ && h('p', { class: 'muted', style: 'margin-top:4px' }, when_),
+    ev.event.starts_at && h('a', { class: 'btn ghost small', style: 'margin-top:10px;margin-right:8px', href: `/api/public/events/${ev.event.id}/calendar.ics`, download: 'tap-in-event.ics' }, 'Add to calendar'),
     window.TapInNative && h('button', { class: 'btn ghost small sharebtn', type: 'button', onclick: () => shareEvent(ev.event) }, 'Share this event'),
     ev.event.sales === 'upcoming' && h('div', { class: 'notice warn', style: 'margin-top:14px' }, 'Tickets are not on sale yet' + (ev.event.sales_start ? '. Sales open ' + when(ev.event.sales_start) + '.' : '.')),
     ev.event.sales === 'closed' && h('div', { class: 'notice warn', style: 'margin-top:14px' }, 'Ticket sales for this event have closed.'),
@@ -166,7 +186,7 @@ function tierPage(ev, notice = null) {
         h('div', { class: 'row', style: 'justify-content:space-between' },
           h('div', {}, h('div', { style: 'font-weight:700' }, t.name),
             h('div', { class: 'muted' }, naira(t.price_kobo)),
-            t.sold_out ? h('div', { class: 'chip bad', style: 'margin-top:6px' }, 'Sold out')
+            t.sold_out ? h('div', { class: 'row', style: 'margin-top:6px;gap:8px;flex-wrap:wrap' }, h('span', { class: 'chip bad' }, 'Sold out'), ev.event.sales !== 'closed' && waitButton(ev, t))
               : wave ? h('div', { class: 'chip', style: 'margin-top:6px' }, wave)
               : t.left !== null && t.left > 0 && h('div', { class: 'chip', style: 'margin-top:6px' }, 'Only ' + t.left + ' left'),
             !t.sold_out && h('div', { class: 'hint', style: 'margin-top:6px' }, 'Up to ' + (t.max_per_buyer || 2) + ' per person'
@@ -187,11 +207,19 @@ function tierPage(ev, notice = null) {
     ev.tiers.length === 0 && h('p', { class: 'muted', style: 'margin-top:12px' }, 'Tickets for this event are not on sale yet.'));
 }
 
+// The page and, if you are signed in, the ticket types you are waiting for.
+function loadAndShow() {
+  return get(`/public/events/${eventId}`).then(async (ev) => {
+    ev.waiting = await get(`/public/events/${eventId}/waitlist`).then((r) => r.tier_ids).catch(() => []);
+    tierPage(ev);
+  });
+}
+
 if (!eventId) {
   fail('This link is missing an event. Ask the organiser for the sales page link again.');
 } else {
   const orderId = new URLSearchParams(location.search).get('order');
   get('/config').catch(() => ({})).then((c) => { checkoutMode = c.checkout || 'off'; })
-    .then(() => (orderId ? waitForOrder(orderId) : get(`/public/events/${eventId}`).then(tierPage)))
+    .then(() => (orderId ? waitForOrder(orderId) : loadAndShow()))
     .catch((ex) => fail(ex.message));
 }
