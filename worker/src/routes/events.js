@@ -13,6 +13,7 @@ import {
 } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { tell, userIdByIdentifier } from '../lib/inbox.js';
+import { placesOpened } from '../lib/waitlist.js';
 import { parseSchedule, scheduleOut } from '../lib/schedule.js';
 import { DEFAULT_MAX_PER_BUYER, assertWindowOrder, parseMaxPerBuyer, parseTierWindow } from '../lib/tier-sales.js';
 import { eventPrefix, hashGateKey, hashInvite, inviteHint, makeGateKey, makeInviteCode, tierCode } from '../lib/codes.js';
@@ -433,7 +434,7 @@ export async function patchEvent({ request, env, user, params }) {
 // Rename a ticket type, change which areas it opens (and, for offices, its days and hours), raise or lower its
 // limit, or change the price for tickets sold from now on. A limit cannot be set below what has already been
 // issued. Area and hour changes apply to every pass of that type at its next scan.
-export async function patchTier({ request, env, user, params }) {
+export async function patchTier({ request, env, user, params, ctx }) {
   const ev = await ownedEvent(env, user, params.id);
   const { tiers } = await structure(env, ev.id);
   const tier = tiers.find((t) => t.id === params.tierId);
@@ -483,6 +484,7 @@ export async function patchTier({ request, env, user, params }) {
     stmts.push(env.DB.prepare('UPDATE tiers SET opens_after_tier_id = ?1 WHERE id = ?2').bind(after, tier.id));
   }
   await env.DB.batch(stmts);
+  if ('capacity' in b) await placesOpened(env, ctx, ev.id, tier.id);
   return json({ ...(await structure(env, ev.id)) });
 }
 
@@ -705,12 +707,14 @@ export async function listInvites({ env, user, params, url }) {
 }
 
 // POST /api/events/:id/invites/:inviteId/revoke   (unused invites only; claimed ones: revoke the pass)
-export async function revokeInvite({ env, user, params }) {
+export async function revokeInvite({ env, user, params, ctx }) {
   const ev = await ownedEvent(env, user, params.id);
+  const tierOf = (await env.DB.prepare('SELECT tier_id FROM invites WHERE id = ?1 AND event_id = ?2').bind(params.inviteId.slice(0, 40), ev.id).first())?.tier_id;
   const r = await env.DB.prepare("UPDATE invites SET status = 'revoked' WHERE id = ?1 AND event_id = ?2 AND status = 'unused'")
     .bind(params.inviteId.slice(0, 40), ev.id)
     .run();
   if (r.meta.changes !== 1) throw new HttpError(409, 'not_revocable', 'Only unused invites can be cancelled.');
+  if (tierOf) await placesOpened(env, ctx, ev.id, tierOf);
   return json({ ok: true });
 }
 

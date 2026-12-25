@@ -115,6 +115,7 @@ export async function buy({ request, env, user, params }) {
   ]);
   if (results[0].meta.changes !== 1) throw new HttpError(500, 'server_error', 'Could not create your ticket. Try again.');
 
+  await env.DB.prepare('DELETE FROM waitlist WHERE tier_id = ?1 AND user_id = ?2').bind(tier.id, user.id).run();   // bought: no longer waiting
   return json({ tier: tier.name, extra_codes: codes.slice(1) }, 201);
 }
 

@@ -8,6 +8,7 @@ import { mintInvites, ownedEvent } from './events.js';
 import { salesState } from './public.js';
 import * as limits from '../lib/limits.js';
 import { tell } from '../lib/inbox.js';
+import { placesOpened } from '../lib/waitlist.js';
 import { organiserMfaMandatory } from '../lib/mfa.js';
 import { emit, flush as flushWebhooks } from '../lib/outbound.js';
 import { requireSecondStep } from './mfa.js';
@@ -118,6 +119,7 @@ export async function ensureTickets(env, orderId) {
     const stmts = [];
     minted.ids.forEach((inviteId, i) => {
       const seq = have + i + 1;
+      stmts.push(env.DB.prepare('DELETE FROM waitlist WHERE tier_id = ?1 AND user_id = ?2').bind(order.tier_id, order.user_id));
       stmts.push(env.DB.prepare(`INSERT INTO passes (id, event_id, tier_id, user_id, invite_id, status, created_at, order_id, order_seq) VALUES (?1, ?2, ?3, ?4, ?5, 'active', ?6, ?7, ?8)`)
         .bind(newId(10), order.event_id, order.tier_id, order.user_id, inviteId, now, order.id, seq));
       stmts.push(env.DB.prepare(`UPDATE invites SET status = 'claimed', claimed_by = ?1, claimed_at = ?2, order_id = ?3 WHERE id = ?4`).bind(order.user_id, now, order.id, inviteId));
@@ -257,7 +259,7 @@ export async function refundOrder({ request, env, user, params, ctx }) {
   if (!['fulfilled', 'refund_due'].includes(o.status)) throw new HttpError(409, 'not_refundable', 'This order cannot be refunded in its current state.');
   if (o.dispute_status === 'open') throw new HttpError(409, 'disputed', 'The buyer has disputed this payment with their bank. It cannot be refunded here until the dispute is decided.');
 
-  const active = (await env.DB.prepare(`SELECT id, invite_id FROM passes WHERE order_id = ?1 AND status = 'active'`).bind(o.id).all()).results;
+  const active = (await env.DB.prepare(`SELECT id, invite_id, tier_id FROM passes WHERE order_id = ?1 AND status = 'active'`).bind(o.id).all()).results;
   const remaining = o.qty - o.refunded_qty;
   let chosen = active;
   if (b.pass_ids !== undefined) {
@@ -291,6 +293,7 @@ export async function refundOrder({ request, env, user, params, ctx }) {
     ...chosen.map((p) => env.DB.prepare(`UPDATE invites SET status = 'revoked' WHERE id = ?1`).bind(p.invite_id)),
     ...ledgerStmts(env, o, rows, 'refund', now)
   ]);
+  for (const tid of new Set(chosen.map((p) => p.tier_id).filter(Boolean))) await placesOpened(env, ctx, o.event_id || ev.id, tid);
   await notify(env, ctx, o, 'order.refunded', { refund_kobo: amount });
   await tell(env, ctx, [o.user_id], { area: 'app', topic: 'events', kind: 'order.refunded', event_id: ev.id, title: 'Refund processed', body: `Your refund of \u20a6${(amount / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })} for ${ev.name} was processed.`, url: '/app/#passes' });
   const fresh = await env.DB.prepare('SELECT * FROM orders WHERE id = ?1').bind(o.id).first();

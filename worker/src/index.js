@@ -45,6 +45,7 @@ import * as adminRequests from './routes/admin-requests.js';
 import * as adminOrders from './routes/admin-orders.js';
 import * as notice from './routes/notice.js';
 import * as messages from './routes/messages.js';
+import * as waitlist from './routes/waitlist.js';
 import { purgeErrors, recordError } from './lib/errors.js';
 import { CHAT_KEEP_DAYS, ENTRY_LOG_KEEP_DAYS, JOIN_REQUEST_KEEP_DAYS, REMOVED_RESIDENT_KEEP_DAYS, REQUEST_KEEP_DAYS, VISIT_KEEP_DAYS } from './lib/residence.js';
 import { endExpiredVisits } from './routes/residence-visits.js';
@@ -252,6 +253,11 @@ const ROUTES = [
   ['GET', '/api/public/events', 'none', publicSale.listUpcoming],
   ['GET', '/api/public/events/:id/cover', 'none', cover.getCover],
   ['GET', '/api/public/events/:id', 'none', publicSale.getEvent],
+  ['GET', '/api/public/events/:id/calendar.ics', 'none', waitlist.calendar],
+  ['GET', '/api/public/events/:id/waitlist', 'user', waitlist.mine],
+  ['POST', '/api/public/events/:id/waitlist', 'user', waitlist.join],
+  ['DELETE', '/api/public/events/:id/waitlist', 'user', waitlist.leave],
+  ['GET', '/api/events/:id/waitlist', 'user', waitlist.summary],
   ['POST', '/api/public/events/:id/buy', 'user', publicSale.buy],
   ['POST', '/api/public/events/:id/checkout', 'user', orders.checkout],
   ['POST', '/api/public/events/:id/quote', 'none', discounts.quoteRoute],
