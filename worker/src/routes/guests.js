@@ -9,6 +9,7 @@ import { clientIp, json, readJson } from '../lib/http.js';
 import { guestToken, hashGuestCode, inviteLinkMac, inviteLinkToken, parseInviteLinkToken, wristbandCode } from '../lib/codes.js';
 import { isFull, record } from '../lib/limits.js';
 import { accessibleEvent, ownedEvent } from './events.js';
+import { validEndpoint } from '../lib/push.js';
 
 const MAX_INVITES_PER_CALL = 500;
 const MAX_IMPORT_PER_CALL = 1000;
@@ -403,4 +404,37 @@ export async function listVisitors({ env, user, params, url }) {
     ).bind(ev.id, nowSec() - 30 * 86400).all()
   ).results;
   return json({ visitors: await Promise.all(rows.map((g) => visitorOut(env, url.origin, g))) });
+}
+
+// ---- Browser alerts for a guest: the invitation page asks, the service worker collects. -------------------------------
+// POST /api/invitation/push { token, endpoint, keys: { p256dh, auth } }
+export async function guestPushOn({ request, env }) {
+  const b = await readJson(request);
+  const g = await invitationFor(request, env, b.token);
+  const p256dh = b?.keys?.p256dh, auth = b?.keys?.auth;
+  if (!validEndpoint(b.endpoint) || typeof p256dh !== 'string' || typeof auth !== 'string' || p256dh.length > 200 || auth.length > 100) throw new HttpError(400, 'invalid_subscription', 'That browser subscription is not valid.');
+  await env.DB.prepare(
+    `INSERT INTO guest_push (id, guest_id, endpoint, p256dh, auth, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT (endpoint) DO UPDATE SET guest_id = ?2, p256dh = ?4, auth = ?5, fail_count = 0`
+  ).bind(newId(12), g.id, b.endpoint, p256dh, auth, nowSec()).run();
+  await env.DB.prepare('DELETE FROM guest_push WHERE guest_id = ?1 AND id NOT IN (SELECT id FROM guest_push WHERE guest_id = ?1 ORDER BY created_at DESC LIMIT 5)').bind(g.id).run();
+  return json({ ok: true }, 201);
+}
+// POST /api/invitation/push/off { token, endpoint }
+export async function guestPushOff({ request, env }) {
+  const b = await readJson(request);
+  const g = await invitationFor(request, env, b.token);
+  await env.DB.prepare('DELETE FROM guest_push WHERE guest_id = ?1 AND endpoint = ?2').bind(g.id, String(b.endpoint || '').slice(0, 700)).run();
+  return json({ ok: true });
+}
+// POST /api/invitation/pending { token }: what the browser's service worker shows after a wake-up (the push itself carries no text).
+export async function guestPending({ request, env }) {
+  const b = await readJson(request);
+  const g = await invitationFor(request, env, b.token);
+  const rows = (await env.DB.prepare(
+    `SELECT m.id, m.title, m.body, e.name AS event_name FROM event_message_guests mg JOIN event_messages m ON m.id = mg.message_id JOIN events e ON e.id = m.event_id
+     WHERE mg.guest_id = ?1 AND mg.pushed_at IS NULL AND m.created_at > ?2 ORDER BY m.created_at`
+  ).bind(g.id, nowSec() - 3 * 86400).all()).results;
+  if (rows.length) await env.DB.prepare('UPDATE event_message_guests SET pushed_at = ?2 WHERE guest_id = ?1 AND pushed_at IS NULL').bind(g.id, nowSec()).run();
+  return json({ messages: rows.map((r) => ({ id: r.id, title: `${r.event_name}: ${r.title}`.slice(0, 120), body: r.body })) });
 }

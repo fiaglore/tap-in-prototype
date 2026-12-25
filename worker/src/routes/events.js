@@ -365,7 +365,16 @@ async function stats(env, eventId) {
   ]);
   const invites = { unused: 0, claimed: 0, revoked: 0 };
   for (const r of inv.results) invites[r.status] = r.n;
+  // Invited guests who answer by link: how many are coming (people, counting each party), have not replied, or cannot come.
+  const rsvp = { invited: 0, coming: 0, coming_people: 0, pending: 0, no: 0 };
+  for (const r of (await env.DB.prepare(
+    `SELECT rsvp, COUNT(*) AS n, SUM(CASE WHEN rsvp = 'yes' AND attending > 0 THEN attending ELSE party_size END) AS people
+     FROM guests WHERE event_id = ?1 AND kind = 'invite' AND status = 'active' GROUP BY rsvp`).bind(eventId).all()).results) {
+    rsvp.invited += r.n;
+    if (r.rsvp === 'yes') { rsvp.coming = r.n; rsvp.coming_people = r.people || 0; } else if (r.rsvp === 'no') rsvp.no = r.n; else rsvp.pending = r.n;
+  }
   return {
+    rsvp,
     registered: reg.n,
     checked_in: chk.n,
     denied: den.n,

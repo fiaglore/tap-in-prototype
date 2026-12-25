@@ -113,6 +113,8 @@ await test('guests who said they are coming can be messaged; they read it on the
   const anon = client(env, freshIp());
   assert.equal((await anon.post('/api/invitation/rsvp', { token: token(bola), response: 'yes', attending: 2 })).status, 200);
   assert.equal((await anon.post('/api/invitation/rsvp', { token: token(chi), response: 'no' })).status, 200);
+  const ov = (await org.get(`/api/events/${pid}`)).body.stats.rsvp;
+  assert.deepEqual(ov, { invited: 3, coming: 1, coming_people: 2, pending: 1, no: 1 }, 'the overview counts who is coming, with each party');
   const a = (await org.get(`/api/events/${pid}/messages/audiences`)).body.audiences;
   const n = (k) => a.find((x) => x.key === k).count;
   assert.equal(n('g:yes'), 1); assert.equal(n('g:pending'), 1); assert.equal(n('g:no'), 1); assert.equal(n('g:all'), 3); assert.equal(n('all'), 0, 'nobody holds a pass');
@@ -124,6 +126,19 @@ await test('guests who said they are coming can be messaged; they read it on the
   assert.equal((await anon.post('/api/invitation', { token: token(dayo) })).body.messages.length, 0);
   const list = (await org.get(`/api/events/${pid}/messages`)).body.messages[0];
   assert.equal(list.recipients, 1); assert.equal(list.read, 1, 'opening the invitation counts as reading');
+  // Browser alerts: a guest turns them on from the invitation page; the service worker then collects what is new, once.
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/guest-test-1', keys: { p256dh: 'BPubKeyBPubKeyBPubKey', auth: 'authauth' } };
+  assert.equal((await anon.post('/api/invitation/push', { token: token(bola), ...sub })).status, 201);
+  assert.equal((await anon.post('/api/invitation/push', { token: token(bola), endpoint: 'https://evil.example/x', keys: sub.keys })).status, 400);
+  assert.equal((await anon.post('/api/invitation/push', { token: 'nonsense', ...sub })).status, 404);
+  const r2 = await org.post(`/api/events/${pid}/messages`, { audience: 'g:yes', title: 'Dress code', body: 'Smart casual.' });
+  assert.equal(r2.status, 201);
+  const pend = (await anon.post('/api/invitation/pending', { token: token(bola) })).body.messages;
+  assert.equal(pend.length, 2, 'both unseen messages are waiting for the browser'); assert.match(pend[1].title, /^Ada & Tunde: Dress code$/);
+  assert.equal((await anon.post('/api/invitation/pending', { token: token(bola) })).body.messages.length, 0, 'told once');
+  assert.equal((await anon.post('/api/invitation/pending', { token: token(chi) })).body.messages.length, 0);
+  assert.equal((await anon.post('/api/invitation/push/off', { token: token(bola), endpoint: sub.endpoint })).status, 200);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM guest_push').get().n, 0);
   const share = (await org.get(`/api/events/${pid}/messages/${r.body.message.id}/share`)).body.guests;
   assert.equal(share.length, 1); assert.equal(share[0].phone, '+2348031110001'); assert.match(share[0].link, /\/i\/#/);
   assert.equal((await outsider.get(`/api/events/${pid}/messages/${r.body.message.id}/share`)).status, 404);

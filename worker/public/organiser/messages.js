@@ -82,11 +82,12 @@ export async function tabMessages(body, data) {
     const err = h('div', { class: 'error', role: 'alert', hidden: true });
     const send = h('button', { class: 'btn primary', type: 'submit' }, '');
     const appRow = h('label', {}, h('span', {}, 'In the Tap In app'), h('input', { type: 'checkbox', checked: true, disabled: true }));
-    const pushRow = h('label', {}, h('span', {}, 'Phone alert'), push);
+    const pushLbl = h('span', {}, 'Phone alert');
+    const pushRow = h('label', {}, pushLbl, push);
     const guestRow = h('label', { hidden: true }, h('span', {}, 'On their invitation page'), h('input', { type: 'checkbox', checked: true, disabled: true }));
     const count = () => (info.audiences.find((a) => a.key === pick) || {}).count || 0;
     const update = () => {
-      const g = (info.audiences.find((a) => a.key === pick) || {}).guest; appRow.hidden = pushRow.hidden = !!g; guestRow.hidden = !g; send.textContent = `Review and send to ${count()} ${count() === 1 ? 'person' : 'people'}`; };
+      const g = (info.audiences.find((a) => a.key === pick) || {}).guest; appRow.hidden = !!g; guestRow.hidden = !g; pushLbl.textContent = g ? 'Browser alert (for guests who turned alerts on)' : 'Phone alert'; send.textContent = `Review and send to ${count()} ${count() === 1 ? 'person' : 'people'}`; };
     const form = h('form', { class: 'card msg-form', onsubmit: async (e) => {
       e.preventDefault(); err.hidden = true;
       const n = count(), a = info.audiences.find((x) => x.key === pick);

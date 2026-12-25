@@ -4,7 +4,7 @@ import { signInFlow } from '/js/auth-ui.js?v=2';
 import { qrSvg } from '/js/qr.js';
 import { mfaVerify } from '/js/mfa-ui.js';
 import { tabPerformance } from './performance.js';
-import { tabMessages } from './messages.js?v=3';
+import { tabMessages } from './messages.js?v=4';
 import { developersPage, tabDepartments, tabCheckin, tabIncidents, tabOnSite, tabPeopleReadOnly, tabTeamAccess } from './office.js';
 
 const OFFICE = document.body.dataset.console === 'office';
@@ -364,6 +364,8 @@ async function viewEvent(id, tab) {
 }
 
 // The heading of an event or office page in the fintech style: its name on a coloured card with how many have been seen so far.
+// A private event run by invitation: its headline number is who has said they are coming, not how many invitations exist.
+const privateRsvp = (data) => data.event.kind !== 'workplace' && !data.event.listed && data.stats && data.stats.rsvp && data.stats.rsvp.invited > 0;
 function eventHero(data, office, id) {
   const st = data.stats || {};
   const e = data.event;
@@ -375,7 +377,7 @@ function eventHero(data, office, id) {
       share ? h('button', { class: 'fin-hero-btn gate-hero-btn', type: 'button', onclick: () => copy(location.origin + '/e/?id=' + id, 'Sales page link copied') }, 'Copy link')
         : office ? h('a', { class: 'fin-hero-btn', href: '/gate/' }, 'Open scanner') : null),
     st.registered !== undefined && h('div', { class: 'fin-hero-num' }, String(st.checked_in || 0), h('small', {}, office ? ' seen' : ' checked in')),
-    h('div', { class: 'fin-hero-sub' }, [st.registered !== undefined ? `${st.registered} ${office ? 'with access' : 'registered'}` : '', place].filter(Boolean).join(' \u00b7 ')));
+    h('div', { class: 'fin-hero-sub' }, [st.registered !== undefined ? (office ? `${st.registered} with access` : privateRsvp(data) ? `${st.rsvp.coming_people} coming` : `${st.registered} registered`) : '', place].filter(Boolean).join(' \u00b7 ')));
 }
 
 function barRows(rows, label, value, max) {
@@ -393,7 +395,9 @@ function tabOverview(body, data) {
       h('div', { class: 'grid cols' },
         (data.event.kind === 'workplace'
           ? [['People with access', st.registered], ['Seen at a door', st.checked_in, true], ['Not seen yet', Math.max(0, st.registered - st.checked_in)], ['Refused scans', st.denied]]
-          : [['Registered', st.registered], ['Checked in', st.checked_in, true], ['% checked in', (st.registered ? Math.round((st.checked_in / st.registered) * 100) : 0) + '%'], ['Not yet in', Math.max(0, st.registered - st.checked_in)], ['Declined scans', st.denied]]).map(([l, v, dk]) => h('div', { class: 'card stat' + (dk ? ' dk' : '') }, h('b', {}, String(v)), h('span', {}, l)))),
+          : privateRsvp({ event: data.event, stats: st })
+            ? [['Coming', st.rsvp.coming_people], ['Not replied yet', st.rsvp.pending], ['Cannot come', st.rsvp.no], ['Checked in', st.checked_in, true], ['% of those coming checked in', (st.rsvp.coming_people ? Math.min(100, Math.round((st.checked_in / st.rsvp.coming_people) * 100)) : 0) + '%'], ['Declined scans', st.denied]]
+            : [['Registered', st.registered], ['Checked in', st.checked_in, true], ['% checked in', (st.registered ? Math.round((st.checked_in / st.registered) * 100) : 0) + '%'], ['Not yet in', Math.max(0, st.registered - st.checked_in)], ['Declined scans', st.denied]]).map(([l, v, dk]) => h('div', { class: 'card stat' + (dk ? ' dk' : '') }, h('b', {}, String(v)), h('span', {}, l)))),
       h('div', { class: 'grid two', style: 'margin-top:14px' },
         h('div', { class: 'card' }, h('h3', {}, data.event.kind === 'workplace' ? 'Entries by door' : 'Entries by area'), barRows(st.by_zone, 'name', (z) => z.granted, Math.max(1, ...st.by_zone.map((z) => z.granted)))),
         h('div', { class: 'card' }, h('h3', {}, data.event.kind === 'workplace' ? 'People by access group' : 'Registered by ticket type'), barRows(st.by_tier, 'name', (t) => t.registered, Math.max(1, ...st.by_tier.map((t) => t.registered))))),

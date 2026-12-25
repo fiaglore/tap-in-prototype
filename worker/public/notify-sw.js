@@ -21,6 +21,25 @@ self.addEventListener('push', (e) => {
         }
       } catch { /* try the other area */ }
     }
+    // Invited guests have no account: their invitation page left its link token in this browser, and that token asks for their messages.
+    try {
+      const tokens = await new Promise((resolve) => {
+        const open = indexedDB.open('tapin-guest', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('kv');
+        open.onsuccess = () => { const r = open.result.transaction('kv').objectStore('kv').get('tokens'); r.onsuccess = () => resolve(r.result || []); r.onerror = () => resolve([]); };
+        open.onerror = () => resolve([]);
+      });
+      for (const token of tokens) {
+        try {
+          const res = await fetch('/api/invitation/pending', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+          if (!res.ok) continue;
+          for (const m of (await res.json()).messages) {
+            await self.registration.showNotification(m.title, { body: m.body || '', tag: 'guest-' + m.id, icon: '/icon-192.png', badge: '/favicon-32.png', data: { url: '/i/#' + token } });
+            shown++;
+          }
+        } catch { /* next token */ }
+      }
+    } catch { /* no storage: nothing to show */ }
     if (shown) return;
     // Browsers expect a visible notification for every push, unless a window of ours is already open and in front.
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
