@@ -365,6 +365,12 @@ async function viewEvent(id, tab) {
 
 // The heading of an event or office page in the fintech style: its name on a coloured card with how many have been seen so far.
 // A private event run by invitation: its headline number is who has said they are coming, not how many invitations exist.
+// Where each number on the Overview leads.
+const STAT_LINKS = {
+  'Coming': 'guests', 'Not replied yet': 'guests', 'Cannot come': 'guests', '% of those coming checked in': 'attendees',
+  'Registered': 'attendees', '% checked in': 'attendees', 'Not yet in': 'attendees', 'Checked in': 'attendees', 'Declined scans': 'report',
+  'People with access': 'attendees', 'Seen at a door': 'onsite', 'Not seen yet': 'attendees', 'Refused scans': 'report'
+};
 const privateRsvp = (data) => data.event.kind !== 'workplace' && !data.event.listed && data.stats && data.stats.rsvp && data.stats.rsvp.invited > 0;
 function eventHero(data, office, id) {
   const st = data.stats || {};
@@ -397,7 +403,11 @@ function tabOverview(body, data) {
           ? [['People with access', st.registered], ['Seen at a door', st.checked_in, true], ['Not seen yet', Math.max(0, st.registered - st.checked_in)], ['Refused scans', st.denied]]
           : privateRsvp({ event: data.event, stats: st })
             ? [['Coming', st.rsvp.coming_people], ['Not replied yet', st.rsvp.pending], ['Cannot come', st.rsvp.no], ['Checked in', st.checked_in, true], ['% of those coming checked in', (st.rsvp.coming_people ? Math.min(100, Math.round((st.checked_in / st.rsvp.coming_people) * 100)) : 0) + '%'], ['Declined scans', st.denied]]
-            : [['Registered', st.registered], ['Checked in', st.checked_in, true], ['% checked in', (st.registered ? Math.round((st.checked_in / st.registered) * 100) : 0) + '%'], ['Not yet in', Math.max(0, st.registered - st.checked_in)], ['Declined scans', st.denied]]).map(([l, v, dk]) => h('div', { class: 'card stat' + (dk ? ' dk' : '') }, h('b', {}, String(v)), h('span', {}, l)))),
+            : [['Registered', st.registered], ['Checked in', st.checked_in, true], ['% checked in', (st.registered ? Math.round((st.checked_in / st.registered) * 100) : 0) + '%'], ['Not yet in', Math.max(0, st.registered - st.checked_in)], ['Declined scans', st.denied]]).map(([l, v, dk]) => {
+          // Each number opens the part of the console it comes from (the owner only: team members have fewer tabs).
+          const to = (data.role === undefined || data.role === 'owner') && STAT_LINKS[l];
+          return h(to ? 'a' : 'div', { class: 'card stat' + (dk ? ' dk' : '') + (to ? ' link' : ''), ...(to ? { href: `#/e/${data.event.id}/${to}`, 'aria-label': `${l}: ${v}. Open` } : {}) }, h('b', {}, String(v)), h('span', {}, l));
+        })),
       h('div', { class: 'grid two', style: 'margin-top:14px' },
         h('div', { class: 'card' }, h('h3', {}, data.event.kind === 'workplace' ? 'Entries by door' : 'Entries by area'), barRows(st.by_zone, 'name', (z) => z.granted, Math.max(1, ...st.by_zone.map((z) => z.granted)))),
         h('div', { class: 'card' }, h('h3', {}, data.event.kind === 'workplace' ? 'People by access group' : 'Registered by ticket type'), barRows(st.by_tier, 'name', (t) => t.registered, Math.max(1, ...st.by_tier.map((t) => t.registered))))),
