@@ -219,7 +219,7 @@ async function logView(ctx) {
 }
 
 // Parcels: log one for a house, and hand it over when it is collected.
-const COURIERS = ['DHL', 'Jumia', 'GIG', 'Bolt Food', 'Glovo', 'Other'];
+const COURIERS = ['DHL', 'Jumia', 'GIG', 'Chowdeck', 'Glovo', 'Other'];
 async function parcelsView(ctx) {
   const { security } = ctx.me;
   if (!security.length) return noAccess(ctx, 'An estate manager adds security staff by phone number or email.');
