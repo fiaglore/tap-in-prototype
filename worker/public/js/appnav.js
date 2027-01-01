@@ -40,6 +40,7 @@
   // Tap In Residence: each side has its own few tabs. They are views of one page, so they switch without reloading.
   if (res) TABS = resSide === 'security' ? [
     { id: 'gate', label: 'Gate', href: '/security/#gate', d: 'M5 20V9a7 7 0 0 1 14 0v11M9 20v-8a3 3 0 0 1 6 0v8M3 20h18' },
+    { id: 'parcels', label: 'Parcels', href: '/security/#parcels', d: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9' },
     { id: 'messages', label: 'Messages', href: '/security/#messages', d: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5' },
     { id: 'log', label: 'Log', href: '/security/#log', d: 'M6 4h12v16H6zM9 9h6M9 13h6M9 17h3' },
     NOTICES('/security/'), ACCOUNT, RES_SWITCH

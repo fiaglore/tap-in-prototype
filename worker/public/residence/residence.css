@@ -218,3 +218,7 @@ button.fin-hero-btn{border:0;font:700 15px var(--body);cursor:pointer}
 .report-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
 .report-acts input{flex:1;min-width:160px}
 @media(max-width:700px){.res-tabs{flex-wrap:nowrap;overflow-x:auto;gap:22px;scrollbar-width:none}.res-tabs::-webkit-scrollbar{display:none}.res-tabs a{white-space:nowrap;flex:none}}
+
+/* Parcel log */
+.parcel.done{opacity:.72}
+.parcel-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;text-decoration:none;color:inherit}
