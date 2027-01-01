@@ -6,6 +6,8 @@ import { noAccess, startSide } from '/residence/side.js';
 import { installCard, notifyCard } from '/residence/prompts.js';
 import { noticesView } from '/residence/notices.js';
 import { chatPanel } from '/residence/chat.js';
+import { finHero } from '/residence/fin.js';
+import { CATEGORIES, reportCard } from '/residence/reports.js';
 
 const TYPES = [['guest', 'Guest'], ['delivery', 'Delivery'], ['contractor', 'Contractor']];
 const MODES = [['single', 'One entry', 'Works once, then stops.'], ['reentry', 'In and out', 'Works as many times as needed during the visit.'], ['standing', 'Standing access', 'No end time. Cancel it when you want it to stop.']];
@@ -326,8 +328,40 @@ async function securityView(ctx) {
     h('p', { class: 'muted' }, 'For anything about your gate. Not for emergencies: call the gate or your emergency number. Messages are erased after 30 days.'), holder);
 }
 
+// Report a problem to the estate manager, and follow what happens to it.
+async function reportsView(ctx) {
+  const { resident } = ctx.me;
+  if (!resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email.');
+  const estates = [...new Map(resident.map((r) => [r.estate.id, r.estate])).values()];
+  const { reports } = await get('/residence/reports');
+  const open = reports.filter((r) => r.status !== 'resolved').length;
+  let cat = 'other';
+  const cats = h('div', { class: 'report-cats', role: 'group', 'aria-label': 'What is it about' });
+  const drawCats = () => mount(cats, ...Object.entries(CATEGORIES).map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(k === cat), onclick: () => { cat = k; drawCats(); } }, l)));
+  drawCats();
+  const estate = h('select', { class: 'input', 'aria-label': 'Estate' }, estates.map((e) => h('option', { value: e.id }, e.name)));
+  const title = h('input', { class: 'input', maxlength: '100', required: true, placeholder: 'e.g. Streetlight out near block C', 'aria-label': 'Title' });
+  const details = h('textarea', { class: 'input', rows: '3', maxlength: '1000', placeholder: 'More detail (optional): where, since when', 'aria-label': 'Details' });
+  const urgent = h('input', { type: 'checkbox' });
+  const er = err();
+  const form = h('form', { class: 'card pad', style: 'display:grid;gap:8px', onsubmit: async (e) => {
+    e.preventDefault(); er.hidden = true;
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    try { await post('/residence/reports', { estate_id: estate.value, category: cat, title: title.value, details: details.value, urgent: urgent.checked }); toast('Sent to your estate manager'); ctx.rerender(); }
+    catch (ex) { show(er, ex); btn.disabled = false; }
+  } }, h('h3', {}, 'Report a problem'), estates.length > 1 && estate, cats, title, details,
+    h('label', { class: 'row', style: 'gap:8px;align-items:center' }, urgent, 'This is urgent'),
+    h('p', { class: 'hint' }, 'Not for emergencies: call your emergency number or the gate.'), er,
+    h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Send to the estate manager')));
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Open reports', num: open, sub: reports.length ? `${reports.length - open} resolved \u00b7 you are told when the manager updates one` : 'Tell your estate manager about a problem', button: { text: 'Report one', onclick: () => title.scrollIntoView({ behavior: 'smooth', block: 'center' }) || title.focus() } }),
+    form,
+    h('div', { class: 'fin-section' }, h('h3', {}, 'Your reports'), h('span', {}, reports.length ? reports.length + ' total' : '')),
+    reports.length ? reports.map((r) => reportCard(r)) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing reported yet.')));
+}
+
 startSide({
   side: 'resident', title: 'Your home', defaultTab: 'home',
-  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }, { id: 'regulars', label: 'Regulars' }, { id: 'security', label: 'Security' }, { id: 'notices', label: 'Notices' }],
-  build: (ctx, id) => (id === 'new' ? newVisitView(ctx) : id === 'security' ? securityView(ctx) : id === 'regulars' ? regularsView(ctx) : id === 'notices' ? noticesView() : homeView(ctx))
+  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }, { id: 'regulars', label: 'Regulars' }, { id: 'security', label: 'Security' }, { id: 'reports', label: 'Reports' }, { id: 'notices', label: 'Notices' }],
+  build: (ctx, id) => (id === 'reports' ? reportsView(ctx) : id === 'new' ? newVisitView(ctx) : id === 'security' ? securityView(ctx) : id === 'regulars' ? regularsView(ctx) : id === 'notices' ? noticesView() : homeView(ctx))
 });

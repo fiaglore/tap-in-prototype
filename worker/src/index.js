@@ -56,10 +56,12 @@ import * as residence from './routes/residence.js';
 import * as visits from './routes/residence-visits.js';
 import * as join from './routes/residence-join.js';
 import * as notices from './routes/residence-notices.js';
+import * as reports from './routes/residence-reports.js';
 import * as chat from './routes/residence-chat.js';
 import * as regulars from './routes/residence-regulars.js';
 import { chatCleanup } from './routes/residence-chat.js';
 import { NOTICE_KEEP_DAYS } from './routes/residence-notices.js';
+import { REPORT_KEEP_DAYS } from './routes/residence-reports.js';
 import * as requests from './routes/residence-requests.js';
 
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
@@ -133,6 +135,10 @@ const ROUTES = [
   ['GET', '/api/residence/estates/:id/chat/:tid', 'user', chat.guardThread],
   ['POST', '/api/residence/estates/:id/chat/:tid', 'user', chat.guardSend],
   ['GET', '/api/residence/notices', 'user', notices.mine],
+  ['POST', '/api/residence/reports', 'user', reports.create],
+  ['GET', '/api/residence/reports', 'user', reports.mine],
+  ['GET', '/api/residence/estates/:id/reports', 'user', reports.list],
+  ['POST', '/api/residence/estates/:id/reports/:rid', 'user', reports.update],
   ['GET', '/api/residence/estates/:id/notices', 'user', notices.listManaged],
   ['POST', '/api/residence/estates/:id/notices', 'user', notices.post],
   ['PATCH', '/api/residence/estates/:id/notices/:nid', 'user', notices.patch],
@@ -449,6 +455,7 @@ export async function purge(env) {
     // Tap In Residence: join requests are erased a month after they were decided (or, if nobody answered, made).
     env.DB.prepare("DELETE FROM estate_join_requests WHERE COALESCE(decided_at, created_at) < ?1").bind(now - JOIN_REQUEST_KEEP_DAYS * 86400),
     // Tap In Residence: notices are erased when they expire, or after a year.
+    env.DB.prepare("DELETE FROM estate_reports WHERE status = 'resolved' AND resolved_at < ?1").bind(now - REPORT_KEEP_DAYS * 86400),
     env.DB.prepare('DELETE FROM estate_notices WHERE (expires_at IS NOT NULL AND expires_at < ?1) OR created_at < ?2').bind(now, now - NOTICE_KEEP_DAYS * 86400),
     // Tap In Residence: messages to the gate are erased after CHAT_KEEP_DAYS, and threads left empty with them.
     ...chatCleanup(env, now, CHAT_KEEP_DAYS),
