@@ -116,7 +116,7 @@ function navIcon(text, href) {
   const t = (text || '').toLowerCase();
   const k = t.startsWith('\u2190') ? 'back' : t === 'your events' ? 'cal' : t === 'your offices' ? 'list' : /^new /.test(t) ? 'plus' : t === 'developers' ? 'code' : /scanner/.test(t) ? 'scan' : t === 'overview' ? 'home' : /^message/.test(t) ? 'chat'
     : /edit/.test(t) ? 'edit' : /visitor|who has access|add people|guest list|attendees|departments/.test(t) ? 'people' : /on site/.test(t) ? 'eye' : /check-in|door|gate/.test(t) ? 'door'
-    : /attendance|performance|report|sales/.test(t) ? 'chart' : /ticket|invite/.test(t) ? 'ticket' : /incident/.test(t) ? 'warn' : /access|key/.test(t) ? 'key' : 'dot';
+    : /attendance|performance|report|sales|feedback/.test(t) ? 'chart' : /ticket|invite/.test(t) ? 'ticket' : /incident/.test(t) ? 'warn' : /access|key/.test(t) ? 'key' : 'dot';
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); path.setAttribute('d', NAV_ICONS[k]); svg.appendChild(path);
   return h('span', { class: 'ni' }, svg);
@@ -348,7 +348,7 @@ async function viewEvent(id, tab) {
     const memberTabs = [['attendance', 'Attendance'], ['performance', 'Performance'], ['people', 'Who has access'], ...(data.role === 'security' ? [['onsite', 'On site now']] : []), ['checkin', 'Self check-in'], ['incidents', 'Incidents']];
     const tabs = !owner ? memberTabs : office
       ? [['overview', 'Overview'], ['edit', 'Edit details'], ['visitors', 'Visitors'], ['onsite', 'On site now'], ['checkin', 'Self check-in'], ['attendance', 'Attendance'], ['performance', 'Performance'], ['people', 'Add people'], ['departments', 'Departments'], ['attendees', 'Who has access'], ['incidents', 'Incidents'], ['messages', 'Message staff'], ['team', 'Door staff'], ['access', 'Team access'], ['report', 'Report'], ['gate', 'Doors & key']]
-      : [['overview', 'Overview'], ['edit', 'Edit details'], ['tickets', 'Tickets'], ['sales', 'Sales & discounts'], ['guests', 'Guest list'], ['invites', 'Invite codes'], ['attendees', 'Attendees'], ['messages', 'Messages'], ['team', 'Gate team'], ['report', 'Report'], ['gate', 'Gate key & rules']];
+      : [['overview', 'Overview'], ['edit', 'Edit details'], ['tickets', 'Tickets'], ['sales', 'Sales & discounts'], ['guests', 'Guest list'], ['invites', 'Invite codes'], ['attendees', 'Attendees'], ['messages', 'Messages'], ['team', 'Gate team'], ['report', 'Report'], ['feedback', 'Feedback'], ['gate', 'Gate key & rules']];
     if (!tabs.some(([k]) => k === tab)) { location.replace(`#/e/${id}/${tabs[0][0]}`); return; }
     const GROUPS = office
       ? { overview: 'This office', attendance: 'Reports', people: 'Manage' }
@@ -360,7 +360,7 @@ async function viewEvent(id, tab) {
     mount(main, layout(items, h('div', {},
       eventHero(data, office, id),
       body)));
-    ({ overview: tabOverview, onsite: tabOnSite, checkin: tabCheckin, performance: tabPerformance, departments: tabDepartments, incidents: tabIncidents, access: tabTeamAccess, tickets: tabTickets, sales: tabSales, invites: tabInvites, people: owner ? tabPeople : tabPeopleReadOnly, attendees: tabAttendees, messages: tabMessages, team: tabTeam, report: tabReport, guests: tabGuests, edit: tabEdit, visitors: tabVisitors, attendance: tabAttendance, gate: tabGate }[tab] || tabOverview)(body, data);
+    ({ overview: tabOverview, onsite: tabOnSite, checkin: tabCheckin, performance: tabPerformance, departments: tabDepartments, incidents: tabIncidents, access: tabTeamAccess, tickets: tabTickets, sales: tabSales, invites: tabInvites, people: owner ? tabPeople : tabPeopleReadOnly, attendees: tabAttendees, messages: tabMessages, team: tabTeam, report: tabReport, feedback: tabFeedback, guests: tabGuests, edit: tabEdit, visitors: tabVisitors, attendance: tabAttendance, gate: tabGate }[tab] || tabOverview)(body, data);
   } catch (ex) { fail(ex); }
 }
 
@@ -822,6 +822,35 @@ const GROUPS = [
 ];
 const naira = (kobo) => '₦' + Math.round(kobo / 100).toLocaleString('en-NG');
 const clock = (t) => when(t, { timeStyle: 'short' });
+
+// What people said after the event: the average, how it split, what stood out, and their comments (never their names).
+async function tabFeedback(body, data) {
+  const id = data.event.id;
+  mount(body, h('p', { class: 'muted' }, 'Loading feedback\u2026'));
+  let r;
+  try { r = await get(`/events/${id}/feedback`); } catch (ex) { return mount(body, h('div', { class: 'error' }, ex.message)); }
+  const owner = !data.role || data.role === 'owner';
+  const on = h('input', { type: 'checkbox', checked: r.on, id: 'fb-on', onchange: async (e) => { try { await patch(`/events/${id}/feedback`, { on: e.target.checked }); toast(e.target.checked ? 'People who came will be asked how it was.' : 'Feedback is off for this event.'); } catch (ex) { toast(ex.message); e.target.checked = !e.target.checked; } } });
+  const max = Math.max(1, ...r.distribution);
+  mount(body,
+    h('div', { class: 'grid cols' },
+      h('div', { class: 'card stat' }, h('b', {}, r.average === null ? '\u2014' : r.average + ' / 5'), h('span', {}, 'Average rating')),
+      h('div', { class: 'card stat' }, h('b', {}, String(r.count)), h('span', {}, r.attended ? `Answers from ${r.attended} who came${r.response_rate !== null ? ' (' + r.response_rate + '%)' : ''}` : 'Answers')),
+      h('div', { class: 'card stat' }, h('b', {}, r.happy_pct === null ? '\u2014' : r.happy_pct + '%'), h('span', {}, 'Loved it (5 stars)')),
+      h('div', { class: 'card stat' }, h('b', {}, r.unhappy_pct === null ? '\u2014' : r.unhappy_pct + '%'), h('span', {}, 'Unhappy (1 to 3)'))),
+    h('p', { class: 'hint', style: 'margin:8px 0' }, r.on ? 'Everyone who was scanned in is asked once, a few hours after the event starts. Answers are anonymous.' : 'Feedback is turned off, so nobody is being asked.'),
+    owner && h('label', { class: 'row', for: 'fb-on', style: 'gap:8px;margin-bottom:12px' }, on, h('span', {}, 'Ask people who came how it was')),
+    r.count === 0 ? h('div', { class: 'card' }, h('p', { class: 'muted' }, 'No answers yet. They start arriving after the event.')) : [
+      h('div', { class: 'card' }, h('h3', {}, 'How it split'),
+        [5, 4, 3, 2, 1].map((n) => h('div', { class: 'row', style: 'gap:10px;align-items:center;margin:6px 0' }, h('span', { style: 'width:44px' }, n + ' \u2605'),
+          h('div', { style: 'flex:1;background:var(--line);border-radius:6px;height:12px;overflow:hidden' }, h('div', { style: `width:${Math.round((r.distribution[n - 1] / max) * 100)}%;height:100%;background:var(--signal)` })), h('span', { style: 'width:32px;text-align:right' }, String(r.distribution[n - 1]))))),
+      r.tags.length > 0 && h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, 'What stood out'),
+        h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:8px' }, r.tags.map((t) => h('span', { class: 'chip ' + (t.negative ? 'warn' : 'ok') }, `${t.label} \u00b7 ${t.count}`)))),
+      r.tiers.length > 1 && h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, 'By ticket type'),
+        h('table', {}, h('tbody', {}, r.tiers.map((t) => h('tr', {}, h('td', {}, h('strong', {}, t.name)), h('td', {}, t.average + ' / 5'), h('td', { class: 'hint' }, t.count + (t.count === 1 ? ' answer' : ' answers'))))))),
+      r.comments.length > 0 && h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, `Comments (${r.comments.length})`),
+        r.comments.map((c) => h('div', { style: 'padding:10px 0;border-top:1px solid var(--line)' }, h('div', { class: 'hint' }, '\u2605'.repeat(c.rating) + ' \u00b7 ' + (c.group || '') + ' \u00b7 ' + when(c.at, { dateStyle: 'medium' })), h('p', { style: 'margin:4px 0 0;white-space:pre-wrap' }, c.text))))]);
+}
 
 async function tabReport(body, data) {
   const id = data.event.id;
