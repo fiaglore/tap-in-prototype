@@ -61,7 +61,14 @@ export async function tabOnSite(body, data) {
   async function load() {
     let r;
     try { r = await get(`/events/${id}/on-site`); } catch (ex) { return fail(box, ex); }
+    let f = { on: false, people: [] };
+    try { f = await get(`/events/${id}/forgot-out`); } catch { /* the list still shows without it */ }
     mount(box,
+      f.people.length > 0 && h('div', { class: 'card noprint', style: 'margin-bottom:14px' }, h('h3', {}, `Still scanned in after their shift (${f.people.length})`),
+        h('p', { class: 'hint' }, 'They did not scan out. Closing one out records their exit at the time their shift ended.'),
+        h('div', { class: 'scroll-x' }, h('table', {}, h('tbody', {}, f.people.map((p) => h('tr', {}, h('td', {}, h('strong', {}, p.name || '\u2014'), h('div', { class: 'hint' }, p.group)), h('td', {}, 'In ' + clock(p.in_at)), h('td', {}, 'Shift ended ' + clock(p.shift_end)),
+          h('td', {}, h('button', { class: 'btn small ghost', type: 'button', onclick: async () => { try { await post(`/events/${id}/forgot-out/close`, { pass_ids: [p.pass_id] }); toast((p.name || 'Entry') + ' closed out'); load(); } catch (ex) { toast(ex.message); } } }, 'Close out'))))))),
+        h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn primary small', type: 'button', onclick: async () => { try { const c = await post(`/events/${id}/forgot-out/close`, { pass_ids: f.people.map((p) => p.pass_id) }); toast(c.closed + ' closed out'); load(); } catch (ex) { toast(ex.message); } } }, 'Close out everyone'))),
       h('div', { class: 'notice warn' }, r.note),
       h('p', { class: 'hint', style: 'margin-top:6px' }, 'As at ' + when(r.generated_at, { dateStyle: 'medium', timeStyle: 'medium' })),
       h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, `Visitors on site (${r.visitors.length})`),
@@ -207,6 +214,8 @@ export async function tabCheckin(body, data) {
   const ack = h('input', { type: 'checkbox', checked: s.owner_ack, id: 'ci-ack', disabled: s.owner_ack });
   const absOn = h('input', { type: 'checkbox', checked: s.absence_alerts, id: 'ci-abs' });
   const absMin = h('input', { class: 'input', id: 'ci-absm', type: 'number', min: '0', max: '240', value: s.absence_delay_min, style: 'max-width:120px' });
+  const exOn = h('input', { type: 'checkbox', checked: s.exit_reminders, id: 'ci-ex' });
+  const exMin = h('input', { class: 'input', id: 'ci-exm', type: 'number', min: '0', max: '240', value: s.exit_delay_min, style: 'max-width:120px' });
   const here = h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
     if (!navigator.geolocation) return toast('This browser cannot share its location.');
     navigator.geolocation.getCurrentPosition((p) => { lat.value = p.coords.latitude.toFixed(6); lng.value = p.coords.longitude.toFixed(6); toast('Using where you are now. Stand at the office when you do this.'); }, () => toast('Location was not shared.'), { enableHighAccuracy: true, timeout: 15000 });
@@ -214,7 +223,7 @@ export async function tabCheckin(body, data) {
   const settings = h('form', { class: 'card', onsubmit: async (e) => {
     e.preventDefault();
     try {
-      await patch(`/events/${id}/checkin/settings`, { lat: lat.value === '' ? null : Number(lat.value), lng: lng.value === '' ? null : Number(lng.value), radius_m: Number(radius.value), max_accuracy_m: Number(acc.value), selfie_mode: mode.value, selfie_min_pct: Number(lo.value), selfie_max_pct: Number(hi.value), absence_alerts: absOn.checked, absence_delay_min: Number(absMin.value), selfie_keep_days: Number(keep.value), owner_ack: ack.checked || undefined, enabled: on.checked });
+      await patch(`/events/${id}/checkin/settings`, { lat: lat.value === '' ? null : Number(lat.value), lng: lng.value === '' ? null : Number(lng.value), radius_m: Number(radius.value), max_accuracy_m: Number(acc.value), selfie_mode: mode.value, selfie_min_pct: Number(lo.value), selfie_max_pct: Number(hi.value), absence_alerts: absOn.checked, absence_delay_min: Number(absMin.value), exit_reminders: exOn.checked, exit_delay_min: Number(exMin.value), selfie_keep_days: Number(keep.value), owner_ack: ack.checked || undefined, enabled: on.checked });
       toast('Saved'); location.reload();
     } catch (ex) { toast(ex.message); }
   } },
@@ -239,6 +248,10 @@ export async function tabCheckin(body, data) {
     h('label', { class: 'row', for: 'ci-abs', style: 'gap:8px' }, absOn, h('span', {}, 'Tell me when people have not arrived')),
     h('div', { class: 'field', style: 'margin-top:8px' }, h('label', { for: 'ci-absm' }, 'Wait this many minutes after the start time and grace period'), absMin,
       h('p', { class: 'hint' }, 'One summary per access group per day, sent to you and your security staff, listing who has not been seen. It works with door scans and self check-in. Allowed leave is not tracked yet, so planned absences are listed too.')),
+    h('h4', { style: 'margin-top:14px' }, 'Forgot to scan out'),
+    h('label', { class: 'row', for: 'ci-ex', style: 'gap:8px' }, exOn, h('span', {}, 'Remind people who are still scanned in after their shift')),
+    h('div', { class: 'field', style: 'margin-top:8px' }, h('label', { for: 'ci-exm' }, 'Wait this many minutes after the shift ends'), exMin,
+      h('p', { class: 'hint' }, 'Each person gets one nudge a day, and you and your security staff get one summary. Under On site now you can close them out at the time their shift ended. Groups that are open all day have no end time, so nobody is flagged for them.')),
     h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn primary', type: 'submit' }, 'Save')));
 
   // 2. The screen at the office
