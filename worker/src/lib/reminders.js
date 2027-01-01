@@ -82,3 +82,17 @@ export async function remindExits(env, ctx, now = nowSec()) {
       title: `${list.length} ${list.length === 1 ? 'person has' : 'people have'} not scanned out`, body: `${names.join(', ')}${list.length > 3 ? `, and ${list.length - 3} more` : ''}. Close them out from On site now.`, url: `/offices/#/e/${o.id}/onsite` });
   }
 }
+
+// Post-event feedback: people who came (were scanned in) are asked how it went, once, between 5 hours and 3 days after it started.
+export async function askFeedback(env, ctx, now = nowSec()) {
+  const rows = (await env.DB.prepare(
+    `SELECT DISTINCT p.user_id, e.id AS event_id, e.name FROM passes p JOIN events e ON e.id = p.event_id
+     WHERE e.kind = 'event' AND e.feedback_off = 0 AND e.starts_at < ?1 AND e.starts_at > ?2
+       AND EXISTS (SELECT 1 FROM scans s WHERE s.pass_id = p.id AND s.result = 'granted')
+       AND NOT EXISTS (SELECT 1 FROM event_feedback f WHERE f.event_id = e.id AND f.user_id = p.user_id) LIMIT ${LIMIT}`
+  ).bind(now - 5 * 3600, now - 3 * 86400).all()).results;
+  for (const r of rows) {
+    await tell(env, ctx, [r.user_id], { area: 'app', topic: 'events', kind: 'event.feedback', event_id: r.event_id, tag: `feedback:${r.event_id}:${r.user_id}`, dedupe_secs: 7 * 86400,
+      title: `How was ${r.name}?`, body: 'Tell the organiser in a few taps. It is anonymous.', url: `/feedback/#${r.event_id}` });
+  }
+}

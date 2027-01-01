@@ -1,0 +1,7 @@
+.fb-stars{display:flex;gap:8px;justify-content:center;margin:14px 0}
+.fb-stars button{font-size:38px;line-height:1;background:none;border:0;color:var(--line);cursor:pointer;padding:4px}
+.fb-stars button[aria-pressed="true"],.fb-stars button.on{color:var(--signal)}
+.fb-tags{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.fb-tags button{padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--muted);font:600 13.5px inherit;font-family:inherit;cursor:pointer}
+.fb-tags button[aria-pressed="true"]{background:var(--signal);color:var(--ink);border-color:var(--signal)}
+.fb-done{text-align:center}

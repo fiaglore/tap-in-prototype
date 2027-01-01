@@ -35,7 +35,7 @@ import { authenticateKey } from './routes/apikeys.js';
 import { flush as flushWebhooks } from './lib/outbound.js';
 import { withBrandMeta } from './lib/brand-meta.js';
 import { isApkPath, serveApk } from './lib/apk.js';
-import { remindAbsences, remindExits, remindEvents, remindExpiring } from './lib/reminders.js';
+import { remindAbsences, remindExits, askFeedback, remindEvents, remindExpiring } from './lib/reminders.js';
 import { checkoutMode } from './lib/payments/provider.js';
 import { audience, routeByHost } from './lib/hosts.js';
 import { requireStaff } from './lib/staff.js';
@@ -58,6 +58,7 @@ import * as join from './routes/residence-join.js';
 import * as notices from './routes/residence-notices.js';
 import * as reports from './routes/residence-reports.js';
 import * as parcels from './routes/residence-parcels.js';
+import * as feedback from './routes/feedback.js';
 import * as chat from './routes/residence-chat.js';
 import * as regulars from './routes/residence-regulars.js';
 import { chatCleanup } from './routes/residence-chat.js';
@@ -213,6 +214,10 @@ const ROUTES = [
   ['POST', '/api/events/:id/people/profile', 'user', officeRoutes.setProfile],
   ['POST', '/api/events/:id/visitors/:guestId/checkout', 'user', officeRoutes.checkoutVisitor],
   ['GET', '/api/events/:id/on-site', 'user', officeRoutes.onSite],
+  ['GET', '/api/events/:id/my-feedback', 'user', feedback.mine],
+  ['POST', '/api/events/:id/feedback', 'user', feedback.give],
+  ['GET', '/api/events/:id/feedback', 'user', feedback.results],
+  ['PATCH', '/api/events/:id/feedback', 'user', feedback.setting],
   ['GET', '/api/events/:id/forgot-out', 'user', officeRoutes.forgotOut],
   ['POST', '/api/events/:id/forgot-out/close', 'user', officeRoutes.closeOut],
   ['GET', '/api/events/:id/messages/audiences', 'user', messages.listAudiences],
@@ -506,6 +511,7 @@ export default {
     ctx.waitUntil(flushWebhooks(env, { limit: 100 })); // every run: send webhooks that are due
     ctx.waitUntil(remindEvents(env, ctx)); // every run: event reminders that are due (each is sent once)
     ctx.waitUntil(remindAbsences(env, ctx)); // every run: offices that asked to hear who has not arrived
+    ctx.waitUntil(askFeedback(env, ctx)); // every run: ask people who came how the event was
     ctx.waitUntil(remindExits(env, ctx)); // every run: offices that asked to hear who forgot to scan out
     ctx.waitUntil(endExpiredVisits(env)); // every run: visits whose window has passed give their words back and lose the sealed copy
     if (event.cron !== '*/15 * * * *') { ctx.waitUntil(purge(env)); ctx.waitUntil(adminRequests.purgeRequests(env).catch(() => {})); ctx.waitUntil(purgeErrors(env).catch(() => {})); ctx.waitUntil(remindExpiring(env, ctx)); } // the daily run also clears expired rows
