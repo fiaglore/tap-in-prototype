@@ -8,6 +8,7 @@ import { housePicker } from '/residence/picker.js';
 import { noticesView } from '/residence/notices.js';
 import { chatPanel } from '/residence/chat.js';
 import { finHero } from '/residence/fin.js';
+import { parcelCard } from '/residence/parcels.js';
 
 const QUEUE = 'res-gate-queue';
 const queue = () => { try { return JSON.parse(localStorage.getItem(QUEUE) || '[]'); } catch { return []; } };
@@ -217,6 +218,38 @@ async function logView(ctx) {
       h('div', { class: 'grow' }, h('b', {}, `${r.text}${r.house ? ' · ' + r.house : ''}`), h('span', { class: 's' }, [r.name || (r.type ? r.type : ''), r.arrived ? `${r.arrived} in` + (r.expected && r.expected !== r.arrived ? ` (expected ${r.expected})` : '') : '', r.confirmed_text ? r.confirmed_text : ''].filter(Boolean).join(' · ')))))) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing at the gate yet today.')));
 }
 
+// Parcels: log one for a house, and hand it over when it is collected.
+const COURIERS = ['DHL', 'Jumia', 'GIG', 'Chowdeck', 'Glovo', 'Other'];
+async function parcelsView(ctx) {
+  const { security } = ctx.me;
+  if (!security.length) return noAccess(ctx, 'An estate manager adds security staff by phone number or email.');
+  let estate = security[0];
+  try { estate = security.find((e) => e.id === sessionStorage.getItem(KEY)) || estate; } catch { /* fine */ }
+  const base = '/residence/estates/' + estate.id;
+  const { parcels, waiting } = await get(base + '/parcels');
+  let unit = null, courier = '';
+  const houses = housePicker({ id: 'p-house', label: 'House', placeholder: 'Choose the house', load: (q) => get(`${base}/gate/houses?q=${encodeURIComponent(q)}`), onChange: (x) => { unit = x; } });
+  const chips = h('div', { class: 'report-cats', role: 'group', 'aria-label': 'Courier' });
+  const drawChips = () => mount(chips, ...COURIERS.map((c) => h('button', { type: 'button', 'aria-pressed': String(courier === c), onclick: () => { courier = courier === c ? '' : c; drawChips(); } }, c)));
+  drawChips();
+  const desc = h('input', { class: 'input', maxlength: '120', placeholder: 'What it looks like (optional): brown box, envelope', 'aria-label': 'Description' });
+  const err = h('div', { class: 'error', role: 'alert', hidden: true });
+  const form = h('form', { class: 'card pad', style: 'display:grid;gap:8px', onsubmit: async (e) => {
+    e.preventDefault(); err.hidden = true;
+    if (!unit) { err.textContent = 'Choose the house first.'; err.hidden = false; return; }
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    try { const r = await post(base + '/parcels', { unit_id: unit.id, courier: courier === 'Other' ? '' : courier, description: desc.value }); toast(r.told ? 'Logged. The house has been told.' : 'Logged. Nobody at that house has the app yet.'); ctx.rerender(); }
+    catch (ex) { err.textContent = ex.message; err.hidden = false; btn.disabled = false; }
+  } }, h('h3', {}, 'Log a parcel'), houses.el, chips, desc, err, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Log and tell the house')));
+  const card = (p) => parcelCard(p, p.status === 'waiting' && h('div', { class: 'row', style: 'gap:8px;margin-top:10px' },
+    h('button', { class: 'btn primary small', type: 'button', onclick: async (e) => { const by = prompt('Collected by (optional)') ; if (by === null) return; e.target.disabled = true; try { await post(`${base}/parcels/${p.id}/collect`, { by }); toast('Handed over'); ctx.rerender(); } catch (ex) { alert(ex.message); e.target.disabled = false; } } }, 'Handed over')));
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Parcels waiting', num: waiting, sub: estate.name }),
+    form,
+    h('div', { class: 'fin-section' }, h('h3', {}, 'At the gate'), h('span', {}, parcels.length ? parcels.length + ' shown' : '')),
+    parcels.length ? parcels.map(card) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No parcels waiting.')));
+}
+
 // Messages from residents. The list of conversations, then one conversation. Any guard of the estate can answer; names are not shown.
 async function messagesView(ctx) {
   const { security } = ctx.me;
@@ -253,6 +286,6 @@ async function messagesView(ctx) {
 
 startSide({
   side: 'security', title: 'The gate', defaultTab: 'gate',
-  tabs: [{ id: 'gate', label: 'Gate' }, { id: 'log', label: 'Log' }, { id: 'messages', label: 'Messages' }, { id: 'notices', label: 'Notices' }],
-  build: (ctx, id) => (id === 'log' ? logView(ctx) : id === 'notices' ? noticesView() : id === 'messages' ? messagesView(ctx) : gateView(ctx))
+  tabs: [{ id: 'gate', label: 'Gate' }, { id: 'log', label: 'Log' }, { id: 'parcels', label: 'Parcels' }, { id: 'messages', label: 'Messages' }, { id: 'notices', label: 'Notices' }],
+  build: (ctx, id) => (id === 'parcels' ? parcelsView(ctx) : id === 'log' ? logView(ctx) : id === 'notices' ? noticesView() : id === 'messages' ? messagesView(ctx) : gateView(ctx))
 });

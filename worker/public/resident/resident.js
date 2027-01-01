@@ -7,6 +7,7 @@ import { installCard, notifyCard } from '/residence/prompts.js';
 import { noticesView } from '/residence/notices.js';
 import { chatPanel } from '/residence/chat.js';
 import { finHero } from '/residence/fin.js';
+import { parcelCard } from '/residence/parcels.js';
 import { CATEGORIES, reportCard } from '/residence/reports.js';
 
 const TYPES = [['guest', 'Guest'], ['delivery', 'Delivery'], ['contractor', 'Contractor']];
@@ -118,6 +119,8 @@ async function homeView(ctx) {
   const list = h('div', { class: 'stack' });
   const hero = h('div', { class: 'fin-stack' });
   const asks = h('div', { class: 'stack', 'aria-live': 'assertive' });
+  const parcelNote = h('div');
+  get('/residence/parcels').then(({ waiting }) => { if (waiting) mount(parcelNote, h('a', { class: 'card pad parcel-banner', href: '#parcels' }, h('span', {}, h('b', {}, waiting + (waiting === 1 ? ' parcel is' : ' parcels are') + ' waiting at the gate'), h('br'), h('span', { class: 'hint' }, 'Tap to see them')), h('span', { class: 'chip warn' }, 'Parcels'))); }).catch(() => {});
   let timer = 0;
   const drawAsks = async () => { try { const { requests } = await get('/residence/requests'); mount(asks, requests.map((q) => requestCard(q, drawAsks))); } catch { /* keep what is shown */ } };
   drawAsks();
@@ -143,6 +146,7 @@ async function homeView(ctx) {
   notifyCard().then((c) => { if (c) prompts.append(c); });
   return h('div', { class: 'stack' },
     asks,
+    parcelNote,
     hero,
     shortcuts(),
     prompts,
@@ -328,6 +332,15 @@ async function securityView(ctx) {
     h('p', { class: 'muted' }, 'For anything about your gate. Not for emergencies: call the gate or your emergency number. Messages are erased after 30 days.'), holder);
 }
 
+// Parcels the gate is holding for your house.
+async function parcelsView(ctx) {
+  if (!ctx.me.resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email.');
+  const { parcels, waiting } = await get('/residence/parcels');
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Waiting at the gate', num: waiting, sub: waiting ? 'Collect from security. Take an ID or this screen.' : 'Nothing waiting. You are told the moment security logs one.' }),
+    parcels.length ? parcels.map((p) => parcelCard(p)) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No parcels. Security logs deliveries left at the gate and you are alerted here.')));
+}
+
 // Report a problem to the estate manager, and follow what happens to it.
 async function reportsView(ctx) {
   const { resident } = ctx.me;
@@ -362,6 +375,6 @@ async function reportsView(ctx) {
 
 startSide({
   side: 'resident', title: 'Your home', defaultTab: 'home',
-  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }, { id: 'regulars', label: 'Regulars' }, { id: 'security', label: 'Security' }, { id: 'reports', label: 'Reports' }, { id: 'notices', label: 'Notices' }],
-  build: (ctx, id) => (id === 'reports' ? reportsView(ctx) : id === 'new' ? newVisitView(ctx) : id === 'security' ? securityView(ctx) : id === 'regulars' ? regularsView(ctx) : id === 'notices' ? noticesView() : homeView(ctx))
+  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }, { id: 'regulars', label: 'Regulars' }, { id: 'security', label: 'Security' }, { id: 'parcels', label: 'Parcels' }, { id: 'reports', label: 'Reports' }, { id: 'notices', label: 'Notices' }],
+  build: (ctx, id) => (id === 'parcels' ? parcelsView(ctx) : id === 'reports' ? reportsView(ctx) : id === 'new' ? newVisitView(ctx) : id === 'security' ? securityView(ctx) : id === 'regulars' ? regularsView(ctx) : id === 'notices' ? noticesView() : homeView(ctx))
 });
