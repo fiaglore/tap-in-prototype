@@ -4,6 +4,7 @@ import { get, patch, post, del } from '/js/api.js';
 import { startSide } from '/residence/side.js';
 import { finHero } from '/residence/fin.js';
 import { noticeCard } from '/residence/notices.js';
+import { reportCard } from '/residence/reports.js';
 import { inviteMessage, currentIndex, advance } from '/residence/invite-messages.js';
 
 const KEY = 'res-estate';
@@ -357,8 +358,31 @@ async function noticesView(ctx) {
       : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing posted yet.')));
 }
 
+// Reports from residents: see them, move them along, leave a note (the resident is told).
+let reportFilter = 'active';
+async function reportsView(ctx) {
+  const est = await currentEstate(ctx);
+  if (!est) return createEstateCard(ctx, true);
+  const { reports, counts } = await get(`/residence/estates/${est.id}/reports`);
+  const shown = reports.filter((r) => (reportFilter === 'active' ? r.status !== 'resolved' : reportFilter === 'all' ? true : r.status === reportFilter));
+  const urgent = reports.filter((r) => r.urgent && r.status !== 'resolved').length;
+  const filters = [['active', 'To do'], ['in_progress', 'Being handled'], ['resolved', 'Resolved'], ['all', 'All']];
+  const act = (r) => {
+    const note = h('input', { class: 'input', maxlength: '500', placeholder: 'Note to the resident (optional)', value: r.note || '', 'aria-label': 'Note to the resident' });
+    const set = (status) => async (e) => { e.target.disabled = true; try { await post(`/residence/estates/${est.id}/reports/${r.id}`, { status, note: note.value }); toast('Updated. The resident has been told.'); ctx.rerender(); } catch (ex) { alert(ex.message); e.target.disabled = false; } };
+    return h('div', { class: 'report-acts' }, note,
+      r.status !== 'in_progress' && r.status !== 'resolved' && h('button', { class: 'btn ghost small', type: 'button', onclick: set('in_progress') }, 'Being handled'),
+      r.status !== 'resolved' ? h('button', { class: 'btn primary small', type: 'button', onclick: set('resolved') }, 'Resolved') : h('button', { class: 'btn ghost small', type: 'button', onclick: set('open') }, 'Reopen'),
+      r.status !== 'resolved' && note.value === '' && null);
+  };
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Reports to do', num: counts.open + counts.in_progress, sub: urgent ? `${urgent} urgent \u00b7 ${counts.resolved} resolved` : `${counts.in_progress} being handled \u00b7 ${counts.resolved} resolved` }),
+    h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, filters.map(([k, l]) => h('button', { class: 'btn small ' + (reportFilter === k ? 'primary' : 'ghost'), type: 'button', onclick: () => { reportFilter = k; ctx.rerender(); } }, l))),
+    shown.length ? shown.map((r) => reportCard(r, { manager: true, actions: act(r) })) : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, reports.length ? 'Nothing here.' : 'No reports yet. When a resident reports a problem, you are alerted and it shows here.')));
+}
+
 startSide({
   side: 'manager', title: 'Run your estate', defaultTab: 'estate',
-  tabs: [{ id: 'estate', label: 'Estate' }, { id: 'people', label: 'People' }, { id: 'notices', label: 'Notices' }, { id: 'log', label: 'Gate log' }],
-  build: (ctx, id) => (id === 'people' ? peopleView(ctx) : id === 'log' ? logView(ctx) : id === 'notices' ? noticesView(ctx) : estateView(ctx))
+  tabs: [{ id: 'estate', label: 'Estate' }, { id: 'people', label: 'People' }, { id: 'reports', label: 'Reports' }, { id: 'notices', label: 'Notices' }, { id: 'log', label: 'Gate log' }],
+  build: (ctx, id) => (id === 'reports' ? reportsView(ctx) : id === 'people' ? peopleView(ctx) : id === 'log' ? logView(ctx) : id === 'notices' ? noticesView(ctx) : estateView(ctx))
 });
