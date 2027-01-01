@@ -5,7 +5,7 @@ import { qrSvg } from '/js/qr.js';
 import { mfaVerify } from '/js/mfa-ui.js';
 import { tabPerformance } from './performance.js';
 import { tabMessages } from './messages.js?v=4';
-import { developersPage, tabDepartments, tabCheckin, tabIncidents, tabOnSite, tabPeopleReadOnly, tabTeamAccess } from './office.js';
+import { developersPage, tabDepartments, tabCheckin, tabIncidents, tabOnSite, tabPeopleReadOnly, tabTeamAccess } from './office.js?v=2';
 
 const OFFICE = document.body.dataset.console === 'office';
 const CONSOLE = OFFICE ? 'Offices' : 'Organiser';

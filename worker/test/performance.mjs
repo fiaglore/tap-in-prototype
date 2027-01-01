@@ -249,5 +249,52 @@ await test('nothing is sent before the start time plus grace plus delay, or when
   assert.equal((await ownerC.get('/api/me/notifications', C)).body.notifications.length, 0);
 });
 
+group('Forgot to scan out');
+const nowS = () => Math.floor(Date.now() / 1000);
+await test('off by default and validated; when on, someone still in after their shift is nudged once and the office gets one summary', async () => {
+  const s0 = (await org.get(`/api/events/${id}/checkin/settings`)).body.settings;
+  assert.equal(s0.exit_reminders, false); assert.equal(s0.exit_delay_min, 30);
+  assert.equal((await org.patch(`/api/events/${id}/checkin/settings`, { exit_reminders: 'yes' })).status, 400);
+  assert.equal((await org.patch(`/api/events/${id}/checkin/settings`, { exit_delay_min: 999 })).status, 400);
+  env.DB.raw.prepare('DELETE FROM notifications').run(); env.DB.raw.prepare('DELETE FROM scans').run(); env.DB.raw.prepare('DELETE FROM exits').run();
+  // 12:00 in the office; the group works 08:00 to 11:00, so it is due at 11:30.
+  env.DB.raw.prepare('UPDATE tiers SET days_mask = 127, from_min = 480, to_min = 660 WHERE id = ?').run(staffTier);
+  const t = nowS();
+  const ins = env.DB.raw.prepare("INSERT INTO scans (id, event_id, pass_id, zone_id, result, once, at) VALUES (?, ?, ?, ?, 'granted', 0, ?)");
+  ins.run('FX1', id, ada, front, t - 3 * 3600); ins.run('FX2', id, bola, front, t - 3 * 3600);
+  env.DB.raw.prepare("INSERT INTO exits (id, event_id, pass_id, at, source) VALUES ('XB', ?, ?, ?, 'door')").run(id, bola, t - 3600);
+  const r = await org.patch(`/api/events/${id}/checkin/settings`, { exit_reminders: true, exit_delay_min: 30 });
+  assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.settings.exit_reminders, true);
+  await worker.scheduled({ cron: '*/15 * * * *' }, env, ctx); await settle();
+  await worker.scheduled({ cron: '*/15 * * * *' }, env, ctx); await settle();
+  const n = (await ownerC.get('/api/me/notifications', C)).body.notifications.filter((x) => x.kind === 'exit.digest');
+  assert.equal(n.length, 1); assert.equal(n[0].title, '1 person has not scanned out');
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'exit.forgot'").get().n, 1, 'one nudge, for the one who forgot');
+});
+await test('the list shows only who is still in; closing out records a manual exit at the shift end, once', async () => {
+  const l = (await org.get(`/api/events/${id}/forgot-out`)).body;
+  assert.equal(l.people.length, 1); assert.equal(l.people[0].pass_id, ada);
+  const offMin = env.DB.raw.prepare('SELECT tz_offset_min AS o FROM events WHERE id = ?').get(id).o;
+  assert.equal(((l.people[0].shift_end + offMin * 60) % 86400) / 60, 660, 'the exit is put at 11:00, not now');
+  assert.equal((await org.post(`/api/events/${id}/forgot-out/close`, { pass_ids: [] })).status, 400);
+  assert.equal((await stranger.post(`/api/events/${id}/forgot-out/close`, { pass_ids: [ada] })).status, 404);
+  assert.equal((await org.post(`/api/events/${id}/forgot-out/close`, { pass_ids: [ada, bola] })).body.closed, 1, 'bola was already out');
+  const x = env.DB.raw.prepare("SELECT source, at FROM exits WHERE pass_id = ? AND source = 'manual'").all(ada);
+  assert.equal(x.length, 1); assert.equal(x[0].at, l.people[0].shift_end);
+  assert.equal((await org.get(`/api/events/${id}/forgot-out`)).body.people.length, 0);
+  assert.equal((await org.post(`/api/events/${id}/forgot-out/close`, { pass_ids: [ada] })).body.closed, 0);
+});
+await test('nothing is flagged before the shift end plus delay, or with the setting off', async () => {
+  const t = nowS();
+  env.DB.raw.prepare('DELETE FROM exits').run(); env.DB.raw.prepare('DELETE FROM notifications').run();
+  env.DB.raw.prepare('UPDATE tiers SET to_min = 780 WHERE id = ?').run(staffTier); // ends 13:00
+  assert.equal((await org.get(`/api/events/${id}/forgot-out`)).body.people.length, 0);
+  env.DB.raw.prepare('UPDATE tiers SET to_min = 660 WHERE id = ?').run(staffTier);
+  assert.equal((await org.get(`/api/events/${id}/forgot-out`)).body.people.length, 2, 'both, now that the earlier exits are cleared');
+  await org.patch(`/api/events/${id}/checkin/settings`, { exit_reminders: false });
+  await worker.scheduled({ cron: '*/15 * * * *' }, env, ctx); await settle();
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM notifications WHERE kind LIKE 'exit.%'").get().n, 0);
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) { console.log('Failed:\n - ' + failures.join('\n - ')); process.exit(1); }

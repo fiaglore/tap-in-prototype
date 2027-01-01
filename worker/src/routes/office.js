@@ -4,6 +4,7 @@ import { HttpError, cleanText, newId, nowSec, parseIdentifier } from '../lib/uti
 import { json, readJson } from '../lib/http.js';
 import { tell, officeStaffIds } from '../lib/inbox.js';
 import { accessibleEvent, ownedEvent } from './events.js';
+import { forgotten } from '../lib/forgot-out.js';
 
 const office = (ev) => { if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'This is for Tap In Office offices.'); return ev; };
 const MAX_DEPARTMENTS = 60;
@@ -90,6 +91,28 @@ export async function checkoutVisitor({ env, user, params }) {
   ).bind(String(params.guestId).slice(0, 40), ev.id, nowSec()).run();
   if (r.meta.changes !== 1) throw new HttpError(409, 'cannot_check_out', 'That visitor has not arrived, or is already checked out.');
   return json({ ok: true });
+}
+
+// GET /api/events/:id/forgot-out  (owner or security): people still scanned in after their shift ended
+export async function forgotOut({ env, user, params }) {
+  const ev = office(await accessibleEvent(env, user, params.id, ['security']));
+  const o = await env.DB.prepare('SELECT id, tz_offset_min, exit_delay_min, exit_reminders FROM events WHERE id = ?1').bind(ev.id).first();
+  const now = nowSec();
+  const list = await forgotten(env, o, now);
+  return json({ on: !!o.exit_reminders, delay_min: o.exit_delay_min, people: list.map((f) => ({ pass_id: f.pass_id, name: f.name, group: f.tier, in_at: f.entry_at, shift_end: f.shift_end })), generated_at: now });
+}
+
+// POST /api/events/:id/forgot-out/close { pass_ids: [..] }  (owner or security): record each person's exit at the time their shift ended
+export async function closeOut({ request, env, user, params }) {
+  const ev = office(await accessibleEvent(env, user, params.id, ['security']));
+  const b = await readJson(request);
+  if (!Array.isArray(b.pass_ids) || !b.pass_ids.length || b.pass_ids.length > 300) throw new HttpError(400, 'invalid_pass_ids', 'Choose who to close out.');
+  const o = await env.DB.prepare('SELECT id, tz_offset_min, exit_delay_min FROM events WHERE id = ?1').bind(ev.id).first();
+  // Only people who really are still in (re-checked now), so a stale page cannot close someone who has since scanned out or back in.
+  const want = new Set(b.pass_ids.map((x) => String(x).slice(0, 40)));
+  const list = (await forgotten(env, { ...o, exit_delay_min: 0 }, nowSec())).filter((f) => want.has(f.pass_id));
+  for (const f of list) await env.DB.prepare("INSERT INTO exits (id, event_id, pass_id, zone_id, at, source, steward_id) VALUES (?1, ?2, ?3, NULL, ?4, 'manual', ?5)").bind(newId(14), ev.id, f.pass_id, f.shift_end, user.id).run();
+  return json({ closed: list.length });
 }
 
 // GET /api/events/:id/on-site  (owner or security)

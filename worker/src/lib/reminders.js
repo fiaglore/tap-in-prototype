@@ -1,3 +1,4 @@
+import { forgotten } from './forgot-out.js';
 // Scheduled reminders. Each one has a tag, so running every 15 minutes never sends the same reminder twice.
 import { nowSec } from './util.js';
 import { tell, officeStaffIds } from './inbox.js';
@@ -62,5 +63,22 @@ export async function remindAbsences(env, ctx, now = nowSec()) {
         url: `/offices/#/e/${o.id}/performance`
       });
     }
+  }
+}
+
+// Forgot to scan out: people still scanned in after their shift ended. Each is nudged once a day; the office gets one summary.
+export async function remindExits(env, ctx, now = nowSec()) {
+  const offices = (await env.DB.prepare("SELECT id, name, tz_offset_min, exit_delay_min FROM events WHERE kind = 'workplace' AND exit_reminders = 1 LIMIT 500").all()).results;
+  for (const o of offices) {
+    const list = await forgotten(env, o, now);
+    if (!list.length) continue;
+    const day = Math.floor((now + o.tz_offset_min * 60) / 86400);
+    for (const f of list) {
+      await tell(env, ctx, [f.user_id], { area: 'app', topic: 'checkin', kind: 'exit.forgot', event_id: o.id, tag: `exit:${o.id}:${day}:${f.pass_id}`, dedupe_secs: 86400, product: 'business',
+        title: 'Did you forget to scan out?', body: `You are still scanned in at ${o.name}. If you have left, your office can close it out. If you are still there, check out from the check-in screen.`, url: '/app/' });
+    }
+    const names = list.slice(0, 3).map((m) => (m.name || 'Unnamed').split(/\s+/).map((w, i, a) => (i === 0 || i < a.length - 1 ? w : w[0] + '.')).join(' '));
+    await tell(env, ctx, await officeStaffIds(env, o.id), { area: 'console', topic: 'checkin', kind: 'exit.digest', event_id: o.id, tag: `exitdigest:${o.id}:${day}`, dedupe_secs: 86400,
+      title: `${list.length} ${list.length === 1 ? 'person has' : 'people have'} not scanned out`, body: `${names.join(', ')}${list.length > 3 ? `, and ${list.length - 3} more` : ''}. Close them out from On site now.`, url: `/offices/#/e/${o.id}/onsite` });
   }
 }

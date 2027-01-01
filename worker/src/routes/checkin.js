@@ -23,14 +23,15 @@ const dateOfDay = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
 const localDay = (at, tz) => Math.floor((at + tz * 60) / 86400);
 const office = (ev) => { if (ev.kind !== 'workplace') throw new HttpError(400, 'not_an_office', 'Self check-in is for Tap In Office offices.'); return ev; };
 
-const COLS = 'absence_alerts, absence_delay_min, checkin_enabled, checkin_lat, checkin_lng, checkin_radius_m, checkin_max_accuracy_m, checkin_selfie_mode, checkin_selfie_max_pct, checkin_selfie_min_pct, checkin_selfie_keep_days, checkin_owner_ack_at, tz_offset_min';
+const COLS = 'exit_reminders, exit_delay_min, absence_alerts, absence_delay_min, checkin_enabled, checkin_lat, checkin_lng, checkin_radius_m, checkin_max_accuracy_m, checkin_selfie_mode, checkin_selfie_max_pct, checkin_selfie_min_pct, checkin_selfie_keep_days, checkin_owner_ack_at, tz_offset_min';
 const settingsOut = (e) => ({
   enabled: !!e.checkin_enabled,
   lat: e.checkin_lat, lng: e.checkin_lng, radius_m: e.checkin_radius_m, max_accuracy_m: e.checkin_max_accuracy_m,
   selfie_mode: e.checkin_selfie_mode, selfie_max_pct: e.checkin_selfie_max_pct, selfie_min_pct: e.checkin_selfie_min_pct,
   selfie_keep_days: e.checkin_selfie_keep_days,
   owner_ack: !!e.checkin_owner_ack_at,
-  absence_alerts: !!e.absence_alerts, absence_delay_min: e.absence_delay_min
+  absence_alerts: !!e.absence_alerts, absence_delay_min: e.absence_delay_min,
+  exit_reminders: !!e.exit_reminders, exit_delay_min: e.exit_delay_min
 });
 // What each person is shown and agrees to. The id changes when the retention changes, so people are asked again.
 export const noticeFor = (ev) => ({
@@ -78,14 +79,16 @@ export async function patchSettings({ request, env, user, params }) {
   if ('selfie_keep_days' in b) next.selfie_keep_days = Math.round(num(b.selfie_keep_days, 'selfie_keep_days', 0, MAX_KEEP_DAYS));
   if ('absence_alerts' in b) { if (typeof b.absence_alerts !== 'boolean') throw new HttpError(400, 'invalid_absence_alerts', 'absence_alerts must be true or false.'); next.absence_alerts = b.absence_alerts; }
   if ('absence_delay_min' in b) next.absence_delay_min = Math.round(num(b.absence_delay_min, 'absence_delay_min', 0, 240));
+  if ('exit_reminders' in b) { if (typeof b.exit_reminders !== 'boolean') throw new HttpError(400, 'invalid_exit_reminders', 'exit_reminders must be true or false.'); next.exit_reminders = b.exit_reminders; }
+  if ('exit_delay_min' in b) next.exit_delay_min = Math.round(num(b.exit_delay_min, 'exit_delay_min', 0, 240));
   if ('enabled' in b) { if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid_enabled', 'enabled must be true or false.'); next.enabled = b.enabled; }
   const acked = cur.owner_ack || b.owner_ack === true;
   if (next.enabled && (next.lat === null || next.lng === null)) throw new HttpError(400, 'location_required', 'Set where the office is before turning self check-in on, so the phone can be checked against it.');
   if (next.enabled && !acked) throw new HttpError(400, 'owner_ack_required', 'Before turning self check-in on, confirm that your organisation is responsible for this staff data and has told your staff about it.');
   await env.DB.prepare(
     `UPDATE events SET checkin_enabled = ?1, checkin_lat = ?2, checkin_lng = ?3, checkin_radius_m = ?4, checkin_max_accuracy_m = ?5,
-       checkin_selfie_mode = ?6, checkin_selfie_max_pct = ?7, checkin_selfie_min_pct = ?8, absence_alerts = ?10, absence_delay_min = ?11, checkin_selfie_keep_days = ?12, checkin_owner_ack_at = COALESCE(checkin_owner_ack_at, ?13) WHERE id = ?9`
-  ).bind(next.enabled ? 1 : 0, next.lat, next.lng, next.radius_m, next.max_accuracy_m, next.selfie_mode, next.selfie_max_pct, next.selfie_min_pct, ev.id, next.absence_alerts ? 1 : 0, next.absence_delay_min, next.selfie_keep_days, acked ? nowSec() : null).run();
+       checkin_selfie_mode = ?6, checkin_selfie_max_pct = ?7, checkin_selfie_min_pct = ?8, absence_alerts = ?10, absence_delay_min = ?11, checkin_selfie_keep_days = ?12, checkin_owner_ack_at = COALESCE(checkin_owner_ack_at, ?13), exit_reminders = ?14, exit_delay_min = ?15 WHERE id = ?9`
+  ).bind(next.enabled ? 1 : 0, next.lat, next.lng, next.radius_m, next.max_accuracy_m, next.selfie_mode, next.selfie_max_pct, next.selfie_min_pct, ev.id, next.absence_alerts ? 1 : 0, next.absence_delay_min, next.selfie_keep_days, acked ? nowSec() : null, next.exit_reminders ? 1 : 0, next.exit_delay_min).run();
   next.owner_ack = acked;
   return json({ settings: next });
 }
