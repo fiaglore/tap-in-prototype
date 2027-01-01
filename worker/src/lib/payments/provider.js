@@ -30,7 +30,8 @@ const mock = {
       provider_ref: String(b.ref || ''),
       amount_kobo: Number.isInteger(b.amount_kobo) ? b.amount_kobo : null,
       currency: String(b.currency || 'NGN'),
-      processor_fee_kobo: Number.isInteger(b.processor_fee_kobo) ? b.processor_fee_kobo : 0
+      processor_fee_kobo: Number.isInteger(b.processor_fee_kobo) ? b.processor_fee_kobo : 0,
+      card_sig: typeof b.card_sig === 'string' ? b.card_sig.slice(0, 100) : null
     };
   },
   async refund(env, { provider_ref }) {

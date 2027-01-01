@@ -59,6 +59,9 @@ import * as notices from './routes/residence-notices.js';
 import * as reports from './routes/residence-reports.js';
 import * as parcels from './routes/residence-parcels.js';
 import * as feedback from './routes/feedback.js';
+import * as buyingRules from './routes/buying-rules.js';
+import * as phone from './routes/phone.js';
+import { turnstileOn } from './lib/turnstile.js';
 import * as chat from './routes/residence-chat.js';
 import * as regulars from './routes/residence-regulars.js';
 import { chatCleanup } from './routes/residence-chat.js';
@@ -69,7 +72,7 @@ import * as requests from './routes/residence-requests.js';
 
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
 const ROUTES = [
-  ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), office_url: env.OFFICE_HOST ? `https://${String(env.OFFICE_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), sms: smsConfigured(env), email: emailConfigured(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
+  ['GET', '/api/config', 'none', ({ env, request }) => json({ audience: audience(request, env), office_url: env.OFFICE_HOST ? `https://${String(env.OFFICE_HOST).trim()}/start/` : null, residence_url: env.RESIDENCE_HOST ? `https://${String(env.RESIDENCE_HOST).trim()}/start/` : null, otp_mode: otpMode(env), sms: smsConfigured(env), turnstile_site_key: turnstileOn(env) ? String(env.TURNSTILE_SITE_KEY) : null, email: emailConfigured(env), checkout: checkoutMode(env), payments: !paymentsOff(env), wallet: walletConfig(env), configured: isConfigured(env), ...(otpMode(env) === 'firebase' && !env.FIREBASE_API_KEY ? { delivery_problem: 'FIREBASE_API_KEY is not set' } : {}), ...(isConfigured(env) ? {} : { problem: !env.SECRET_PEPPER ? 'SECRET_PEPPER is not set on the running Worker' : 'SECRET_PEPPER is set but shorter than 32 characters (length ' + String(env.SECRET_PEPPER).length + ')' }) })],
   ['GET', '/api/notice', 'none', notice.publicNotice],
   ['POST', '/api/auth/otp/request', 'none', auth.otpRequest],
   ['POST', '/api/auth/staff/request', 'none', auth.staffOtpRequest],
@@ -214,6 +217,10 @@ const ROUTES = [
   ['POST', '/api/events/:id/people/profile', 'user', officeRoutes.setProfile],
   ['POST', '/api/events/:id/visitors/:guestId/checkout', 'user', officeRoutes.checkoutVisitor],
   ['GET', '/api/events/:id/on-site', 'user', officeRoutes.onSite],
+  ['GET', '/api/events/:id/buying-rules', 'user', buyingRules.get],
+  ['PATCH', '/api/events/:id/buying-rules', 'user', buyingRules.patch],
+  ['POST', '/api/me/phone/request', 'user', phone.request],
+  ['POST', '/api/me/phone/verify', 'user', phone.verify],
   ['GET', '/api/events/:id/my-feedback', 'user', feedback.mine],
   ['POST', '/api/events/:id/feedback', 'user', feedback.give],
   ['GET', '/api/events/:id/feedback', 'user', feedback.results],

@@ -80,7 +80,8 @@ export default {
       type, provider_ref: String(ref || ''),
       amount_kobo: Number.isInteger(d.amount) ? d.amount : null,
       currency: String(d.currency || 'NGN'),
-      processor_fee_kobo: Number.isInteger(d.fees) ? d.fees : 0
+      processor_fee_kobo: Number.isInteger(d.fees) ? d.fees : 0,
+      card_sig: d.authorization && typeof d.authorization.signature === 'string' ? d.authorization.signature.slice(0, 100) : null
     };
   },
 
