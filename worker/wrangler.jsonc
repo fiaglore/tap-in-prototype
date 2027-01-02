@@ -39,6 +39,9 @@
     // two-step sign-in mandatory for organiser refunds.
     // Firebase email sign-in is off (no FIREBASE_API_KEY). Phone push still uses FCM_SERVICE_ACCOUNT above.
     // Comma-separated phone numbers or emails allowed to create events. Empty = anyone who signs in.
+    // Cloudflare Turnstile bot check on sign-in codes and ticket checkout. This is the public site key. The check only switches on once the
+    // secret is also set (`wrangler secret put TURNSTILE_SECRET`); remove this line to switch it off again.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAHNP1i3boIp1b9C_",
     "ORGANISER_IDENTIFIERS": "",
     // Tap In Office lives on its own hostname (see src/lib/hosts.js). The office host must be attached to this
     // Worker as a custom domain BEFORE this is deployed, or the /office/ and /offices/ links on the main site point at a host that
