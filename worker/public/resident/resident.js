@@ -8,6 +8,7 @@ import { noticesView } from '/residence/notices.js';
 import { chatPanel } from '/residence/chat.js';
 import { finHero } from '/residence/fin.js';
 import { parcelCard } from '/residence/parcels.js';
+import { naira, day, dayTime, clock, segments } from '/residence/services.js';
 import { CATEGORIES, reportCard } from '/residence/reports.js';
 
 const TYPES = [['guest', 'Guest'], ['delivery', 'Delivery'], ['contractor', 'Contractor']];
@@ -120,7 +121,9 @@ async function homeView(ctx) {
   const hero = h('div', { class: 'fin-stack' });
   const asks = h('div', { class: 'stack', 'aria-live': 'assertive' });
   const parcelNote = h('div');
+  const chargeNote = h('div');
   get('/residence/parcels').then(({ waiting }) => { if (waiting) mount(parcelNote, h('a', { class: 'card pad parcel-banner', href: '#parcels' }, h('span', {}, h('b', {}, waiting + (waiting === 1 ? ' parcel is' : ' parcels are') + ' waiting at the gate'), h('br'), h('span', { class: 'hint' }, 'Tap to see them')), h('span', { class: 'chip warn' }, 'Parcels'))); }).catch(() => {});
+  get('/residence/charges').then((c) => { if (c.owing) mount(chargeNote, h('a', { class: 'card pad parcel-banner', href: '#estate' }, h('span', {}, h('b', {}, 'You owe ' + naira(c.owed_kobo)), h('br'), h('span', { class: 'hint' }, c.overdue ? c.overdue + ' overdue. Tap to see.' : 'Service charges. Tap to see.')), h('span', { class: 'chip ' + (c.overdue ? 'bad' : 'warn') }, 'Estate'))); }).catch(() => {});
   let timer = 0;
   const drawAsks = async () => { try { const { requests } = await get('/residence/requests'); mount(asks, requests.map((q) => requestCard(q, drawAsks))); } catch { /* keep what is shown */ } };
   drawAsks();
@@ -146,6 +149,7 @@ async function homeView(ctx) {
   notifyCard().then((c) => { if (c) prompts.append(c); });
   return h('div', { class: 'stack' },
     asks,
+    chargeNote,
     parcelNote,
     hero,
     shortcuts(),
@@ -332,6 +336,79 @@ async function securityView(ctx) {
     h('p', { class: 'muted' }, 'For anything about your gate. Not for emergencies: call the gate or your emergency number. Messages are erased after 30 days.'), holder);
 }
 
+// Estate: what your house owes (service charges) and booking the estate's amenities.
+let estateSec = 'charges';
+async function estateView(ctx) {
+  if (!ctx.me.resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email.');
+  const body = h('div', { class: 'stack' });
+  const draw = async () => {
+    try { mount(body, estateSec === 'book' ? await bookSection(ctx, draw) : await chargesSection()); }
+    catch (ex) { mount(body, h('div', { class: 'card pad' }, h('p', { class: 'error' }, ex.message))); }
+  };
+  const head = h('div', {});
+  const paintHead = () => mount(head, segments([['charges', 'Service charges'], ['book', 'Book a facility']], estateSec, (id) => { estateSec = id; paintHead(); draw(); }));
+  paintHead(); await draw();
+  return h('div', { class: 'stack' }, head, body);
+}
+async function chargesSection() {
+  const r = await get('/residence/charges');
+  const chip = (c) => c.status === 'paid' ? h('span', { class: 'chip ok' }, 'Paid') : c.status === 'waived' ? h('span', { class: 'chip' }, 'Waived') : c.overdue ? h('span', { class: 'chip bad' }, 'Overdue') : h('span', { class: 'chip warn' }, 'Due');
+  return h('div', { class: 'stack' },
+    finHero({ label: 'You owe', num: naira(r.owed_kobo), sub: r.owing ? `${r.owing} ${r.owing === 1 ? 'charge' : 'charges'}${r.overdue ? ' \u00b7 ' + r.overdue + ' overdue' : ''}` : 'Nothing due. Thank you.' }),
+    h('p', { class: 'hint' }, 'Pay your estate manager by cash or bank transfer. They mark it paid here and you get a notice.'),
+    r.charges.length ? r.charges.map((c) => h('div', { class: 'card pad' },
+      h('div', { class: 'row', style: 'justify-content:space-between;gap:8px;align-items:flex-start' },
+        h('div', {}, h('p', { class: 'eyebrow' }, [c.estate, 'House ' + c.unit_label].join(' \u00b7 ')), h('h3', {}, c.title), h('p', { style: 'font-weight:700;margin-top:4px' }, naira(c.amount_kobo))), chip(c)),
+      c.details && h('p', { class: 'muted', style: 'margin-top:6px' }, c.details),
+      h('p', { class: 'hint', style: 'margin-top:6px' }, c.status === 'paid' ? `Paid ${day(c.paid_at)}${c.method ? ' by ' + c.method : ''}` : c.status === 'waived' ? 'Waived' : 'Due ' + day(c.due_at))))
+      : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No service charges yet. When your estate manager sets one, it shows here and you are alerted.')));
+}
+async function bookSection(ctx, redraw) {
+  const r = await get('/residence/amenities');
+  let picked = null;
+  const panel = h('div', {});
+  const open = (a) => {
+    const houses = r.houses.filter((x) => x.estate_id === a.estate_id);
+    const houseSel = h('select', { class: 'input', 'aria-label': 'House' }, houses.map((x) => h('option', { value: x.unit_id }, 'House ' + x.label)));
+    const today = new Date(), max = new Date(Date.now() + a.advance_days * 86400000);
+    const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const date = h('input', { class: 'input', type: 'date', min: iso(today), max: iso(max), value: iso(today), 'aria-label': 'Date' });
+    const grid = h('div', { class: 'slots' }), note = h('p', { class: 'hint' }), err = h('div', { class: 'error', role: 'alert', hidden: true });
+    const confirm = h('button', { class: 'btn primary', type: 'button', disabled: true }, 'Book it');
+    const load = async () => {
+      picked = null; confirm.disabled = true; err.hidden = true;
+      try {
+        const s = await get(`/residence/amenities/${a.id}/slots?date=${date.value}&unit=${houseSel.value}`);
+        note.textContent = s.reason || (s.house_today >= s.per_house_day ? `House ${s.house} has used its ${s.per_house_day} ${s.per_house_day === 1 ? 'slot' : 'slots'} for this day.` : '');
+        mount(grid, s.slots.map((sl) => h('button', { type: 'button', disabled: sl.past || (sl.left === 0 && !sl.mine), 'aria-pressed': 'false', onclick: (e) => { picked = sl; grid.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); confirm.disabled = false; } },
+          clock(sl.starts_at) + ' \u2013 ' + clock(sl.ends_at), h('small', {}, sl.mine ? 'Yours' : sl.past ? 'Passed' : sl.left === 0 ? 'Full' : a.capacity > 1 ? sl.left + ' left' : 'Free'))));
+      } catch (ex) { mount(grid); err.textContent = ex.message; err.hidden = false; }
+    };
+    date.addEventListener('change', load); houseSel.addEventListener('change', load);
+    confirm.addEventListener('click', async () => {
+      if (!picked) return; confirm.disabled = true;
+      try { await post(`/residence/amenities/${a.id}/book`, { starts_at: picked.starts_at, unit_id: houseSel.value }); toast('Booked'); redraw(); }
+      catch (ex) { err.textContent = ex.message; err.hidden = false; load(); }
+    });
+    mount(panel, h('div', { class: 'card pad', style: 'display:grid;gap:8px' }, h('h3', {}, 'Book ' + a.name), houses.length > 1 && houseSel, date, grid, note, err,
+      h('div', { class: 'row', style: 'gap:8px' }, confirm, h('button', { class: 'btn ghost', type: 'button', onclick: () => mount(panel) }, 'Close'))));
+    load(); panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Your bookings', num: r.bookings.length, sub: r.bookings.length ? 'Next: ' + r.bookings[0].amenity + ', ' + dayTime(r.bookings[0].starts_at) : 'Book the hall, court or pool for your house' }),
+    panel,
+    r.bookings.length > 0 && h('div', { class: 'card pad' }, h('h3', {}, 'Coming up'), r.bookings.map((b) => h('div', { class: 'svc-row' },
+      h('div', {}, h('b', {}, b.amenity), h('div', { class: 'hint' }, dayTime(b.starts_at) + ' \u00b7 House ' + b.unit_label)),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { if (!confirm('Cancel this booking?')) return; try { await post(`/residence/bookings/${b.id}/cancel`, {}); toast('Cancelled'); redraw(); } catch (ex) { alert(ex.message); } } }, 'Cancel')))),
+    h('div', { class: 'fin-section' }, h('h3', {}, 'Facilities'), h('span', {}, r.amenities.length ? r.amenities.length + ' available' : '')),
+    r.amenities.length ? r.amenities.map((a) => h('div', { class: 'card pad' },
+      h('div', { class: 'row', style: 'justify-content:space-between;gap:8px;align-items:center' },
+        h('div', {}, h('p', { class: 'eyebrow' }, a.estate), h('h3', {}, a.name), h('p', { class: 'hint' }, `${String(Math.floor(a.open_min / 60)).padStart(2, '0')}:${String(a.open_min % 60).padStart(2, '0')} to ${String(Math.floor(a.close_min / 60)).padStart(2, '0')}:${String(a.close_min % 60).padStart(2, '0')} \u00b7 ${a.slot_min} min slots`)),
+        h('button', { class: 'btn primary small', type: 'button', onclick: () => open(a) }, 'Book')),
+      a.details && h('p', { class: 'muted', style: 'margin-top:6px' }, a.details)))
+      : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Your estate manager has not set up any facilities to book yet.')));
+}
+
 // Parcels the gate is holding for your house.
 async function parcelsView(ctx) {
   if (!ctx.me.resident.length) return noAccess(ctx, 'Your estate manager adds residents by phone number or email.');
@@ -375,6 +452,6 @@ async function reportsView(ctx) {
 
 startSide({
   side: 'resident', title: 'Your home', defaultTab: 'home',
-  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }, { id: 'regulars', label: 'Regulars' }, { id: 'security', label: 'Security' }, { id: 'parcels', label: 'Parcels' }, { id: 'reports', label: 'Reports' }, { id: 'notices', label: 'Notices' }],
-  build: (ctx, id) => (id === 'parcels' ? parcelsView(ctx) : id === 'reports' ? reportsView(ctx) : id === 'new' ? newVisitView(ctx) : id === 'security' ? securityView(ctx) : id === 'regulars' ? regularsView(ctx) : id === 'notices' ? noticesView() : homeView(ctx))
+  tabs: [{ id: 'home', label: 'Home' }, { id: 'new', label: 'New visit' }, { id: 'regulars', label: 'Regulars' }, { id: 'security', label: 'Security' }, { id: 'estate', label: 'Estate' }, { id: 'parcels', label: 'Parcels' }, { id: 'reports', label: 'Reports' }, { id: 'notices', label: 'Notices' }],
+  build: (ctx, id) => (id === 'estate' ? estateView(ctx) : id === 'parcels' ? parcelsView(ctx) : id === 'reports' ? reportsView(ctx) : id === 'new' ? newVisitView(ctx) : id === 'security' ? securityView(ctx) : id === 'regulars' ? regularsView(ctx) : id === 'notices' ? noticesView() : homeView(ctx))
 });

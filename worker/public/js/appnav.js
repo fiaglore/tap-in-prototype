@@ -36,6 +36,8 @@
   var RES_SWITCH = { id: 'switch', label: 'Switch', href: '/residence/start/', d: SWITCH.d };
   var ACCOUNT = { id: 'me', label: 'Account', href: '/' + (resSide || 'resident') + '/#me', d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20a7 7 0 0 1 14 0' };
   var REPORTS = function (base) { return { id: 'reports', label: 'Reports', href: base + '#reports', d: 'M5 21V4M5 4h11l-2 4 2 4H5' }; };
+  var SERVICES = function (base) { return { id: 'services', label: 'Services', href: base + '#services', d: 'M4 10l8-6 8 6v10H4zM9 20v-6h6v6M2 10h20' }; };
+  var ESTATE = function (base) { return { id: 'estate', label: 'Estate', href: base + '#estate', d: 'M4 10l8-6 8 6v10H4zM9 20v-6h6v6M2 10h20' }; };
   var NOTICES = function (base) { return { id: 'notices', label: 'Notices', href: base + '#notices', d: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h4' }; };
   // Tap In Residence: each side has its own few tabs. They are views of one page, so they switch without reloading.
   if (res) TABS = resSide === 'security' ? [
@@ -47,7 +49,7 @@
   ] : resSide === 'manager' ? [
     { id: 'estate', label: 'Estate', href: '/manager/#estate', d: 'M4 20V8l8-4 8 4v12M9 20v-5h6v5M8 11h.01M12 11h.01M16 11h.01' },
     { id: 'people', label: 'People', href: '/manager/#people', d: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 19a5 5 0 0 0-3-4.6' },
-    REPORTS('/manager/'), NOTICES('/manager/'),
+    SERVICES('/manager/'), REPORTS('/manager/'), NOTICES('/manager/'),
     { id: 'log', label: 'Log', href: '/manager/#log', d: 'M6 4h12v16H6zM9 9h6M9 13h6M9 17h3' },
     ACCOUNT, RES_SWITCH
   ] : [
@@ -55,7 +57,7 @@
     // New visit stays one tap away on Home (its button at the top of Your visitors); the bar has room for seven tabs.
     { id: 'regulars', label: 'Regulars', href: '/resident/#regulars', d: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M17 8v6M14 11h6' },
     { id: 'security', label: 'Security', href: '/resident/#security', d: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5' },
-    REPORTS('/resident/'), NOTICES('/resident/'), ACCOUNT, RES_SWITCH
+    ESTATE('/resident/'), REPORTS('/resident/'), NOTICES('/resident/'), ACCOUNT, RES_SWITCH
   ];
   else if (biz) TABS = staff ? [
     { id: 'passes', label: 'Pass', href: '/app/#passes', d: 'M4 7h16v10H4zM4 11h16' },

@@ -58,6 +58,7 @@ import * as join from './routes/residence-join.js';
 import * as notices from './routes/residence-notices.js';
 import * as reports from './routes/residence-reports.js';
 import * as parcels from './routes/residence-parcels.js';
+import * as svc from './routes/residence-services.js';
 import * as feedback from './routes/feedback.js';
 import * as buyingRules from './routes/buying-rules.js';
 import * as phone from './routes/phone.js';
@@ -68,6 +69,7 @@ import { chatCleanup } from './routes/residence-chat.js';
 import { NOTICE_KEEP_DAYS } from './routes/residence-notices.js';
 import { REPORT_KEEP_DAYS } from './routes/residence-reports.js';
 import { PARCEL_KEEP_DAYS } from './routes/residence-parcels.js';
+import { CHARGE_KEEP_DAYS } from './routes/residence-services.js';
 import * as requests from './routes/residence-requests.js';
 
 // [method, path, auth, handler]. auth "user" needs a signed-in session; gate routes check their own key.
@@ -141,6 +143,22 @@ const ROUTES = [
   ['GET', '/api/residence/estates/:id/chat/:tid', 'user', chat.guardThread],
   ['POST', '/api/residence/estates/:id/chat/:tid', 'user', chat.guardSend],
   ['GET', '/api/residence/notices', 'user', notices.mine],
+  ['POST', '/api/residence/estates/:id/charges', 'user', svc.createCharge],
+  ['GET', '/api/residence/estates/:id/charges', 'user', svc.listCharges],
+  ['GET', '/api/residence/estates/:id/charges/:cid', 'user', svc.chargeDetail],
+  ['POST', '/api/residence/estates/:id/charges/:cid/items/:iid', 'user', svc.setItem],
+  ['POST', '/api/residence/estates/:id/charges/:cid/remind', 'user', svc.remind],
+  ['DELETE', '/api/residence/estates/:id/charges/:cid', 'user', svc.deleteCharge],
+  ['GET', '/api/residence/charges', 'user', svc.myCharges],
+  ['GET', '/api/residence/estates/:id/amenities', 'user', svc.listAmenities],
+  ['POST', '/api/residence/estates/:id/amenities', 'user', svc.createAmenity],
+  ['PATCH', '/api/residence/estates/:id/amenities/:aid', 'user', svc.patchAmenity],
+  ['GET', '/api/residence/estates/:id/bookings', 'user', svc.listBookings],
+  ['POST', '/api/residence/estates/:id/bookings/:bid/cancel', 'user', svc.managerCancel],
+  ['GET', '/api/residence/amenities', 'user', svc.myAmenities],
+  ['GET', '/api/residence/amenities/:id/slots', 'user', svc.slots],
+  ['POST', '/api/residence/amenities/:id/book', 'user', svc.book],
+  ['POST', '/api/residence/bookings/:id/cancel', 'user', svc.cancelMine],
   ['POST', '/api/residence/estates/:id/parcels', 'user', parcels.log],
   ['GET', '/api/residence/estates/:id/parcels', 'user', parcels.list],
   ['POST', '/api/residence/estates/:id/parcels/:pid/collect', 'user', parcels.collect],
@@ -475,6 +493,8 @@ export async function purge(env) {
     // Tap In Residence: join requests are erased a month after they were decided (or, if nobody answered, made).
     env.DB.prepare("DELETE FROM estate_join_requests WHERE COALESCE(decided_at, created_at) < ?1").bind(now - JOIN_REQUEST_KEEP_DAYS * 86400),
     // Tap In Residence: notices are erased when they expire, or after a year.
+    env.DB.prepare('DELETE FROM estate_charges WHERE due_at < ?1 AND NOT EXISTS (SELECT 1 FROM estate_charge_items i WHERE i.charge_id = estate_charges.id AND i.status = \'due\')').bind(now - CHARGE_KEEP_DAYS * 86400),
+    env.DB.prepare('DELETE FROM amenity_bookings WHERE ends_at < ?1').bind(now - 60 * 86400),
     env.DB.prepare("DELETE FROM estate_parcels WHERE status = 'collected' AND collected_at < ?1").bind(now - PARCEL_KEEP_DAYS * 86400),
     env.DB.prepare("DELETE FROM estate_reports WHERE status = 'resolved' AND resolved_at < ?1").bind(now - REPORT_KEEP_DAYS * 86400),
     env.DB.prepare('DELETE FROM estate_notices WHERE (expires_at IS NOT NULL AND expires_at < ?1) OR created_at < ?2').bind(now, now - NOTICE_KEEP_DAYS * 86400),
@@ -518,6 +538,7 @@ export default {
     ctx.waitUntil(flushWebhooks(env, { limit: 100 })); // every run: send webhooks that are due
     ctx.waitUntil(remindEvents(env, ctx)); // every run: event reminders that are due (each is sent once)
     ctx.waitUntil(remindAbsences(env, ctx)); // every run: offices that asked to hear who has not arrived
+    ctx.waitUntil(svc.remindCharges(env, ctx)); // every run: service charges due soon or overdue
     ctx.waitUntil(askFeedback(env, ctx)); // every run: ask people who came how the event was
     ctx.waitUntil(remindExits(env, ctx)); // every run: offices that asked to hear who forgot to scan out
     ctx.waitUntil(endExpiredVisits(env)); // every run: visits whose window has passed give their words back and lose the sealed copy
