@@ -8,6 +8,7 @@ import { isFull, record, release, take } from '../lib/limits.js';
 import { currentUser, endSession, publicUser, startSession } from '../lib/session.js';
 import { setState } from '../lib/state.js';
 import { staffList } from '../lib/staff.js';
+import { verifyTurnstile } from '../lib/turnstile.js';
 
 const OTP_TTL = 600; // 10 minutes
 const OTP_MAX_ATTEMPTS = 5;
@@ -52,6 +53,7 @@ export async function otpRequest({ request, env }) {
   if (!id) throw new HttpError(400, 'invalid_identifier', 'Enter a valid phone number or email address.');
 
   appChallenge(body.app_challenge);
+  await verifyTurnstile(env, request, body.turnstile_token);
   const ip = clientIp(request);
   // Per address: a sign-in link can be slow to arrive, so people ask again. Per network: many phones on a mobile carrier share one
   // address, so this is a flood guard, not a per-person limit.

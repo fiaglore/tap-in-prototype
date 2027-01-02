@@ -630,7 +630,25 @@ async function tabTickets(body, data) {
         h('button', { class: 'btn primary small', style: 'margin-top:12px', type: 'submit' }, 'Save window')),
       h('div', { class: 'card' }, h('h3', {}, 'Live QR'),
         h('p', { class: 'muted', style: 'margin-top:6px' }, 'The pass code changes every 30 seconds, so a screenshot or forwarded picture is useless. Guests need a phone connection at the gate. Printed or screenshotted codes are refused.'),
-        h('div', { class: 'checks', style: 'margin-top:10px' }, h('label', {}, secure, 'Use live QR for this event')))));
+        h('div', { class: 'checks', style: 'margin-top:10px' }, h('label', {}, secure, 'Use live QR for this event')))),
+    buyingProtection(id, !data.role || data.role === 'owner'));
+}
+
+// Stops one person buying through many accounts: ask for a verified phone number, and show buyers who paid with the same card.
+function buyingProtection(id, owner) {
+  const box = h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, 'Buying protection'), h('p', { class: 'muted' }, 'Loading\u2026'));
+  get(`/events/${id}/buying-rules`).then((r) => {
+    const on = h('input', { type: 'checkbox', id: 'bp-phone', checked: r.require_phone, disabled: !owner, onchange: async (e) => { try { await patch(`/events/${id}/buying-rules`, { require_phone: e.target.checked }); toast(e.target.checked ? 'Buyers now need a verified phone number.' : 'Buyers no longer need a phone number.'); } catch (ex) { toast(ex.message); e.target.checked = !e.target.checked; } } });
+    mount(box, h('h3', {}, 'Buying protection'),
+      h('p', { class: 'hint', style: 'margin:4px 0 8px' }, 'One person can open many accounts to get around the per-person limit. These help.'),
+      h('label', { class: 'row', for: 'bp-phone', style: 'gap:8px' }, on, h('span', {}, 'Require a verified phone number to get tickets')),
+      h('p', { class: 'hint' }, r.sms_ready ? 'Buyers add and confirm their phone with a text code, and one number can only belong to one account. Phone numbers cost money, so this is the strongest barrier against fake accounts.' : 'Text messages are not set up on Tap In yet, so this cannot be turned on. It unlocks once they are.'),
+      h('h4', { style: 'margin-top:14px' }, 'Same card, different accounts'),
+      r.shared_cards.length ? r.shared_cards.map((g) => h('div', { class: 'card', style: 'margin-top:8px' }, h('p', {}, h('strong', {}, `${g.accounts} accounts, ${g.tickets} tickets, one card`)),
+        h('table', {}, h('tbody', {}, g.orders.map((o) => h('tr', {}, h('td', {}, o.buyer), h('td', { class: 'hint' }, o.contact || ''), h('td', {}, o.qty + (o.qty === 1 ? ' ticket' : ' tickets'))))))))
+        : h('p', { class: 'muted', style: 'margin-top:6px' }, 'None. If different accounts pay with the same card you are alerted and they are listed here. You can refund an order from Sales.'));
+  }).catch((ex) => mount(box, h('h3', {}, 'Buying protection'), h('p', { class: 'muted' }, ex.message)));
+  return box;
 }
 
 function csvCell(v) { const s = String(v ?? ''); return /^[=+\-@\t\r]/.test(s) ? `"'${s.replace(/"/g, '""')}"` : /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }

@@ -5,6 +5,8 @@ import { h, mount, toast, when } from '/js/dom.js';
 import { get, post, put, del } from '/js/api.js';
 import { selfieModal } from '/js/selfie.js';
 import { signInFlow } from '/js/auth-ui.js';
+import { turnstileToken } from '/js/turnstile.js';
+import { phoneVerify } from '/js/phone-verify.js';
 
 const root = document.getElementById('root');
 const eventId = new URLSearchParams(location.search).get('id');
@@ -42,7 +44,7 @@ function buyFlow(ev, tier, qty, btn) {
   if (btn) { btn.disabled = true; btn.textContent = 'Getting your ticket…'; }
   const run = async () => {
     try {
-      const r = await post(`/public/events/${ev.event.id}/buy`, { tier_id: tier.id, qty });
+      const r = await post(`/public/events/${ev.event.id}/buy`, { tier_id: tier.id, qty, turnstile_token: await turnstileToken() });
       confirmed(tier.name, r.extra_codes || []);
     } catch (ex) {
       if (ex.code === 'photo_required') {
@@ -51,6 +53,7 @@ function buyFlow(ev, tier, qty, btn) {
         if (shot) { try { await put('/me/photo', { image: shot }); return run(); } catch (e2) { ex = e2; } }
         else return backToTickets(ev, tier.id, 'This event needs a photo of you before you can get a ticket.', qty);
       }
+      if (ex.code === 'phone_required') return phoneVerify(root, { onDone: run, onCancel: () => backToTickets(ev, tier.id, '', qty) });
       if (ex.status === 401) {
         signInFlow(root, {
           title: 'Sign in to get your ticket',
@@ -72,7 +75,7 @@ function payFlow(ev, tier, qty, codeText, btn) {
   if (btn) { btn.disabled = true; btn.textContent = 'Opening checkout…'; }
   const run = async () => {
     try {
-      const r = await post(`/public/events/${ev.event.id}/checkout`, { tier_id: tier.id, qty, ...(codeText ? { discount_code: codeText } : {}) });
+      const r = await post(`/public/events/${ev.event.id}/checkout`, { tier_id: tier.id, qty, turnstile_token: await turnstileToken(), ...(codeText ? { discount_code: codeText } : {}) });
       if (checkoutMode === 'mock') return backToTickets(ev, tier.id, 'Test mode: order ' + r.order.id + ' is waiting for a test payment confirmation.', qty);
       location.href = r.checkout_url;
     } catch (ex) {
@@ -81,6 +84,7 @@ function payFlow(ev, tier, qty, codeText, btn) {
         if (shot) { try { await put('/me/photo', { image: shot }); return run(); } catch (e2) { ex = e2; } }
         else return backToTickets(ev, tier.id, 'This event needs a photo of you before you can get a ticket.', qty);
       }
+      if (ex.code === 'phone_required') return phoneVerify(root, { onDone: run, onCancel: () => backToTickets(ev, tier.id, '', qty) });
       if (ex.status === 401) signInFlow(root, { title: 'Sign in to buy your ticket', lede: `We need a phone number or email so your ${tier.name} ticket has somewhere to go.`, onDone: run });
       else backToTickets(ev, tier.id, ex.message, qty);
     }

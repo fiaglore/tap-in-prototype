@@ -6,6 +6,8 @@
 import { HttpError, newId, nowSec, strictInt } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { CATEGORIES, MAX_INVITES_PER_EVENT, mintInvites } from './events.js';
+import { assertPhoneIfRequired } from './buying-rules.js';
+import { verifyTurnstile } from '../lib/turnstile.js';
 import { assertCanBuy, boughtSql, prevSoldOut, waveState, DEFAULT_MAX_PER_BUYER } from '../lib/tier-sales.js';
 
 // 'upcoming' before sales open, 'closed' after they end, otherwise 'open'.
@@ -59,6 +61,7 @@ export async function getEvent({ env, params }) {
 export async function buy({ request, env, user, params }) {
   const ev = await saleEvent(env, params.id);
   const b = await readJson(request);
+  await verifyTurnstile(env, request, b.turnstile_token);
   if (ev.require_photo) {
     const ph = await env.DB.prepare('SELECT 1 AS x FROM user_photos WHERE user_id = ?1').bind(user.id).first();
     if (!ph) throw new HttpError(428, 'photo_required', 'This event needs a photo of you so door staff can match it to your face. Add one to continue.');
@@ -88,6 +91,7 @@ export async function buy({ request, env, user, params }) {
     const taken = await env.DB.prepare(`SELECT COUNT(*) AS n FROM invites WHERE tier_id = ?1 AND status != 'revoked'`).bind(tier.id).first();
     if (taken.n >= tier.capacity) throw new HttpError(409, 'sold_out', `"${tier.name}" is sold out.`);
   }
+  await assertPhoneIfRequired(env, user.id, ev.id);
   await assertCanBuy(env, user.id, tier, qty, nowSec());
   // Take the person's share first, in one statement, so two taps at once cannot get past the limit.
   const reserve = await env.DB.prepare(

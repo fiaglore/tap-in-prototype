@@ -1,5 +1,6 @@
 // Sign-in / register flow shared by the attendee app and the organiser console.
 // Steps: identifier -> 6-digit code -> (first time only) name. Resolves with the signed-in user.
+import { turnstileToken } from '/js/turnstile.js';
 import { h, mount } from './dom.js';
 import { get, patch, post } from './api.js';
 import { begin as beginAppLogin, clear as clearAppLogin, inApp, pending as pendingAppLogin } from './applogin.js';
@@ -55,7 +56,7 @@ export function signInFlow(root, { title, lede, onDone, nameHint, requestPath = 
         try {
           let app = null;
           if (config.otp_mode === 'firebase' && identifier.includes('@') && inApp()) { try { app = await beginAppLogin(identifier.toLowerCase()); } catch {} }
-          const r = await post(requestPath, app ? { identifier, app_challenge: app.challenge } : { identifier });
+          const tt = await turnstileToken(); const r = await post(requestPath, { identifier, ...(app ? { app_challenge: app.challenge } : {}), ...(tt ? { turnstile_token: tt } : {}) });
           if (r.channel === 'email-link') {
             try { localStorage.setItem('tapin-signin', JSON.stringify({ email: identifier.toLowerCase(), ret: location.pathname + (/^#[A-Za-z0-9~_-]{0,80}$/.test(location.hash) ? location.hash : '') })); } catch {}
             stepLink(r, '', app);
@@ -109,7 +110,7 @@ export function signInFlow(root, { title, lede, onDone, nameHint, requestPath = 
     stopPoll();
     const resend = h('button', { class: 'btn ghost block', type: 'button', onclick: async (e) => {
       e.target.disabled = true;
-      try { await post(requestPath, app ? { identifier, app_challenge: app.challenge } : { identifier }); stepLink(sent, 'Sent again. Check your spam folder too.', app); } catch (ex) { stepLink(sent, ex.message, app); }
+      try { const tt = await turnstileToken(); await post(requestPath, { identifier, ...(app ? { app_challenge: app.challenge } : {}), ...(tt ? { turnstile_token: tt } : {}) }); stepLink(sent, 'Sent again. Check your spam folder too.', app); } catch (ex) { stepLink(sent, ex.message, app); }
     } }, 'Send it again');
     mount(root, h('h2', {}, 'Check your email'),
       h('p', { class: 'muted', style: 'margin-top:6px' }, app

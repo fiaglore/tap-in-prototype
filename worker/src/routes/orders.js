@@ -1,6 +1,6 @@
 // Paid ticket orders: checkout, the payment webhook, order status, refunds and event finance.
 // Rule: a paid ticket exists only after a verified provider webhook marks its order paid. Never from a redirect or screenshot.
-import { HttpError, newId, nowSec, strictInt } from '../lib/util.js';
+import { HttpError, hmacHex, newId, nowSec, strictInt } from '../lib/util.js';
 import { json, readJson } from '../lib/http.js';
 import { checkoutMode, getProvider } from '../lib/payments/provider.js';
 import { quote } from './discounts.js';
@@ -13,6 +13,8 @@ import { organiserMfaMandatory } from '../lib/mfa.js';
 import { emit, flush as flushWebhooks } from '../lib/outbound.js';
 import { requireSecondStep } from './mfa.js';
 import { assertCanBuy, boughtSql, DEFAULT_MAX_PER_BUYER } from '../lib/tier-sales.js';
+import { verifyTurnstile } from '../lib/turnstile.js';
+import { assertPhoneIfRequired } from './buying-rules.js';
 
 const HOLD_SEC = 30 * 60; // a pending order holds its tickets for 30 minutes
 const LOCK_SEC = 60;
@@ -49,6 +51,8 @@ export async function checkout({ request, env, user, params }) {
     const taken = await env.DB.prepare(`SELECT COUNT(*) AS n FROM invites WHERE tier_id = ?1 AND status != 'revoked'`).bind(tier.id).first();
     if (taken.n >= tier.capacity) throw new HttpError(409, 'sold_out', `"${tier.name}" is sold out.`);
   }
+  await verifyTurnstile(env, request, b.turnstile_token);
+  await assertPhoneIfRequired(env, user.id, ev.id);
   await assertCanBuy(env, user.id, tier, qty, nowSec());
   if (await limits.isFull(env.DB, 'checkout:' + user.id, 10, 3600)) throw new HttpError(429, 'rate_limited', 'Too many checkouts. Try again later.');
 
@@ -203,10 +207,23 @@ export async function webhook({ request, env, params, ctx }) {
   ).bind(order.id, nowSec(), evt.processor_fee_kobo ?? 0).run();
   if (flip.meta.changes === 1) {
     await writeSaleLedger(env, order, evt.processor_fee_kobo);
+    if (evt.card_sig) await noteCard(env, ctx, order, evt.card_sig);
   }
   await ensureTickets(env, order.id);
   if (flip.meta.changes === 1) await notify(env, ctx, order, 'order.fulfilled');
   return outcome(flip.meta.changes === 1 ? 'paid' : 'already_paid');
+}
+
+// Remember which card paid (a keyed hash, never the card). If a different account already paid for this event with the same card,
+// the organiser is told, so one person buying through several accounts shows up.
+async function noteCard(env, ctx, order, sig) {
+  const fp = await hmacHex(env.SECRET_PEPPER, 'card|' + order.event_id + '|' + sig);
+  await env.DB.prepare('UPDATE orders SET card_fp = ?2 WHERE id = ?1').bind(order.id, fp).run();
+  const other = await env.DB.prepare("SELECT COUNT(DISTINCT user_id) AS n FROM orders WHERE event_id = ?1 AND card_fp = ?2 AND user_id != ?3 AND status IN ('paid', 'fulfilled')").bind(order.event_id, fp, order.user_id).first();
+  if (!other || !other.n) return;
+  const ev = await env.DB.prepare('SELECT owner_id, name FROM events WHERE id = ?1').bind(order.event_id).first();
+  await tell(env, ctx, [ev.owner_id], { area: 'console', topic: 'business', kind: 'orders.shared_card', event_id: order.event_id, tag: 'card:' + fp, dedupe_secs: 86400,
+    title: `${ev.name}: one card, several accounts`, body: 'Different accounts have paid for tickets with the same card. Check Tickets, Buying protection.', url: `/organiser/#/e/${order.event_id}/tickets` });
 }
 
 // GET /api/orders/:id  (the buyer). The browser polls this after returning from checkout; it reflects the webhook, never the redirect.
