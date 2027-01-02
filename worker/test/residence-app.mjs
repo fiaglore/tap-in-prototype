@@ -210,13 +210,13 @@ const runNav = ({ path, hash = '', classes = ['is-native', 'is-res'] }) => {
 };
 await test('each side has its own few tabs, Switch goes to the Residence chooser, and the first tab lights up', () => {
   const r = runNav({ path: '/resident/' });
-  assert.deepEqual(r.map((t) => t.label), ['Home', 'Regulars', 'Security', 'Reports', 'Notices', 'Account', 'Switch']);
+  assert.deepEqual(r.map((t) => t.label), ['Home', 'Regulars', 'Security', 'Estate', 'Reports', 'Notices', 'Account', 'Switch']);
   assert.equal(r.find((t) => t.id === 'switch').href, '/residence/start/');
   assert.equal(r.find((t) => t.current).id, 'home');
   const s = runNav({ path: '/security/' });
   assert.deepEqual(s.map((t) => t.label), ['Gate', 'Parcels', 'Messages', 'Log', 'Notices', 'Account', 'Switch']); assert.equal(s.find((t) => t.current).id, 'gate');
   const m = runNav({ path: '/manager/', hash: '#people' });
-  assert.deepEqual(m.map((t) => t.label), ['Estate', 'People', 'Reports', 'Notices', 'Log', 'Account', 'Switch']); assert.equal(m.find((t) => t.current).id, 'people');
+  assert.deepEqual(m.map((t) => t.label), ['Estate', 'People', 'Services', 'Reports', 'Notices', 'Log', 'Account', 'Switch']); assert.equal(m.find((t) => t.current).id, 'people');
   assert.equal(runNav({ path: '/manager/', hash: '#me' }).find((t) => t.current).id, 'me');
 });
 await test('the message tab shows a dot when a conversation is waiting, and the notice tabs open the notices view', async () => {

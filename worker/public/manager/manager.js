@@ -5,6 +5,7 @@ import { startSide } from '/residence/side.js';
 import { finHero } from '/residence/fin.js';
 import { noticeCard } from '/residence/notices.js';
 import { reportCard } from '/residence/reports.js';
+import { naira, day, dayTime, clock, minText, toMin, segments } from '/residence/services.js';
 import { inviteMessage, currentIndex, advance } from '/residence/invite-messages.js';
 
 const KEY = 'res-estate';
@@ -358,6 +359,95 @@ async function noticesView(ctx) {
       : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'Nothing posted yet.')));
 }
 
+// Services: service charges, facilities residents can book, and who has booked.
+let svcSec = 'charges', openCharge = null;
+async function servicesView(ctx) {
+  const est = await currentEstate(ctx);
+  if (!est) return createEstateCard(ctx, true);
+  const body = h('div', { class: 'stack' }), head = h('div', {});
+  const draw = async () => {
+    try { mount(body, svcSec === 'amenities' ? await amenitiesSection(ctx, est, draw) : svcSec === 'bookings' ? await bookingsSection(est, draw) : await chargesSection(est, draw)); }
+    catch (ex) { mount(body, h('div', { class: 'card pad' }, h('p', { class: 'error' }, ex.message))); }
+  };
+  const paintHead = () => mount(head, segments([['charges', 'Service charges'], ['amenities', 'Facilities'], ['bookings', 'Bookings']], svcSec, (id) => { svcSec = id; paintHead(); draw(); }));
+  paintHead(); await draw();
+  return h('div', { class: 'stack' }, head, body);
+}
+async function chargesSection(est, redraw) {
+  const { charges, totals, now } = await get(`/residence/estates/${est.id}/charges`);
+  const title = h('input', { class: 'input', maxlength: '100', required: true, placeholder: 'Security levy, Q1', 'aria-label': 'Title' });
+  const amount = h('input', { class: 'input', type: 'number', min: '1', step: '0.01', required: true, placeholder: 'Amount per house (\u20A6)', 'aria-label': 'Amount per house in naira' });
+  const due = h('input', { class: 'input', type: 'date', required: true, 'aria-label': 'Due date' });
+  const details = h('input', { class: 'input', maxlength: '500', placeholder: 'What it covers (optional)', 'aria-label': 'Details' });
+  const err = h('div', { class: 'error', role: 'alert', hidden: true });
+  const detail = h('div', {});
+  const showDetail = async (c) => {
+    openCharge = c.id;
+    const d = await get(`/residence/estates/${est.id}/charges/${c.id}`);
+    const set = (it, status) => async (e) => { e.target.disabled = true; try { await post(`/residence/estates/${est.id}/charges/${c.id}/items/${it.id}`, { status, method: status === 'paid' ? (prompt('Paid by? cash, transfer or other', 'transfer') || 'cash') : undefined }); toast('Saved'); redraw(); } catch (ex) { alert(ex.message); e.target.disabled = false; } };
+    mount(detail, h('div', { class: 'card pad' }, h('h3', {}, d.charge.title + ' \u00b7 ' + naira(d.charge.amount_kobo)),
+      d.items.map((it) => h('div', { class: 'svc-row' },
+        h('div', {}, h('b', {}, 'House ' + it.unit_label), h('div', { class: 'hint' }, [it.people, it.status === 'paid' ? 'Paid ' + day(it.paid_at) + (it.method ? ' (' + it.method + ')' : '') : it.status === 'waived' ? 'Waived' : ''].filter(Boolean).join(' \u00b7 '))),
+        h('div', { class: 'row', style: 'gap:6px' }, it.status === 'due' ? [h('button', { class: 'btn primary small', type: 'button', onclick: set(it, 'paid') }, 'Mark paid'), h('button', { class: 'btn ghost small', type: 'button', onclick: set(it, 'waived') }, 'Waive')] : h('button', { class: 'btn ghost small', type: 'button', onclick: set(it, 'due') }, 'Reopen'))))));
+    detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  if (openCharge && charges.find((c) => c.id === openCharge)) showDetail(charges.find((c) => c.id === openCharge));
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Still to collect', num: naira(totals.owed_kobo), sub: `${naira(totals.collected_kobo)} recorded as paid` }),
+    h('form', { class: 'card pad', style: 'display:grid;gap:8px', onsubmit: async (e) => {
+      e.preventDefault(); err.hidden = true; const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+      try { await post(`/residence/estates/${est.id}/charges`, { title: title.value, amount_kobo: Math.round(Number(amount.value) * 100), due_date: due.value, details: details.value }); toast('Charge set. Residents have been alerted.'); redraw(); }
+      catch (ex) { fail(err, ex); btn.disabled = false; }
+    } }, h('h3', {}, 'Set a service charge'), h('p', { class: 'hint' }, 'It applies to every house. Residents see it and are alerted. You record payments as they come in by cash or transfer.'), title, amount, due, details, err, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Set charge and alert residents'))),
+    h('div', { class: 'fin-section' }, h('h3', {}, 'Charges'), h('span', {}, charges.length ? charges.length + ' set' : '')),
+    charges.length ? charges.map((c) => h('div', { class: 'card pad' },
+      h('div', { class: 'row', style: 'justify-content:space-between;gap:8px;align-items:flex-start' },
+        h('div', {}, h('h3', {}, c.title), h('p', { style: 'font-weight:700' }, naira(c.amount_kobo) + ' per house'), h('p', { class: 'hint' }, `Due ${day(c.due_at)}${c.due_at < now && c.outstanding ? ' \u00b7 overdue' : ''}`)),
+        h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;justify-content:flex-end' }, h('span', { class: 'chip ok' }, c.paid + ' paid'), c.outstanding > 0 && h('span', { class: 'chip ' + (c.due_at < now ? 'bad' : 'warn') }, c.outstanding + ' to pay'))),
+      h('div', { class: 'report-acts' },
+        h('button', { class: 'btn primary small', type: 'button', onclick: () => showDetail(c) }, 'Houses'),
+        c.outstanding > 0 && h('button', { class: 'btn ghost small', type: 'button', onclick: async (e) => { e.target.disabled = true; try { const r = await post(`/residence/estates/${est.id}/charges/${c.id}/remind`, {}); toast(`Reminded ${r.reminded_houses} ${r.reminded_houses === 1 ? 'house' : 'houses'}`); } catch (ex) { alert(ex.message); } e.target.disabled = false; } }, 'Remind unpaid'),
+        c.paid === 0 && h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { if (!confirm('Delete this charge?')) return; try { await del(`/residence/estates/${est.id}/charges/${c.id}`); openCharge = null; redraw(); } catch (ex) { alert(ex.message); } } }, 'Delete'))))
+      : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No charges yet.')),
+    detail);
+}
+const DAYS = [['127', 'Every day'], ['31', 'Weekdays'], ['96', 'Weekends']];
+async function amenitiesSection(ctx, est, redraw) {
+  const { amenities } = await get(`/residence/estates/${est.id}/amenities`);
+  const name = h('input', { class: 'input', maxlength: '60', required: true, placeholder: 'Clubhouse', 'aria-label': 'Name' });
+  const details = h('input', { class: 'input', maxlength: '300', placeholder: 'Seats 40, bring your own drinks (optional)', 'aria-label': 'Details' });
+  const open = h('input', { class: 'input', type: 'time', value: '08:00', required: true, 'aria-label': 'Opens' });
+  const close = h('input', { class: 'input', type: 'time', value: '20:00', required: true, 'aria-label': 'Closes' });
+  const slot = h('select', { class: 'input', 'aria-label': 'Slot length' }, [30, 60, 90, 120, 180, 240].map((m) => h('option', { value: m, selected: m === 60 }, m < 60 ? m + ' minutes' : m / 60 + (m === 60 ? ' hour' : m % 60 ? ' hours' : ' hours'))));
+  const cap = h('input', { class: 'input', type: 'number', min: '1', max: '200', value: '1', 'aria-label': 'Houses per slot' });
+  const perDay = h('input', { class: 'input', type: 'number', min: '1', max: '10', value: '1', 'aria-label': 'Slots per house per day' });
+  const days = h('select', { class: 'input', 'aria-label': 'Open on' }, DAYS.map(([v, l]) => h('option', { value: v }, l)));
+  const err = h('div', { class: 'error', role: 'alert', hidden: true });
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Facilities', num: amenities.filter((a) => a.active).length, sub: 'Residents book these from their page' }),
+    h('form', { class: 'card pad', style: 'display:grid;gap:8px', onsubmit: async (e) => {
+      e.preventDefault(); err.hidden = true; const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+      try { await post(`/residence/estates/${est.id}/amenities`, { name: name.value, details: details.value, open_min: toMin(open.value), close_min: toMin(close.value), slot_min: Number(slot.value), capacity: Number(cap.value), per_house_day: Number(perDay.value), days_mask: Number(days.value) }); toast('Added'); redraw(); }
+      catch (ex) { fail(err, ex); btn.disabled = false; }
+    } }, h('h3', {}, 'Add a facility'), name, details,
+      h('div', { class: 'svc-grid' }, h('label', {}, h('span', { class: 'hint' }, 'Opens'), open), h('label', {}, h('span', { class: 'hint' }, 'Closes'), close), h('label', {}, h('span', { class: 'hint' }, 'Slot length'), slot), h('label', {}, h('span', { class: 'hint' }, 'Open on'), days),
+        h('label', {}, h('span', { class: 'hint' }, 'Houses per slot'), cap), h('label', {}, h('span', { class: 'hint' }, 'Slots per house a day'), perDay)), err, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Add facility'))),
+    amenities.length ? amenities.map((a) => h('div', { class: 'card pad' + (a.active ? '' : ' done') },
+      h('div', { class: 'row', style: 'justify-content:space-between;gap:8px;align-items:center' },
+        h('div', {}, h('h3', {}, a.name), h('p', { class: 'hint' }, `${minText(a.open_min)} to ${minText(a.close_min)} \u00b7 ${a.slot_min} min slots \u00b7 ${a.capacity} ${a.capacity === 1 ? 'house' : 'houses'} per slot \u00b7 ${a.per_house_day} a day each${a.active ? '' : ' \u00b7 switched off'}`)),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { await patch(`/residence/estates/${est.id}/amenities/${a.id}`, { active: !a.active }); redraw(); } catch (ex) { alert(ex.message); } } }, a.active ? 'Switch off' : 'Switch on'))))
+      : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No facilities yet. Add the hall, court or pool above.')));
+}
+async function bookingsSection(est, redraw) {
+  const { bookings } = await get(`/residence/estates/${est.id}/bookings`);
+  return h('div', { class: 'stack' },
+    finHero({ label: 'Upcoming bookings', num: bookings.length, sub: bookings.length ? 'Next: ' + bookings[0].amenity + ', ' + dayTime(bookings[0].starts_at) : 'Nothing booked' }),
+    bookings.length ? h('div', { class: 'card pad' }, bookings.map((b) => h('div', { class: 'svc-row' },
+      h('div', {}, h('b', {}, b.amenity), h('div', { class: 'hint' }, dayTime(b.starts_at) + ' to ' + clock(b.ends_at) + ' \u00b7 House ' + b.unit_label + (b.booked_by ? ' (' + b.booked_by + ')' : ''))),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { const reason = prompt('Reason for the resident (optional)'); if (reason === null) return; try { await post(`/residence/estates/${est.id}/bookings/${b.id}/cancel`, { reason }); toast('Cancelled. The house has been told.'); redraw(); } catch (ex) { alert(ex.message); } } }, 'Cancel'))))
+      : h('div', { class: 'card pad coming' }, h('p', { class: 'muted' }, 'No bookings yet.')));
+}
+
 // Reports from residents: see them, move them along, leave a note (the resident is told).
 let reportFilter = 'active';
 async function reportsView(ctx) {
@@ -383,6 +473,6 @@ async function reportsView(ctx) {
 
 startSide({
   side: 'manager', title: 'Run your estate', defaultTab: 'estate',
-  tabs: [{ id: 'estate', label: 'Estate' }, { id: 'people', label: 'People' }, { id: 'reports', label: 'Reports' }, { id: 'notices', label: 'Notices' }, { id: 'log', label: 'Gate log' }],
-  build: (ctx, id) => (id === 'reports' ? reportsView(ctx) : id === 'people' ? peopleView(ctx) : id === 'log' ? logView(ctx) : id === 'notices' ? noticesView(ctx) : estateView(ctx))
+  tabs: [{ id: 'estate', label: 'Estate' }, { id: 'people', label: 'People' }, { id: 'services', label: 'Services' }, { id: 'reports', label: 'Reports' }, { id: 'notices', label: 'Notices' }, { id: 'log', label: 'Gate log' }],
+  build: (ctx, id) => (id === 'services' ? servicesView(ctx) : id === 'reports' ? reportsView(ctx) : id === 'people' ? peopleView(ctx) : id === 'log' ? logView(ctx) : id === 'notices' ? noticesView(ctx) : estateView(ctx))
 });

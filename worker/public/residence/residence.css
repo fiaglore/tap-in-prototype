@@ -222,3 +222,17 @@ button.fin-hero-btn{border:0;font:700 15px var(--body);cursor:pointer}
 /* Parcel log */
 .parcel.done{opacity:.72}
 .parcel-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;text-decoration:none;color:inherit}
+
+/* Service charges and amenities */
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{padding:9px 16px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--muted);font:700 14px inherit;font-family:inherit;cursor:pointer}
+.seg button.on{background:var(--signal);color:var(--ink);border-color:var(--signal)}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:10px 0}
+.slots button{padding:10px 8px;border-radius:14px;border:1px solid var(--line);background:none;color:var(--fg);font:600 14px inherit;font-family:inherit;cursor:pointer;display:grid;gap:2px}
+.slots button small{color:var(--muted);font-weight:500}
+.slots button:disabled{opacity:.4;cursor:not-allowed}
+.slots button[aria-pressed="true"]{background:var(--signal);color:var(--ink);border-color:var(--signal)}
+.slots button[aria-pressed="true"] small{color:inherit}
+.svc-row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.svc-row:first-child{border-top:0}
+.svc-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
