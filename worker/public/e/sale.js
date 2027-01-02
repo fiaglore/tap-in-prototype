@@ -211,11 +211,41 @@ function tierPage(ev, notice = null) {
     ev.tiers.length === 0 && h('p', { class: 'muted', style: 'margin-top:12px' }, 'Tickets for this event are not on sale yet.'));
 }
 
+// Tickets other fans are reselling, never above the original price.
+async function resaleSection(ev) {
+  let r; try { r = await get(`/public/events/${ev.event.id}/resale`); } catch { return null; }
+  if (!r.enabled || !r.listings.length) return null;
+  const payable = checkoutMode === 'live' || checkoutMode === 'mock';
+  return h('div', { class: 'stack', style: 'margin-top:24px' }, h('h2', { style: 'font-size:20px' }, 'Resale tickets'),
+    h('p', { class: 'hint' }, 'From fans who cannot go. Never more than the original price. Your ticket arrives as soon as payment is confirmed.'),
+    r.listings.map((l) => { const err = h('div', { class: 'error', role: 'alert', hidden: true }); return h('div', { class: 'card' },
+      h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;gap:10px' },
+        h('div', {}, h('div', { style: 'font-weight:700' }, l.tier), h('div', {}, money(l.price_kobo)), l.fee_kobo > 0 && h('div', { class: 'hint' }, `+ ${money(l.fee_kobo)} service fee`), l.price_kobo < l.face_kobo && h('span', { class: 'chip ok' }, 'Below original price')),
+        payable ? h('button', { class: 'btn primary', type: 'button', onclick: async (e) => {
+          const btn = e.currentTarget; btn.disabled = true; err.hidden = true;
+          const go = async () => {
+            try {
+              const o = await post(`/public/events/${ev.event.id}/resale/${l.id}/checkout`, { turnstile_token: await turnstileToken() });
+              if (checkoutMode === 'mock') { err.textContent = 'Test mode: order ' + o.order.id + ' is waiting for a test payment confirmation.'; err.hidden = false; btn.disabled = false; return; }
+              location.href = o.checkout_url;
+            } catch (ex) {
+              if (ex.code === 'phone_required') return phoneVerify(root, { onDone: go, onCancel: () => loadAndShow() });
+              if (ex.status === 401) return signInFlow(root, { title: 'Sign in to buy this ticket', lede: 'We need a phone number or email so the ticket has somewhere to go.', onDone: go });
+              err.textContent = ex.message; err.hidden = false; btn.disabled = false;
+            }
+          };
+          go();
+        } }, 'Buy ' + money(l.total_kobo ?? l.price_kobo)) : h('span', { class: 'chip' }, 'Online payment opens soon')),
+      err); }));
+}
+
 // The page and, if you are signed in, the ticket types you are waiting for.
 function loadAndShow() {
   return get(`/public/events/${eventId}`).then(async (ev) => {
     ev.waiting = await get(`/public/events/${eventId}/waitlist`).then((r) => r.tier_ids).catch(() => []);
     tierPage(ev);
+    const rs = await resaleSection(ev);
+    if (rs) root.append(rs);
   });
 }
 

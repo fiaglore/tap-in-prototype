@@ -22,6 +22,8 @@ export async function transferPass({ request, env, user, params, ctx }) {
   if (!p) throw new HttpError(404, 'not_found', 'Ticket not found.');
   if (p.kind !== 'event') throw new HttpError(409, 'not_transferable', 'Office and campus passes cannot be transferred.');
   if (!p.allow_transfers) throw new HttpError(409, 'transfers_off', 'The organiser has turned off ticket transfers for this event.');
+  const listed = await env.DB.prepare(`SELECT 1 AS x FROM resale_listings WHERE pass_id = ?1 AND status IN ('active', 'reserved')`).bind(p.id).first();
+  if (listed) throw new HttpError(409, 'listed_for_resale', 'This ticket is listed for resale. Take it off sale first.');
   const used = await env.DB.prepare(`SELECT COUNT(*) AS n FROM scans WHERE pass_id = ?1 AND result = 'granted'`).bind(p.id).first();
   if (used.n > 0) throw new HttpError(409, 'already_used', 'This ticket has already been used, so it cannot be transferred.');
 

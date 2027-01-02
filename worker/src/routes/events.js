@@ -37,7 +37,7 @@ function assertOrganiser(env, user) {
 
 export async function ownedEvent(env, user, id) {
   const ev = await env.DB.prepare(
-    `SELECT id, name, prefix, kind, venue, city, starts_at, allow_reentry, secure_qr, require_photo, listed, sales_start, sales_end, gate_key_hint, created_at, category, country, region, allow_transfers, fee_mode
+    `SELECT id, name, prefix, kind, venue, city, starts_at, allow_reentry, secure_qr, require_photo, listed, sales_start, sales_end, gate_key_hint, created_at, category, country, region, allow_transfers, allow_resale, fee_mode
      FROM events WHERE id = ?1 AND owner_id = ?2`
   )
     .bind(String(id).slice(0, 40), user.id)
@@ -66,6 +66,10 @@ function parseDiscoveryFields(b) {
   if ('allow_transfers' in b) {
     if (typeof b.allow_transfers !== 'boolean') throw new HttpError(400, 'invalid_allow_transfers', 'allow_transfers must be true or false.');
     out.allow_transfers = b.allow_transfers ? 1 : 0;
+  }
+  if ('allow_resale' in b) {
+    if (typeof b.allow_resale !== 'boolean') throw new HttpError(400, 'invalid_allow_resale', 'allow_resale must be true or false.');
+    out.allow_resale = b.allow_resale ? 1 : 0;
   }
   if ('fee_mode' in b) {
     if (!['pass', 'absorb'].includes(b.fee_mode)) throw new HttpError(400, 'invalid_fee_mode', 'fee_mode must be "pass" or "absorb".');
@@ -118,6 +122,7 @@ const publicEvent = (e) => ({
   country: e.country || 'NG',
   region: e.region || null,
   allow_transfers: !!e.allow_transfers,
+  allow_resale: !!e.allow_resale,
   fee_mode: e.fee_mode || 'pass'
 });
 

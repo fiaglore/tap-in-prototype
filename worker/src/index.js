@@ -23,6 +23,7 @@ import * as cover from './routes/cover.js';
 import * as orders from './routes/orders.js';
 import * as payout from './routes/payout.js';
 import * as transfers from './routes/transfers.js';
+import * as resale from './routes/resale.js';
 import * as discounts from './routes/discounts.js';
 import * as mfa from './routes/mfa.js';
 import * as apikeys from './routes/apikeys.js';
@@ -331,6 +332,14 @@ const ROUTES = [
   ['GET', '/api/v1/events/:id/finance', 'apikey', v1.finance],
   ['GET', '/api/v1/orders/:id', 'apikey', v1.getOrder],
   ['POST', '/api/me/passes/:id/transfer', 'user', transfers.transferPass],
+  ['GET', '/api/me/passes/:id/resale', 'user', resale.passResale],
+  ['POST', '/api/me/passes/:id/resale', 'user', resale.list],
+  ['DELETE', '/api/me/resale/:id', 'user', resale.cancel],
+  ['GET', '/api/me/resale', 'user', resale.mine],
+  ['GET', '/api/public/events/:id/resale', 'none', resale.browse],
+  ['POST', '/api/public/events/:id/resale/:lid/checkout', 'user', resale.checkout],
+  ['GET', '/api/admin/resale-payouts', 'staff', resale.adminPayouts],
+  ['POST', '/api/admin/resale-payouts/:id/paid', 'staff', resale.adminMarkPaid],
   ['GET', '/api/me/transfers', 'user', transfers.myTransfers],
   ['GET', '/api/events/:id/discounts', 'user', discounts.listDiscounts],
   ['POST', '/api/events/:id/discounts', 'user', discounts.createDiscount],

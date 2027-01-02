@@ -502,7 +502,7 @@ function showPass(p) {
       h('button', { class: 'btn small primary', style: 'margin-top:8px', type: 'button', onclick: async () => { try { if (await ensurePhoto()) { toast('Photo saved'); close(); render(); } } catch (ex) { toast(ex.message); } } }, 'Add my photo')),
     qrBox, countdown, tokenEl,
     h('div', { class: 'zones', style: 'margin-top:12px;justify-content:center' }, p.zones.map((z) => h('span', { class: 'chip' }, z))),
-    note, copyBtn, p.event.kind === 'event' && p.event.starts_at && h('a', { class: 'btn ghost small', style: 'margin-top:10px', href: `/api/public/events/${p.event.id}/calendar.ics`, download: 'tap-in-event.ics' }, 'Add to calendar'), walletButtons(p), p.event.kind === 'event' && transferBox(p, close));
+    note, copyBtn, p.event.kind === 'event' && p.event.starts_at && h('a', { class: 'btn ghost small', style: 'margin-top:10px', href: `/api/public/events/${p.event.id}/calendar.ics`, download: 'tap-in-event.ics' }, 'Add to calendar'), walletButtons(p), p.event.kind === 'event' && transferBox(p, close), p.event.kind === 'event' && resaleBox(p, close));
   document.body.style.overflow = 'hidden';
   document.body.append(overlay);
   overlay.querySelector('button').focus();
@@ -528,6 +528,34 @@ function transferBox(p, close) {
         } }, 'Send ticket')));
   };
   mount(box, h('button', { class: 'btn ghost small', type: 'button', onclick: open }, 'Send to someone else'));
+  return box;
+}
+
+// Sell this ticket to someone else at the price you paid or less. The buyer pays through checkout; you are paid after.
+function resaleBox(p, close) {
+  const box = h('div', { style: 'margin-top:10px;text-align:center;max-width:340px' });
+  const money = (k) => '\u20A6' + (k / 100).toLocaleString('en-NG', { minimumFractionDigits: k % 100 ? 2 : 0 });
+  const draw = async () => {
+    let r; try { r = await get('/me/passes/' + encodeURIComponent(p.id) + '/resale'); } catch { return mount(box); }
+    if (r.listing) {
+      return mount(box, h('p', { class: 'hint' }, `Listed for ${money(r.listing.price_kobo)}${r.listing.status === 'reserved' ? ' (a buyer is paying)' : ''}. It stops working for you once someone buys it.`),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: async (e) => { e.currentTarget.disabled = true; try { await del('/me/resale/' + r.listing.id); toast('Taken off sale'); draw(); } catch (ex) { toast(ex.message); e.target.disabled = false; } } }, 'Take off sale'));
+    }
+    if (!r.eligible) return mount(box, r.reason && !/organiser has not turned on/.test(r.reason) ? h('p', { class: 'hint' }, r.reason) : null);
+    const open = () => {
+      const price = h('input', { class: 'input', inputmode: 'decimal', value: String(r.face_kobo / 100), 'aria-label': 'Asking price in naira' });
+      const err = h('div', { class: 'error', role: 'alert', hidden: true });
+      mount(box, h('p', { class: 'hint' }, `You can sell for up to what it cost (${money(r.face_kobo)}). The buyer pays a small service fee on top. You are paid after the sale.`), price, err,
+        h('div', { class: 'row', style: 'justify-content:center;margin-top:8px' }, h('button', { class: 'btn ghost small', type: 'button', onclick: draw }, 'Cancel'),
+          h('button', { class: 'btn primary small', type: 'button', onclick: async (e) => {
+            e.currentTarget.disabled = true; err.hidden = true;
+            try { await post('/me/passes/' + encodeURIComponent(p.id) + '/resale', { price_kobo: Math.round(Number.parseFloat(String(price.value).replace(/,/g, '')) * 100) }); toast('Listed for sale'); draw(); }
+            catch (ex) { err.textContent = ex.message; err.hidden = false; e.target.disabled = false; }
+          } }, 'List ticket')));
+    };
+    mount(box, h('button', { class: 'btn ghost small', type: 'button', onclick: open }, 'Sell this ticket'));
+  };
+  draw();
   return box;
 }
 

@@ -15,6 +15,7 @@ import { requireSecondStep } from './mfa.js';
 import { assertCanBuy, boughtSql, DEFAULT_MAX_PER_BUYER } from '../lib/tier-sales.js';
 import { verifyTurnstile } from '../lib/turnstile.js';
 import { assertPhoneIfRequired } from './buying-rules.js';
+import { completeResale } from './resale.js';
 
 const HOLD_SEC = 30 * 60; // a pending order holds its tickets for 30 minutes
 const LOCK_SEC = 60;
@@ -103,6 +104,7 @@ export async function ensureTickets(env, orderId) {
   ).bind(orderId, now, now - LOCK_SEC).run();
   if (lock.meta.changes !== 1) return;
   const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?1').bind(orderId).first();
+  if (order.resale_listing_id) return completeResale(env, null, order);
   const have = (await env.DB.prepare('SELECT COUNT(*) AS n FROM passes WHERE order_id = ?1').bind(orderId).first()).n;
   const need = order.qty - have;
   if (need > 0) {
@@ -189,7 +191,8 @@ export async function webhook({ request, env, params, ctx }) {
         env.DB.prepare(`UPDATE orders SET refunded_kobo = total_kobo, refunded_qty = qty WHERE id = ?1`).bind(order.id),
         env.DB.prepare(`UPDATE invites SET status = 'revoked' WHERE id IN (SELECT invite_id FROM passes WHERE order_id = ?1)`).bind(order.id),
         env.DB.prepare(`UPDATE passes SET status = 'revoked' WHERE order_id = ?1`).bind(order.id),
-        ...ledgerStmts(env, cur, rows, 'refund', nowSec())
+        env.DB.prepare(`UPDATE resale_payouts SET status = 'reversed' WHERE order_id = ?1 AND status = 'owed'`).bind(order.id),
+        ...(cur.resale_listing_id ? [] : ledgerStmts(env, cur, rows, 'refund', nowSec()))
       ]);
     }
     await notify(env, ctx, order, 'order.disputed');
@@ -206,7 +209,7 @@ export async function webhook({ request, env, params, ctx }) {
     `UPDATE orders SET status = 'paid', paid_at = ?2, processor_fee_kobo = ?3 WHERE id = ?1 AND status IN ('pending', 'expired')`
   ).bind(order.id, nowSec(), evt.processor_fee_kobo ?? 0).run();
   if (flip.meta.changes === 1) {
-    await writeSaleLedger(env, order, evt.processor_fee_kobo);
+    if (!order.resale_listing_id) await writeSaleLedger(env, order, evt.processor_fee_kobo);
     if (evt.card_sig) await noteCard(env, ctx, order, evt.card_sig);
   }
   await ensureTickets(env, order.id);
@@ -274,6 +277,7 @@ export async function refundOrder({ request, env, user, params, ctx }) {
   if (!o) throw new HttpError(404, 'not_found', 'Order not found.');
   if (o.status === 'refunded') return json({ order: publicOrder(o), already: true });
   if (!['fulfilled', 'refund_due'].includes(o.status)) throw new HttpError(409, 'not_refundable', 'This order cannot be refunded in its current state.');
+  if (o.resale_listing_id) throw new HttpError(409, 'resale_order', 'This was a resale purchase. Tap In support handles refunds for resold tickets.');
   if (o.dispute_status === 'open') throw new HttpError(409, 'disputed', 'The buyer has disputed this payment with their bank. It cannot be refunded here until the dispute is decided.');
 
   const active = (await env.DB.prepare(`SELECT id, invite_id, tier_id FROM passes WHERE order_id = ?1 AND status = 'active'`).bind(o.id).all()).results;

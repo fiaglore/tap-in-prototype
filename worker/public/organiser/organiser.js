@@ -534,14 +534,16 @@ async function tabSales(body, data) {
     h('option', { value: 'pass', selected: e.fee_mode !== 'absorb' }, 'Buyers pay the fee on top of the ticket price'),
     h('option', { value: 'absorb', selected: e.fee_mode === 'absorb' }, 'I absorb the fee (taken from what I am owed)'));
   const transfers = h('input', { type: 'checkbox', checked: e.allow_transfers !== false });
+  const resale = h('input', { type: 'checkbox', checked: !!e.allow_resale });
   const settings = h('form', { class: 'card', onsubmit: async (ev) => {
     ev.preventDefault();
-    try { await patch('/events/' + id, { category: cat.value || null, country: country.value, region: region.value || null, fee_mode: feeMode.value, allow_transfers: transfers.checked }); toast('Saved'); } catch (ex) { toast(ex.message); }
+    try { await patch('/events/' + id, { category: cat.value || null, country: country.value, region: region.value || null, fee_mode: feeMode.value, allow_transfers: transfers.checked, allow_resale: resale.checked }); toast('Saved'); } catch (ex) { toast(ex.message); }
   } }, h('h3', {}, 'Listing and fees'),
   h('div', { class: 'field' }, h('label', {}, 'Category (helps people find your event)'), cat),
   h('div', { class: 'row', style: 'gap:8px' }, h('div', { class: 'field' }, h('label', {}, 'Country'), country), h('div', { class: 'field', style: 'flex:1' }, h('label', {}, 'State or region'), region)),
   h('div', { class: 'field' }, h('label', {}, 'Tap In fee'), feeMode),
   h('label', { class: 'row', style: 'gap:8px;margin-top:10px' }, transfers, 'Let ticket holders transfer their tickets to someone else'),
+  h('label', { class: 'row', style: 'gap:8px;margin-top:10px' }, resale, 'Let ticket holders resell tickets here, never above the original price'),
   h('button', { class: 'btn primary small', style: 'margin-top:12px', type: 'submit' }, 'Save'));
 
   const code = h('input', { class: 'input', placeholder: 'Code, e.g. EARLY20', maxlength: '20', style: 'text-transform:uppercase', 'aria-label': 'Discount code' });
